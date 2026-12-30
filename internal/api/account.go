@@ -214,7 +214,7 @@ func (s *Server) accountInfo(ctx context.Context, _ *none) (*body[AccountInfo], 
 	if err != nil {
 		return nil, fail(err)
 	}
-	journal, err := s.Auth.Journal(ctx)
+	journal, err := s.Auth.Journal(ctx, 50)
 	if err != nil {
 		return nil, fail(err)
 	}

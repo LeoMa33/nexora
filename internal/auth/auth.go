@@ -395,8 +395,8 @@ func Reset(ctx context.Context, st *store.Store) error {
 	})
 }
 
-func (s *Service) Journal(ctx context.Context) ([]db.Journal, error) {
-	return s.store.ListJournal(ctx, 50)
+func (s *Service) Journal(ctx context.Context, limit int64) ([]db.Journal, error) {
+	return s.store.ListJournal(ctx, limit)
 }
 
 func (s *Service) journal(ctx context.Context, action, detail string) {

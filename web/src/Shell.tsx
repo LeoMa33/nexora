@@ -17,6 +17,7 @@ const NAV = [
   [
     ['/', 'infra', 'Infrastructure'],
     ['/logs', 'logs', 'Logs'],
+    ['/historique', 'history', 'Historique'],
   ],
   [
     ['/services', 'services', 'Services'],

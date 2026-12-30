@@ -18,6 +18,7 @@ import { Domains } from './pages/Domains'
 import { type DeskView, isDeskView, KubeDesk } from './pages/desk'
 import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
+import { History } from './pages/History'
 import { Import } from './pages/Import'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
@@ -107,6 +108,7 @@ const router = createRouter({
       importing,
       domains,
       desk,
+      page('/historique', History),
       page('/services', Services),
       page('/stacks', Stacks),
       page('/reseaux', Networks),

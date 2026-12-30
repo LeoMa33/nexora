@@ -36,6 +36,7 @@ import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
 import { MoveDialog, NoCluster } from './moves'
 import { Scaler, useScaled } from './scaler'
+import { ServiceEvents, ServiceTrend } from './trends'
 
 const TASKS: Record<string, string> = {
   running: 'en marche',
@@ -63,7 +64,19 @@ const PORTS: Record<string, string> = {
 }
 
 type Part =
-  'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'term' | 'orch' | 'sante' | 'droits'
+  | 'acces'
+  | 'env'
+  | 'vol'
+  | 'ver'
+  | 'regl'
+  | 'secrets'
+  | 'nets'
+  | 'logs'
+  | 'term'
+  | 'orch'
+  | 'sante'
+  | 'droits'
+  | 'passe'
 
 /** L'objet Kubernetes qui décrit un service, tel que la page Objets le désigne. */
 const objectOf = (s: Service) => {
@@ -693,6 +706,15 @@ export function ServicePanel({
           </>,
         )}
         {part('logs', 'Logs', 'dernières lignes', <LastLogs service={s} />)}
+        {part(
+          'passe',
+          'Historique',
+          'événements et mesures',
+          <>
+            <ServiceEvents service={s} />
+            <ServiceTrend service={s} />
+          </>,
+        )}
         {!isOwn(s) &&
           part(
             'term',

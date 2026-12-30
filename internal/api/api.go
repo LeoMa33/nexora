@@ -20,6 +20,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/auth"
 	"github.com/LeoMa33/nexora/internal/backup"
 	"github.com/LeoMa33/nexora/internal/flaws"
+	"github.com/LeoMa33/nexora/internal/history"
 	"github.com/LeoMa33/nexora/internal/kubelink"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
@@ -44,6 +45,7 @@ type Server struct {
 	Alerts     *alert.Keeper
 	Logos      *Logos
 	Ignored    *Ignored
+	History    *history.Keeper
 	Web        fs.FS
 	Version    string
 	// Hosts sont les noms acceptés en plus de localhost.
@@ -101,6 +103,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.manageRoutes(api)
 	s.buildRoutes(api)
 	s.shelfRoutes(api)
+	s.historyRoutes(api)
 	s.kubeRoutes(api)
 	s.deskRoutes(api)
 	s.moveRoutes(api)

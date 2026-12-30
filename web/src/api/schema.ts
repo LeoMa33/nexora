@@ -642,6 +642,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Événements et actions, les plus récents d'abord */
+        get: operations["history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/images/versions": {
         parameters: {
             query?: never;
@@ -997,6 +1014,23 @@ export interface paths {
         post?: never;
         /** Supprimer un réseau inutilisé */
         delete: operations["network-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{id}/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mesures d'un serveur sur un jour, une semaine ou un mois */
+        get: operations["node-trend"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1419,6 +1453,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Événements d'un service */
+        get: operations["service-events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/history": {
         parameters: {
             query?: never;
@@ -1515,6 +1566,23 @@ export interface paths {
         put?: never;
         /** Libérer la place d'un registre qui tourne ici */
         post: operations["shelf-sweep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{id}/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mesures d'un service sur un jour, une semaine ou un mois */
+        get: operations["service-trend"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2070,6 +2138,21 @@ export interface components {
              */
             type: string;
         };
+        Event: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            /** Format: date-time */
+            lastAt: string;
+            name: string;
+            text: string;
+            /** @enum {string} */
+            tone: "good" | "warn" | "bad" | "idle";
+        };
         Fault: {
             name: string;
             node: string;
@@ -2469,6 +2552,24 @@ export interface components {
             now: string;
             value: string;
         };
+        Measure: {
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            cpu: number;
+            /** Format: double */
+            cpuMax: number;
+            /** Format: double */
+            disk: number;
+            /** Format: double */
+            memory: number;
+            /** Format: double */
+            memoryMax: number;
+            /** Format: double */
+            rx: number;
+            /** Format: double */
+            tx: number;
+        };
         Member: {
             names: string[];
             service: string;
@@ -2740,6 +2841,10 @@ export interface components {
             name: string;
             /** Format: date-time */
             usedAt: string;
+        };
+        Past: {
+            actions: components["schemas"]["JournalEntry"][];
+            events: components["schemas"]["Event"][];
         };
         Plan: {
             /** Format: int64 */
@@ -3120,6 +3225,15 @@ export interface components {
             /** @enum {string} */
             kind: "link" | "repair" | "cut" | "network";
             name: string;
+            to: string;
+        };
+        Trend: {
+            /** Format: date-time */
+            from: string;
+            points: components["schemas"]["Measure"][];
+            /** Format: int64 */
+            step: number;
+            /** Format: date-time */
             to: string;
         };
         Usage: {
@@ -4624,6 +4738,35 @@ export interface operations {
             };
         };
     };
+    history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Past"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "image-versions": {
         parameters: {
             query: {
@@ -5348,6 +5491,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "node-trend": {
+        parameters: {
+            query?: {
+                span?: "jour" | "semaine" | "mois";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trend"];
+                };
             };
             /** @description Error */
             default: {
@@ -6420,6 +6596,37 @@ export interface operations {
             };
         };
     };
+    "service-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "service-history": {
         parameters: {
             query?: never;
@@ -6609,6 +6816,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sweep"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-trend": {
+        parameters: {
+            query?: {
+                span?: "jour" | "semaine" | "mois";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trend"];
                 };
             };
             /** @description Error */

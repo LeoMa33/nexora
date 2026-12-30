@@ -1114,6 +1114,44 @@ components:
           format: uri
           type: string
       type: object
+    Event:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        count:
+          format: int64
+          type: integer
+        id:
+          format: int64
+          type: integer
+        kind:
+          type: string
+        lastAt:
+          format: date-time
+          type: string
+        name:
+          type: string
+        text:
+          type: string
+        tone:
+          enum:
+            - good
+            - warn
+            - bad
+            - idle
+          type: string
+      required:
+        - id
+        - at
+        - lastAt
+        - count
+        - name
+        - kind
+        - tone
+        - text
+      type: object
     Fault:
       additionalProperties: false
       properties:
@@ -2301,6 +2339,43 @@ components:
         - drop
         - conflict
       type: object
+    Measure:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        cpu:
+          format: double
+          type: number
+        cpuMax:
+          format: double
+          type: number
+        disk:
+          format: double
+          type: number
+        memory:
+          format: double
+          type: number
+        memoryMax:
+          format: double
+          type: number
+        rx:
+          format: double
+          type: number
+        tx:
+          format: double
+          type: number
+      required:
+        - at
+        - cpu
+        - cpuMax
+        - memory
+        - memoryMax
+        - rx
+        - tx
+        - disk
+      type: object
     Member:
       additionalProperties: false
       properties:
@@ -3102,6 +3177,21 @@ components:
         - name
         - createdAt
         - usedAt
+      type: object
+    Past:
+      additionalProperties: false
+      properties:
+        actions:
+          items:
+            $ref: "#/components/schemas/JournalEntry"
+          type: array
+        events:
+          items:
+            $ref: "#/components/schemas/Event"
+          type: array
+      required:
+        - events
+        - actions
       type: object
     Plan:
       additionalProperties: false
@@ -4256,6 +4346,28 @@ components:
         - from
         - to
         - name
+      type: object
+    Trend:
+      additionalProperties: false
+      properties:
+        from:
+          format: date-time
+          type: string
+        points:
+          items:
+            $ref: "#/components/schemas/Measure"
+          type: array
+        step:
+          format: int64
+          type: integer
+        to:
+          format: date-time
+          type: string
+      required:
+        - from
+        - to
+        - step
+        - points
       type: object
     Usage:
       additionalProperties: false
@@ -5546,6 +5658,23 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Nexora répond
+  /api/history:
+    get:
+      operationId: history
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Past"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Événements et actions, les plus récents d'abord
   /api/images/versions:
     get:
       operationId: image-versions
@@ -6048,6 +6177,41 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Supprimer un réseau inutilisé
+  /api/nodes/{id}/trend:
+    get:
+      operationId: node-trend
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            minLength: 1
+            type: string
+        - explode: false
+          in: query
+          name: span
+          schema:
+            default: jour
+            enum:
+              - jour
+              - semaine
+              - mois
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trend"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mesures d'un serveur sur un jour, une semaine ou un mois
   /api/nodes/{node}:
     delete:
       operationId: node-drop
@@ -6884,6 +7048,32 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Réglages d'un service, sans ses valeurs sensibles
+  /api/services/{id}/events:
+    get:
+      operationId: service-events
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Event"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Événements d'un service
   /api/services/{id}/history:
     get:
       operationId: service-history
@@ -7052,6 +7242,40 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Libérer la place d'un registre qui tourne ici
+  /api/services/{id}/trend:
+    get:
+      operationId: service-trend
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - explode: false
+          in: query
+          name: span
+          schema:
+            default: jour
+            enum:
+              - jour
+              - semaine
+              - mois
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trend"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mesures d'un service sur un jour, une semaine ou un mois
   /api/session:
     get:
       operationId: session

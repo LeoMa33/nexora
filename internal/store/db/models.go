@@ -13,6 +13,18 @@ type Account struct {
 	CreatedAt    int64
 }
 
+type Event struct {
+	ID      int64
+	At      int64
+	LastAt  int64
+	Count   int64
+	Subject string
+	Name    string
+	Kind    string
+	Tone    string
+	Text    string
+}
+
 type Journal struct {
 	ID     int64
 	At     int64
@@ -33,6 +45,18 @@ type Registry struct {
 	Username       string
 	PasswordSealed []byte
 	CreatedAt      int64
+}
+
+type Sample struct {
+	Subject   string
+	At        int64
+	Cpu       float64
+	CpuMax    float64
+	Memory    float64
+	MemoryMax float64
+	Rx        float64
+	Tx        float64
+	Disk      float64
 }
 
 type Scan struct {
