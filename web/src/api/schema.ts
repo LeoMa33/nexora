@@ -721,6 +721,7 @@ export interface components {
             create?: string;
             internal?: boolean;
             network?: string;
+            overlap?: string[];
             remove: string[];
         };
         NewPassword: {
@@ -799,6 +800,12 @@ export interface components {
         Relaunch: {
             services: string[];
         };
+        RelaunchPlan: {
+            /** @enum {string} */
+            mode: "smooth" | "brief" | "cut";
+            optional: boolean;
+            reason: string;
+        };
         Sealed: {
             /** Format: date-time */
             createdAt: string;
@@ -840,6 +847,7 @@ export interface components {
             orchestrator: "swarm" | "compose" | "kubernetes";
             ports: components["schemas"]["Port"][];
             previous: string;
+            relaunch: components["schemas"]["RelaunchPlan"];
             /** Format: int64 */
             running: number;
             secrets: components["schemas"]["FileRef"][];
@@ -854,6 +862,7 @@ export interface components {
         ServiceOrder: {
             /** @enum {string} */
             action: "restart" | "scale" | "stop" | "start" | "rollback" | "remove";
+            overlap?: boolean;
             /** Format: int64 */
             replicas: number;
         };

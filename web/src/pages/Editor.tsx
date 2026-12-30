@@ -190,7 +190,11 @@ function Review({
       </ul>
       {id && (
         <p className="mute">
-          Swarm relance le service avec ces réglages : il peut être coupé quelques secondes.
+          {changes.every((c) => c.label === 'Répliques')
+            ? 'Swarm change le nombre de copies sans relancer les autres.'
+            : draft.startFirst && !draft.ports.some((p) => p.mode === 'host')
+              ? 'Swarm démarre la nouvelle copie avant d’arrêter l’ancienne.'
+              : 'Swarm arrête l’ancienne copie avant de lancer la nouvelle : le service sera coupé quelques secondes.'}
           {draft.stack &&
             ' Votre fichier de stack n’est pas modifié : un redéploiement depuis ce fichier annulerait ces changements.'}
         </p>

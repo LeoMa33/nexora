@@ -2,11 +2,18 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { ApiError, api, type Service, unwrap, type View } from '../api/client'
 import { plural } from '../lib/format'
-import { isDatabase, isOwn, joinable, type Network, namesOn } from '../lib/infra'
+import { impactOf, isDatabase, isOwn, isProxy, joinable, type Network, namesOn } from '../lib/infra'
 import { Dialog, Field, ServiceLogo } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 
-type Change = { network?: string; create?: string; add: Service[]; remove: Service[]; hosts?: Record<string, string> }
+type Change = {
+  network?: string
+  create?: string
+  add: Service[]
+  remove: Service[]
+  hosts?: Record<string, string>
+  overlap: string[]
+}
 
 async function send(view: View, c: Change) {
   const target = view.networks.find((n) => n.id === c.network)
@@ -17,6 +24,7 @@ async function send(view: View, c: Change) {
         create: c.create,
         add: c.add.map((s) => ({ service: s.id, names: namesOn(view, target, c.add, s, c.hosts?.[s.id]) })),
         remove: c.remove.map((s) => s.id),
+        overlap: c.overlap,
       },
     }),
   )
@@ -26,8 +34,58 @@ async function send(view: View, c: Change) {
   }
 }
 
+type Overlap = [string[], (ids: string[]) => void]
+
+/** Dit, service par service, si la relance se verra. */
+export function RelaunchNote({
+  services,
+  overlap: [accepted, accept] = [[], undefined],
+}: {
+  services: Service[]
+  overlap?: Overlap | [string[], undefined]
+}) {
+  const by = (x: ReturnType<typeof impactOf>) => services.filter((s) => impactOf(s, accepted) === x)
+  const [smooth, brief, cut] = [by('smooth'), by('brief'), by('cut')]
+  const optional = services.filter((s) => impactOf(s) === 'cut' && s.relaunch.optional)
+  const list = (x: Service[]) => x.map((s) => s.name).join(', ')
+  return (
+    <>
+      {smooth.length > 0 && (
+        <p>
+          <b>{list(smooth)}</b> : relance sans coupure. L’ancienne copie s’arrête quand la nouvelle répond.
+        </p>
+      )}
+      {brief.length > 0 && (
+        <p>
+          <b>{list(brief)}</b> : la nouvelle copie démarre avant l’arrêt de l’ancienne. Sans contrôle de santé, Swarm ne
+          sait pas quand elle est prête : quelques requêtes peuvent échouer.
+        </p>
+      )}
+      {cut.map((s) => (
+        <p key={s.id} className="cutting">
+          <b>{s.name} sera coupé quelques secondes.</b> {s.relaunch.reason}
+        </p>
+      ))}
+      {accept &&
+        optional.map((s) => (
+          <label key={s.id} className="check">
+            <input
+              type="checkbox"
+              checked={accepted.includes(s.id)}
+              onChange={(e) => accept(e.target.checked ? [...accepted, s.id] : accepted.filter((x) => x !== s.id))}
+            />
+            <span>
+              Relancer {s.name} sans coupure
+              <small className="mute">Deux copies écriront un instant dans son volume</small>
+            </span>
+          </label>
+        ))}
+    </>
+  )
+}
+
 /** Ce que le changement provoque, dit avant de l'appliquer. */
-function Effects({ add, remove }: { add: Service[]; remove: Service[] }) {
+function Effects({ add, remove, overlap }: { add: Service[]; remove: Service[]; overlap: Overlap }) {
   const all = [...add, ...remove]
   if (all.length === 0) return null
   const swarm = all.filter((s) => s.orchestrator === 'swarm')
@@ -36,12 +94,7 @@ function Effects({ add, remove }: { add: Service[]; remove: Service[] }) {
   const list = (x: Service[]) => x.map((s) => s.name).join(', ')
   return (
     <div className="note calm">
-      {swarm.length > 0 && (
-        <p>
-          <b>Relance de {list(swarm)}.</b> {swarm.length > 1 ? 'Ils peuvent' : 'Il peut'} être indisponible
-          {swarm.length > 1 && 's'} quelques secondes.
-        </p>
-      )}
+      <RelaunchNote services={swarm} overlap={overlap} />
       {compose.length > 0 && (
         <p>
           <b>{list(compose)}</b> {compose.length > 1 ? 'changent' : 'change'} de réseau sans être relancé
@@ -68,7 +121,8 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
   const from = view.services.find((s) => s.id === pair.from)
   const [target, setTarget] = useState(pair.to ?? '')
   const to = view.services.find((s) => s.id === target)
-  const [way, setWay] = useState('')
+  const [way, setWay] = useState<string>()
+  const overlap = useState<string[]>([])
   const [typed, setTyped] = useState<string>()
   const known = new Set(view.networks.map((n) => n.name))
   let suggested = from && to ? `${from.shortName}_${to.shortName}`.slice(0, 58) : ''
@@ -77,7 +131,20 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
 
   const shared = from && to ? view.networks.filter((n) => has(from, n) && has(to, n)) : []
   const options = from && to ? view.networks.filter((n) => !isOwn(n) && has(from, n) !== has(to, n)) : []
-  const chosen = options.find((n) => n.id === way)
+  // Un reverse proxy fait passer tout le reste : c'est à l'autre de le rejoindre,
+  // sur son réseau le moins peuplé, pour ne pas avoir à le relancer.
+  const crowd = (n: Network) => view.services.filter((s) => has(s, n)).length
+  const calm = [from, to].some((s) => s && isProxy(s))
+    ? options
+        .filter((n) => {
+          const guest = from && has(from, n) ? to : from
+          return guest && !isProxy(guest) && joinable(n, guest) === ''
+        })
+        .sort((a, b) => crowd(a) - crowd(b))[0]
+    : undefined
+  const chosen = way === undefined ? calm : options.find((n) => n.id === way)
+  // Déjà reliés : ne rien proposer d'office, un réseau de plus relancerait pour rien.
+  const settled = shared.length > 0 && pair.via === undefined && way === undefined
   const add = from && to ? (chosen ? [from, to].filter((s) => !has(s, chosen)) : [from, to]) : []
   const run = useSensitive({
     action: () =>
@@ -87,6 +154,7 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
         add,
         remove: [],
         hosts: pair.host && to ? { [to.id]: pair.host } : {},
+        overlap: overlap[0],
       }),
     onDone: onClose,
   })
@@ -98,8 +166,14 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
       onClose={onClose}
       onSubmit={run.submit}
       actions={
-        <button type="submit" className="btn main" disabled={!to || run.pending}>
-          {run.pending ? 'En cours' : chosen ? `Rejoindre ${chosen.name}` : 'Créer le réseau et relier'}
+        <button type="submit" className="btn main" disabled={!to || settled || run.pending}>
+          {run.pending
+            ? 'En cours'
+            : settled
+              ? 'Déjà reliés'
+              : chosen
+                ? `Rejoindre ${chosen.name}`
+                : 'Créer le réseau et relier'}
         </button>
       }
     >
@@ -111,7 +185,15 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
             <ServiceLogo service={to} size={44} /> <b>{to.name}</b>
           </>
         ) : (
-          <select id={picker} aria-label="Second service" value={target} onChange={(e) => setTarget(e.target.value)}>
+          <select
+            id={picker}
+            aria-label="Second service"
+            value={target}
+            onChange={(e) => {
+              setTarget(e.target.value)
+              setWay(undefined)
+            }}
+          >
             <option value="">Choisir un service</option>
             {others.map((s) => (
               <option key={s.id} value={s.id}>
@@ -131,34 +213,41 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
           <fieldset className="checks ways">
             <legend>Comment les relier</legend>
             <label className="check">
-              <input type="radio" name="voie" checked={!chosen} onChange={() => setWay('')} />
+              <input type="radio" name="voie" checked={!settled && !chosen} onChange={() => setWay('')} />
               <span>
                 Nouveau réseau, pour eux seuls
-                <small className="mute">Conseillé : aucun autre service n’y a accès</small>
+                <small className="mute">
+                  {calm
+                    ? 'Le plus isolé, mais relance les deux services'
+                    : 'Conseillé : aucun autre service n’y a accès'}
+                </small>
               </span>
             </label>
             {options.map((n) => {
               const guest = has(from, n) ? to : from
               const why = joinable(n, guest)
-              const size = view.services.filter((s) => has(s, n)).length
+              const size = crowd(n)
               return (
                 <label key={n.id} className="check">
                   <input
                     type="radio"
                     name="voie"
                     disabled={why !== ''}
-                    checked={chosen === n}
+                    checked={!settled && chosen === n}
                     onChange={() => setWay(n.id)}
                   />
                   <span>
                     {guest.name} rejoint {n.name}
-                    <small className="mute">{why || `Il pourra joindre ${plural(size, 'service')}`}</small>
+                    <small className="mute">
+                      {why ||
+                        `${n === calm ? `Conseillé : ${(guest === to ? from : to).name} n’est pas relancé. ` : ''}Il pourra joindre ${plural(size, 'service')}`}
+                    </small>
                   </span>
                 </label>
               )
             })}
           </fieldset>
-          {!chosen && (
+          {!chosen && !settled && (
             <Field
               label="Nom du réseau"
               required
@@ -169,7 +258,7 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
               onChange={(e) => setTyped(e.target.value)}
             />
           )}
-          <Effects add={add} remove={[]} />
+          {!settled && <Effects add={add} remove={[]} overlap={overlap} />}
         </>
       )}
       {run.identity}
@@ -185,6 +274,7 @@ export function NetworkDialog({ view, network, onClose }: { view: View; network?
   const [chosen, setChosen] = useState(before)
   const [name, setName] = useState('')
   const [search, setSearch] = useState('')
+  const overlap = useState<string[]>([])
   // Les membres d'abord : ce sont eux qu'on vient retirer.
   const services = view.services
     .filter((s) => !isOwn(s))
@@ -192,7 +282,8 @@ export function NetworkDialog({ view, network, onClose }: { view: View; network?
   const add = services.filter((s) => chosen.includes(s.id) && !before.includes(s.id))
   const remove = services.filter((s) => !chosen.includes(s.id) && before.includes(s.id))
   const run = useSensitive({
-    action: () => send(view, { network: network?.id, create: network ? undefined : name, add, remove }),
+    action: () =>
+      send(view, { network: network?.id, create: network ? undefined : name, add, remove, overlap: overlap[0] }),
     onDone: onClose,
   })
   // Les appels qui ne passaient que par ce réseau.
@@ -269,7 +360,7 @@ export function NetworkDialog({ view, network, onClose }: { view: View; network?
           ))}
         </div>
       )}
-      <Effects add={add} remove={remove} />
+      <Effects add={add} remove={remove} overlap={overlap} />
       {run.identity}
     </Dialog>
   )
@@ -297,7 +388,7 @@ export function DropNetwork({ network, onClose }: { network: Network; onClose: (
   )
 }
 
-type Action = 'restart' | 'scale' | 'stop' | 'start' | 'rollback' | 'remove'
+export type Action = 'restart' | 'scale' | 'stop' | 'start' | 'rollback' | 'remove'
 
 export function ServiceActions({ service: s }: { service: Service }) {
   const [action, setAction] = useState<Action>()
@@ -321,21 +412,31 @@ export function ServiceActions({ service: s }: { service: Service }) {
       {(sized || !swarm) && !off && button('stop', 'Arrêter')}
       {sized && button('scale', 'Répliques')}
       {s.previous && button('rollback', 'Version précédente')}
-      {swarm && button('remove', 'Supprimer')}
+      {button('remove', 'Supprimer')}
       {action && <ActionDialog key={action} service={s} action={action} onClose={() => setAction(undefined)} />}
     </div>
   )
 }
 
-function ActionDialog({ service: s, action, onClose }: { service: Service; action: Action; onClose: () => void }) {
+export function ActionDialog({
+  service: s,
+  action,
+  onClose,
+}: {
+  service: Service
+  action: Action
+  onClose: () => void
+}) {
   const [replicas, setReplicas] = useState(String(s.desired || 1))
   const [typed, setTyped] = useState('')
+  const overlap = useState<string[]>([])
+  const swarm = s.orchestrator === 'swarm'
   const run = useSensitive({
     action: () =>
       unwrap(
         api.POST('/api/services/{id}/run', {
           params: { path: { id: s.id } },
-          body: { action, replicas: action === 'scale' ? Number(replicas) : 0 },
+          body: { action, replicas: action === 'scale' ? Number(replicas) : 0, overlap: overlap[0].includes(s.id) },
         }),
       ),
     onDone: onClose,
@@ -345,7 +446,17 @@ function ActionDialog({ service: s, action, onClose }: { service: Service; actio
     restart: {
       title: `Relancer ${s.name}`,
       label: 'Relancer',
-      body: <p>Le service peut être indisponible quelques secondes. Ses données sont gardées.</p>,
+      body: swarm ? (
+        <>
+          <RelaunchNote services={[s]} overlap={overlap} />
+          <p className="mute">Ses données sont gardées.</p>
+        </>
+      ) : (
+        <p>
+          Docker Compose arrête le service avant de le redémarrer : il sera coupé quelques secondes. Ses données sont
+          gardées.
+        </p>
+      ),
     },
     stop: {
       title: `Arrêter ${s.name}`,
@@ -391,6 +502,7 @@ function ActionDialog({ service: s, action, onClose }: { service: Service; actio
             Image remise : <span className="mono">{s.previous}</span>
             {s.previous === s.image && ', la même qu’aujourd’hui'}
           </p>
+          <RelaunchNote services={[s]} overlap={overlap} />
         </>
       ),
     },
@@ -403,6 +515,11 @@ function ActionDialog({ service: s, action, onClose }: { service: Service; actio
             Le service et ses réglages disparaissent.{' '}
             {data.length > 0 && `Ses données restent dans ${data.map((m) => m.source).join(', ')}.`}
           </p>
+          {s.stack && (
+            <p className="mute">
+              Votre fichier {swarm ? 'de stack' : 'Compose'} n’est pas modifié : un redéploiement recréerait ce service.
+            </p>
+          )}
           <Field
             label={`Écrivez ${s.name} pour confirmer`}
             autoComplete="off"

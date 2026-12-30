@@ -5,7 +5,7 @@ import { useLive } from '../api/live'
 import { bytes, percent, plural } from '../lib/format'
 import { isOwn, type Network, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
-import { DropNetwork, NetworkDialog } from './manage'
+import { ActionDialog, DropNetwork, NetworkDialog } from './manage'
 
 const ServiceLink = ({ service }: { service: Service }) => (
   <Link to="/" search={{ service: service.id }}>
@@ -38,6 +38,7 @@ export function Users({ services }: { services: Service[] }): ReactNode {
 export function Services() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
+  const [dropping, setDropping] = useState<Service>()
   if (!view) return null
   const rows = [...view.services].sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
   return (
@@ -49,7 +50,7 @@ export function Services() {
         columns={[
           {
             label: 'Service',
-            width: '27%',
+            width: '24%',
             cell: (s) => (
               <span className="cell">
                 <ServiceLogo service={s} size={34} />
@@ -62,7 +63,7 @@ export function Services() {
           },
           {
             label: 'État',
-            width: '20%',
+            width: '16%',
             cell: (s) => (
               <span>
                 <StateText service={s} />
@@ -75,7 +76,7 @@ export function Services() {
             ),
           },
           { label: 'Répliques', width: '10%', cell: (s) => `${s.running} sur ${s.desired}` },
-          { label: 'Stack', width: '13%', cell: (s) => <StackName view={view} name={s.stack} /> },
+          { label: 'Stack', width: '11%', cell: (s) => <StackName view={view} name={s.stack} /> },
           {
             label: 'Ports ouverts',
             width: '12%',
@@ -97,8 +98,33 @@ export function Services() {
               return u ? bytes(u.memory) : <span className="mute">inconnue</span>
             },
           },
+          {
+            label: 'Actions',
+            width: '182px',
+            cell: (s) =>
+              isOwn(s) ? (
+                <span className="mute">protégé</span>
+              ) : (
+                <span className="acts">
+                  {s.orchestrator === 'swarm' && (
+                    <Link to="/service" search={{ id: s.id }} className="btn small" aria-label={`Modifier ${s.name}`}>
+                      Modifier
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    className="btn small alert"
+                    aria-label={`Supprimer ${s.name}`}
+                    onClick={() => setDropping(s)}
+                  >
+                    Supprimer
+                  </button>
+                </span>
+              ),
+          },
         ]}
       />
+      {dropping && <ActionDialog service={dropping} action="remove" onClose={() => setDropping(undefined)} />}
       {view.containers.length > 0 && (
         <section>
           <h2>Conteneurs hors de Swarm et de Compose</h2>

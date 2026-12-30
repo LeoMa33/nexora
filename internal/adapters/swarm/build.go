@@ -61,6 +61,7 @@ func baseNames(list []swarm.Secret) map[string]string {
 
 func draftOf(s swarm.Service, bases map[string]string) core.Draft {
 	view := mapService(s, nil, nil, time.Now())
+	plan := relaunchOf(s.Spec, false)
 	d := core.Draft{
 		Name: view.ShortName, Stack: view.Stack, Mode: view.Mode, Replicas: 1, Image: view.Image,
 		Command: []string{}, Env: view.Env, Ports: []core.DraftPort{}, Mounts: view.Mounts, Networks: []string{},
@@ -73,6 +74,8 @@ func draftOf(s swarm.Service, bases map[string]string) core.Draft {
 		d.StartFirst = u.Order == swarm.UpdateOrderStartFirst
 		d.AutoRollback = u.FailureAction == swarm.UpdateFailureActionRollback
 	}
+	// Sans risque pour ce service, une relance ne le coupe jamais.
+	d.StartFirst = d.StartFirst || plan.Mode != core.RelaunchCut
 	if e := s.Spec.EndpointSpec; e != nil {
 		for _, p := range e.Ports {
 			mode := string(p.PublishMode)
@@ -202,10 +205,15 @@ func (r *Reader) UpdateService(ctx context.Context, id string, o core.DraftOrder
 	if c := s.Spec.TaskTemplate.ContainerSpec; c != nil {
 		old = c.Image
 	}
+	before, _ := json.Marshal(s.Spec.TaskTemplate)
 	made := &undo{r: r}
 	if err := r.fill(ctx, &s.Spec, d, made); err != nil {
 		made.run(ctx)
 		return err
+	}
+	// Changer les seules répliques ne relance rien : ne pas le provoquer.
+	if after, _ := json.Marshal(s.Spec.TaskTemplate); d.StartFirst && !bytes.Equal(before, after) {
+		announce(&s.Spec, r.imageHealth(ctx, s.Spec))
 	}
 	opts := client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, EncodedRegistryAuth: encodeAuth(o.Auth)}
 	if opts.EncodedRegistryAuth == "" {
@@ -358,6 +366,9 @@ func fillPorts(spec *swarm.ServiceSpec, ports []core.DraftPort) {
 }
 
 func fillStrategy(spec *swarm.ServiceSpec, d core.Draft) {
+	// Deux copies ne peuvent pas tenir le même port du serveur : la nouvelle
+	// attendrait sans fin.
+	d.StartFirst = d.StartFirst && !slices.ContainsFunc(d.Ports, func(p core.DraftPort) bool { return p.Mode == "host" })
 	if spec.UpdateConfig == nil {
 		if !d.StartFirst && !d.AutoRollback {
 			return
@@ -373,6 +384,7 @@ func fillStrategy(spec *swarm.ServiceSpec, d core.Draft) {
 	} else if u.FailureAction == swarm.UpdateFailureActionRollback {
 		u.FailureAction = swarm.UpdateFailureActionPause
 	}
+	setOrder(spec, u.Order)
 }
 
 func (r *Reader) fillNetworks(ctx context.Context, t *swarm.TaskSpec, d core.Draft, made *undo) error {

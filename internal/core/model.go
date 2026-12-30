@@ -70,9 +70,29 @@ type Service struct {
 	Constraints  []string      `json:"constraints"`
 	Tasks        []ServiceTask `json:"tasks"`
 	// Previous est l'image de la version que Swarm peut remettre, si elle existe.
-	Previous  string    `json:"previous"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Previous string `json:"previous"`
+	// Relaunch dit ce que provoque une relance de ce service.
+	Relaunch  RelaunchPlan `json:"relaunch"`
+	CreatedAt time.Time    `json:"createdAt"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+}
+
+// RelaunchMode dit si un service reste joignable pendant qu'on le relance.
+type RelaunchMode string
+
+const (
+	RelaunchSmooth RelaunchMode = "smooth" // la nouvelle copie prend le relais une fois prête
+	RelaunchBrief  RelaunchMode = "brief"  // elle prend le relais dès son lancement, prête ou non
+	RelaunchCut    RelaunchMode = "cut"    // l'ancienne s'arrête d'abord
+)
+
+type RelaunchPlan struct {
+	Mode RelaunchMode `json:"mode" enum:"smooth,brief,cut"`
+	// Reason explique une coupure.
+	Reason string `json:"reason"`
+	// Optional est vrai si l'utilisateur peut éviter la coupure en acceptant
+	// que deux copies écrivent un instant dans le même volume.
+	Optional bool `json:"optional"`
 }
 
 type Port struct {
@@ -207,6 +227,8 @@ type NetworkOrder struct {
 	Attachable bool     `json:"attachable"` // ouvert aux conteneurs Compose
 	Add        []Member `json:"add"`
 	Remove     []string `json:"remove"`
+	// Overlap liste les services à relancer sans coupure malgré un volume partagé.
+	Overlap []string `json:"overlap"`
 }
 
 type NetworkChange struct {
@@ -229,6 +251,7 @@ const (
 type ServiceOrder struct {
 	Action   ServiceAction `json:"action" enum:"restart,scale,stop,start,rollback,remove"`
 	Replicas int           `json:"replicas" minimum:"0" maximum:"500"`
+	Overlap  bool          `json:"overlap,omitempty"`
 }
 
 // Route est une redirection lue dans la configuration d'un reverse proxy.

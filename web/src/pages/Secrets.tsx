@@ -6,6 +6,7 @@ import { isDatabase, isOwn } from '../lib/infra'
 import { Dialog, Field, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { StackName, Users } from './lists'
+import { RelaunchNote } from './manage'
 
 type Secret = View['secrets'][number]
 type Pending = { secret: Secret; only: 'apply' | 'replace' }
@@ -243,9 +244,10 @@ function SecretDialog({ view, secret, only, onClose }: Pending & { view: View; o
         </fieldset>
       )}
       {users.length > 0 && (
-        <p className="mute">
-          Un service relancé peut être coupé quelques secondes. Un service non relancé garde l’ancienne valeur.
-        </p>
+        <div className="note calm">
+          <RelaunchNote services={users.filter((s) => chosen.includes(s.id))} />
+          {chosen.length < users.length && <p>Un service non relancé garde l’ancienne valeur.</p>}
+        </div>
       )}
       {databases.length > 0 && (
         <p className="note">

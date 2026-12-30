@@ -78,6 +78,10 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - La carte range les services par stack. En vue « Réseaux », une ligne de couleur relie les services de chaque réseau et une flèche claire montre qui appelle qui. Les appels venus de l'extérieur restent en gris foncé.
 - Un appel trouvé dans la configuration mais impossible, faute de réseau commun, est tracé en tirets rouges avec une alerte. La fiche du service donne la raison. Un clic sur la ligne propose de créer le réseau manquant.
 - Pour relier deux services, tirez un trait de l'un à l'autre depuis le point bleu qui apparaît au survol. Nexora montre ce qui sera relancé, puis attend votre confirmation.
+- Pour relier un service à Nginx Proxy Manager, Nexora propose d'abord de le faire entrer dans un réseau où NPM est déjà : NPM n'est pas relancé.
+- Une relance Swarm démarre la nouvelle copie avant d'arrêter l'ancienne. Nexora garde l'ancien ordre, et annonce la coupure avant de confirmer, dans trois cas : une base de données, un port pris directement sur le serveur, un volume que deux copies partageraient. Ce dernier cas se force d'une case à cocher.
+- L'image de NPM ne dit pas à Swarm quand elle est prête. À la première relance, Nexora ajoute au service le contrôle de santé fourni par cette image.
+- Supprimer un service garde ses volumes. Pour un service Compose, Nexora supprime ses conteneurs.
 - Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre fichier de stack ou Compose n'est pas modifié : un redéploiement annulerait le changement.
 - Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.
 - Créer ou modifier un service passe toujours par un aperçu des changements, puis une confirmation. Nexora ne touche pas aux réglages qu'il n'affiche pas, et refuse d'écraser une modification faite ailleurs entre-temps.

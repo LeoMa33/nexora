@@ -529,6 +529,11 @@ components:
         network:
           pattern: ^[a-z0-9]{0,64}$
           type: string
+        overlap:
+          items:
+            type: string
+          maxItems: 200
+          type: array
         remove:
           items:
             type: string
@@ -748,6 +753,24 @@ components:
       required:
         - services
       type: object
+    RelaunchPlan:
+      additionalProperties: false
+      properties:
+        mode:
+          enum:
+            - smooth
+            - brief
+            - cut
+          type: string
+        optional:
+          type: boolean
+        reason:
+          type: string
+      required:
+        - mode
+        - reason
+        - optional
+      type: object
     Sealed:
       additionalProperties: false
       properties:
@@ -867,6 +890,8 @@ components:
           type: array
         previous:
           type: string
+        relaunch:
+          $ref: "#/components/schemas/RelaunchPlan"
         running:
           format: int64
           type: integer
@@ -918,6 +943,7 @@ components:
         - constraints
         - tasks
         - previous
+        - relaunch
         - createdAt
         - updatedAt
       type: object
@@ -933,6 +959,8 @@ components:
             - rollback
             - remove
           type: string
+        overlap:
+          type: boolean
         replicas:
           format: int64
           maximum: 500

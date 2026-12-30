@@ -54,7 +54,7 @@ func TestNexoraSeProtege(t *testing.T) {
 
 func TestComposeRefuseLesActionsSwarm(t *testing.T) {
 	r := &Reader{}
-	if err := r.runCompose(context.Background(), []container.Summary{{ID: "a"}}, core.ServiceOrder{Action: core.ActionRemove}); err == nil {
-		t.Error("la suppression d'un service Compose doit être refusée")
+	if err := r.runCompose(context.Background(), []container.Summary{{ID: "a"}}, core.ServiceOrder{Action: core.ActionRollback}); err == nil {
+		t.Error("un service Compose n'a pas de version précédente")
 	}
 }

@@ -17,6 +17,7 @@ type NetworkEdit struct {
 	Internal bool          `json:"internal,omitempty"`
 	Add      []core.Member `json:"add" maxItems:"100"`
 	Remove   []string      `json:"remove" maxItems:"100"`
+	Overlap  []string      `json:"overlap,omitempty" maxItems:"200"`
 }
 
 var journal = map[core.ServiceAction]string{
@@ -46,7 +47,7 @@ func (s *Server) manageRoutes(api huma.API) {
 			if b.Create == "" {
 				name, action = s.networkName(b.Network), "Réseau modifié"
 			}
-			change, err := s.State.ChangeNetwork(ctx, core.NetworkOrder{Network: b.Network, Create: b.Create, Internal: b.Internal, Add: b.Add, Remove: b.Remove})
+			change, err := s.State.ChangeNetwork(ctx, core.NetworkOrder{Network: b.Network, Create: b.Create, Internal: b.Internal, Add: b.Add, Remove: b.Remove, Overlap: b.Overlap})
 			if err != nil {
 				return nil, refused(err, "Ce réseau ou un de ces services n'existe plus.", action, name)
 			}

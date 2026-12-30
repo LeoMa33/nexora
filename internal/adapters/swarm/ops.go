@@ -86,6 +86,7 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 				}
 				t := &s.Spec.TaskTemplate
 				t.Networks = append(t.Networks, swarm.NetworkAttachmentConfig{Target: net.ID, Aliases: m.Names})
+				r.soften(ctx, s, slices.Contains(o.Overlap, m.Service))
 				return true, nil
 			})
 		})
@@ -99,7 +100,11 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 				t := &s.Spec.TaskTemplate
 				before := len(t.Networks)
 				t.Networks = slices.DeleteFunc(t.Networks, func(n swarm.NetworkAttachmentConfig) bool { return n.Target == net.ID || n.Target == net.Name })
-				return len(t.Networks) != before, nil
+				if len(t.Networks) == before {
+					return false, nil
+				}
+				r.soften(ctx, s, slices.Contains(o.Overlap, id))
+				return true, nil
 			})
 		})
 	}
@@ -316,7 +321,11 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 	}
 	switch o.Action {
 	case core.ActionRestart:
-		return r.update(ctx, id, func(s *swarm.Service) (bool, error) { s.Spec.TaskTemplate.ForceUpdate++; return true, nil })
+		return r.update(ctx, id, func(s *swarm.Service) (bool, error) {
+			s.Spec.TaskTemplate.ForceUpdate++
+			r.soften(ctx, s, o.Overlap)
+			return true, nil
+		})
 	case core.ActionScale:
 		return r.update(ctx, id, func(s *swarm.Service) (bool, error) { return scale(s, o.Replicas) })
 	case core.ActionStop:
@@ -330,7 +339,7 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 			return scale(s, n)
 		})
 	case core.ActionRollback:
-		return r.rollback(ctx, id)
+		return r.rollback(ctx, id, o.Overlap)
 	case core.ActionRemove:
 		// update contrôle que le service existe et n'appartient pas à Nexora.
 		if err := r.update(ctx, id, func(*swarm.Service) (bool, error) { return false, nil }); err != nil {
@@ -372,7 +381,7 @@ func scale(s *swarm.Service, n int) (bool, error) {
 	return true, nil
 }
 
-func (r *Reader) rollback(ctx context.Context, id string) error {
+func (r *Reader) rollback(ctx context.Context, id string, overlap bool) error {
 	res, err := r.docker.ServiceInspect(ctx, id, client.ServiceInspectOptions{})
 	if errdefs.IsNotFound(err) {
 		return core.ErrNotFound
@@ -395,7 +404,11 @@ func (r *Reader) rollback(ctx context.Context, id string) error {
 		}
 		return core.Refusal("La version précédente utilise un secret, un fichier ou un réseau qui n'existe plus.")
 	}
-	_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, Rollback: "previous", RegistryAuthFrom: swarm.RegistryAuthFromPreviousSpec})
+	// Le retour de Swarm suivrait l'ordre de relance de l'ancienne version, qui
+	// peut couper le service. Une mise à jour ordinaire donne le même résultat.
+	s.Spec = *s.PreviousSpec
+	r.soften(ctx, &s, overlap)
+	_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromPreviousSpec})
 	return err
 }
 
@@ -447,6 +460,11 @@ func (r *Reader) runCompose(ctx context.Context, list []container.Summary, o cor
 			_, err = r.docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{})
 		case core.ActionStart:
 			_, err = r.docker.ContainerStart(ctx, c.ID, client.ContainerStartOptions{})
+		case core.ActionRemove:
+			// Les volumes restent, même sans nom.
+			if _, err = r.docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{}); err == nil {
+				_, err = r.docker.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true})
+			}
 		default:
 			return core.Refusal("Cette action n'existe pas pour un service Compose.")
 		}

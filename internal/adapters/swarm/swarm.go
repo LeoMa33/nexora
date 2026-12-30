@@ -37,7 +37,7 @@ type Reader struct {
 	mu      sync.Mutex
 	samples map[string]sample
 	host    hostSample
-	images  map[string][]string // variables par défaut, par image
+	images  map[string]imageInfo
 
 	ops sync.Mutex // une modification à la fois
 	npm map[string]routeCache
@@ -50,7 +50,7 @@ func New() (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{docker: docker, samples: map[string]sample{}, images: map[string][]string{}, npm: map[string]routeCache{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
+	return &Reader{docker: docker, samples: map[string]sample{}, images: map[string]imageInfo{}, npm: map[string]routeCache{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
 }
 
 var (
@@ -115,6 +115,7 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	sources := make([]core.LinkSource, 0, len(services.Items))
 	for _, s := range services.Items {
 		svc := mapService(s, byService[s.ID], ingress, time.Now())
+		svc.Relaunch = relaunchOf(s.Spec, r.imageHealth(ctx, s.Spec))
 		out.Services = append(out.Services, svc)
 		sources = append(sources, linkSource(s, svc))
 	}

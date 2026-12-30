@@ -65,6 +65,15 @@ export const TOOLS: Record<Service['orchestrator'], { name: string; short: strin
 export const isProxy = (s: Service) =>
   /nginx-proxy|traefik|caddy|haproxy|swag|zoraxy/.test(s.image) || exposed(s).some((p) => p.published === 443)
 
+export type Impact = 'none' | 'smooth' | 'brief' | 'cut'
+/** Ce que la relance d'un service provoque, avec l'accord éventuel sur son volume. */
+export const impactOf = (s: Service, overlap: string[] = []): Impact =>
+  s.orchestrator !== 'swarm' || s.running === 0
+    ? 'none'
+    : s.relaunch.mode === 'cut' && s.relaunch.optional && overlap.includes(s.id)
+      ? 'brief'
+      : s.relaunch.mode
+
 export type Stack = { name: string; services: Service[]; networks: string[]; volumes: string[] }
 
 export function stacksOf(view: View): Stack[] {

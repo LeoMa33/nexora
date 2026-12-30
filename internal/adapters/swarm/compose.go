@@ -103,27 +103,36 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 	return out, nil
 }
 
-// imageEnv renvoie les variables fixées par l'image, à ne pas confondre avec
-// celles du projet.
-func (r *Reader) imageEnv(ctx context.Context, image string) []string {
+// imageInfo est ce que l'image fixe elle-même.
+type imageInfo struct {
+	env    []string
+	health bool
+}
+
+func (r *Reader) image(ctx context.Context, image string) imageInfo {
 	r.mu.Lock()
-	env, ok := r.images[image]
+	info, ok := r.images[image]
 	r.mu.Unlock()
 	if ok {
-		return env
+		return info
 	}
 	res, err := r.docker.ImageInspect(ctx, image)
 	if err != nil {
-		return nil
+		return info
 	}
-	if res.Config != nil {
-		env = res.Config.Env
+	if c := res.Config; c != nil {
+		info.env = c.Env
+		info.health = c.Healthcheck != nil && len(c.Healthcheck.Test) > 0 && c.Healthcheck.Test[0] != "NONE"
 	}
 	r.mu.Lock()
-	r.images[image] = env
+	r.images[image] = info
 	r.mu.Unlock()
-	return env
+	return info
 }
+
+// imageEnv renvoie les variables fixées par l'image, à ne pas confondre avec
+// celles du projet.
+func (r *Reader) imageEnv(ctx context.Context, image string) []string { return r.image(ctx, image).env }
 
 func mapCompose(id, node string, list []container.InspectResponse, defaults []string, now time.Time) (core.Service, core.LinkSource) {
 	slices.SortFunc(list, func(a, b container.InspectResponse) int {
@@ -137,7 +146,8 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 		ID: id, Name: labels[labelProject] + "_" + labels[labelComposed], ShortName: labels[labelComposed], Stack: labels[labelProject],
 		Orchestrator: core.KindCompose, Mode: "replicated", CreatedAt: created(first), UpdatedAt: created(last),
 		Ports: []core.Port{}, Networks: []string{}, Mounts: []core.Mount{}, Env: []core.EnvVar{},
-		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
+		Relaunch: core.RelaunchPlan{Mode: core.RelaunchCut},
+		Secrets:  []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
 	}
 	out.Image, out.Digest, _ = strings.Cut(last.Config.Image, "@")
 	src := core.LinkSource{ID: id, Stack: out.Stack, Names: map[string][]string{}, Known: []string{out.ShortName}}
