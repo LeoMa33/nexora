@@ -47,15 +47,16 @@ const TASKS: Record<string, string> = {
 type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'orch'
 
 /**
- * Les réglages d'un service Swarm, modifiables depuis sa fiche. Rien ne part
+ * Les réglages d'un service, modifiables depuis sa fiche. Rien ne part
  * avant l'aperçu : les modifications s'accumulent ici, d'une rubrique à l'autre.
  */
 function useEditing(s: Service, view: View) {
-  const allowed = s.orchestrator === 'swarm' && !isOwn(s)
+  const allowed = (s.orchestrator === 'swarm' || s.orchestrator === 'compose') && !isOwn(s)
   const draft = useQuery({
     queryKey: ['draft', s.id, s.updatedAt],
     enabled: allowed,
     gcTime: 0,
+    retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: () => unwrap(api.GET('/api/services/{id}/draft', { params: { path: { id: s.id } } })),
   })
@@ -69,7 +70,8 @@ function useEditing(s: Service, view: View) {
     })
   const name = (id: string) => view.networks.find((n) => n.id === id)?.name ?? id
   return {
-    allowed,
+    allowed: allowed && !draft.isError,
+    failure: draft.isError ? messageOf(draft.error) : undefined,
     form: now?.form,
     start: now?.start,
     set: (part: Partial<Form>) => setForm((f) => ({ ...f, ...part })),
@@ -202,9 +204,13 @@ export function ServicePanel({
 
   const hosts = [...new Set(s.tasks.filter((t) => t.state === 'running').map((t) => nodeName(t.nodeId)))]
   const advice = form ? adviceFor(form, view) : []
-  const file = !isOwn(s) && s.orchestrator === 'compose' && (
-    <p className="mute">Un service Compose se règle dans son fichier. Nexora ne le modifie pas.</p>
+  const file = edit.failure ? (
+    <p className="mute">{edit.failure}</p>
+  ) : (
+    edit.allowed && <p className="mute">Lecture des réglages.</p>
   )
+  const note = form?.file
+  const scales = form?.mode === 'replicated' && !note
   // La rubrique peut être sous le bas de la fiche : l'amener à l'écran.
   const reveal = (id: Part) => {
     setOpen(id)
@@ -318,7 +324,7 @@ export function ServicePanel({
       </div>
       <div className="stepper">
         <h3>{MODES[s.mode] ?? s.mode}</h3>
-        {form?.mode === 'replicated' && (
+        {scales && (
           <button
             type="button"
             className="btn small"
@@ -330,9 +336,9 @@ export function ServicePanel({
           </button>
         )}
         <b>
-          {s.running} sur {form?.mode === 'replicated' ? form.replicas : s.desired}
+          {s.running} sur {scales ? form.replicas : s.desired}
         </b>
-        {form?.mode === 'replicated' && (
+        {scales && (
           <button
             type="button"
             className="btn small"
@@ -362,6 +368,12 @@ export function ServicePanel({
         </dd>
         <dt>Image</dt>
         <dd className="mono">{s.image}</dd>
+        {note && (
+          <>
+            <dt>Fichier</dt>
+            <dd className="mono">{note.path}</dd>
+          </>
+        )}
         <dt>Modifié</dt>
         <dd>{ago(s.updatedAt)}</dd>
       </dl>
@@ -495,11 +507,17 @@ export function ServicePanel({
           <>
             {form && (
               <>
-                <VersionPicker form={form} set={set} />
-                <label className="check">
-                  <input type="checkbox" checked={form.refresh} onChange={(e) => set({ refresh: e.target.checked })} />
-                  Reprendre la dernière image publiée sous cette version
-                </label>
+                {!note?.fixedImage && <VersionPicker form={form} set={set} />}
+                {!note?.fixedImage && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={form.refresh}
+                      onChange={(e) => set({ refresh: e.target.checked })}
+                    />
+                    Reprendre la dernière image publiée sous cette version
+                  </label>
+                )}
               </>
             )}
             {s.releases.length > 0 && <h3>Historique</h3>}
@@ -527,7 +545,7 @@ export function ServicePanel({
                 </div>
               )
             })}
-            {form && s.releases.length < 2 && (
+            {form && !note && s.releases.length < 2 && (
               <p className="mute">Nexora retient les 10 dernières versions à partir de maintenant.</p>
             )}
             {form && s.previous && (
@@ -546,9 +564,17 @@ export function ServicePanel({
             <>
               <LogoPicker service={s} />
               <Running key={start.version} form={form} set={set} start={start} />
-              <Link to="/service" search={{ id: s.id }} className="link">
-                Tous les réglages sur une page
-              </Link>
+              {note ? (
+                note.kept.map((k) => (
+                  <p key={k} className="mute">
+                    {k}
+                  </p>
+                ))
+              ) : (
+                <Link to="/service" search={{ id: s.id }} className="link">
+                  Tous les réglages sur une page
+                </Link>
+              )}
             </>
           ) : (
             <>
@@ -568,7 +594,7 @@ export function ServicePanel({
                 <span className="mute">{f.path}</span>
               </p>
             ))}
-            {form && (
+            {form && !note && (
               <Link to="/service" search={{ id: s.id }} className="btn small">
                 Ajouter ou retirer un secret
               </Link>
@@ -599,7 +625,7 @@ export function ServicePanel({
           TOOLS[s.orchestrator].name,
           s.constraints.length ? plural(s.constraints.length, 'contrainte') : 'répliques et placement',
           <>
-            {start && (
+            {start && !note && (
               <dl>
                 <dt>Placement</dt>
                 <dd>{s.constraints.join(', ') || 'au choix de Swarm'}</dd>

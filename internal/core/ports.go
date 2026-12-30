@@ -47,6 +47,8 @@ type Builder interface {
 	Draft(ctx context.Context, id string) (Draft, error)
 	CreateService(ctx context.Context, order DraftOrder) (Created, error)
 	UpdateService(ctx context.Context, id string, order DraftOrder) error
+	// PreviewFile montre ce qui changera dans le fichier d'un service Compose.
+	PreviewFile(ctx context.Context, id string, draft Draft) (FilePreview, error)
 	CreateSecret(ctx context.Context, order SealedOrder) (Created, error)
 	// ImageVersions interroge le registre de l'image.
 	ImageVersions(ctx context.Context, q ImageQuery) (Versions, error)

@@ -160,13 +160,20 @@ export function Review({
     },
     onDone: () => {},
   })
+  const file = useQuery({
+    queryKey: ['preview', id, draft],
+    enabled: !!draft.file && !!id,
+    gcTime: 0,
+    retry: false,
+    queryFn: () => unwrap(api.POST('/api/services/{id}/preview', { params: { path: { id: id ?? '' } }, body: draft })),
+  })
   return (
     <Dialog
       title={id ? `Appliquer à ${name}` : `Créer ${name}`}
       onClose={onClose}
       onSubmit={run.submit}
       actions={
-        <button type="submit" className="btn main" disabled={run.pending}>
+        <button type="submit" className="btn main" disabled={run.pending || (!!draft.file && !file.isSuccess)}>
           {run.pending ? 'En cours' : id ? 'Appliquer' : 'Créer le service'}
         </button>
       }
@@ -188,7 +195,33 @@ export function Review({
           </li>
         ))}
       </ul>
-      {id && (
+      {draft.file && (
+        <>
+          <h3 className="mono">{draft.file.path}</h3>
+          {file.isPending && <p className="mute">Vérification du fichier par Docker Compose.</p>}
+          <Failure>{file.isError && messageOf(file.error)}</Failure>
+          {file.data && file.data.lines.length > 0 && (
+            <pre className="lines">
+              {file.data.lines.map((l, i) => (
+                <span key={i} className={l.kind}>
+                  {l.kind === 'gap' ? '…' : `${{ old: '-', new: '+', same: ' ' }[l.kind]} ${l.text}`}
+                </span>
+              ))}
+            </pre>
+          )}
+          {file.data?.lines.length === 0 && <p className="mute">Le fichier ne change pas.</p>}
+          {file.data?.notes.map((n) => (
+            <p key={n} className="warn">
+              {n}
+            </p>
+          ))}
+          <p className="mute">
+            Une copie de l’ancien fichier est gardée dans /var/lib/nexora/save/compose. Le service est coupé quelques
+            secondes. S’il ne repart pas, Nexora remet l’ancien fichier et l’ancien service.
+          </p>
+        </>
+      )}
+      {id && !draft.file && (
         <p className="mute">
           {changes.every((c) => c.label === 'Répliques')
             ? 'Swarm change le nombre de copies sans relancer les autres.'
@@ -764,14 +797,22 @@ export function Running({ form, set, start }: Part & { start: Draft }) {
           }}
         />
       )}
-      <label className="check">
-        <input type="checkbox" checked={form.autoRollback} onChange={(e) => set({ autoRollback: e.target.checked })} />
-        Revenir seul à la version précédente si une mise à jour échoue
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={form.startFirst} onChange={(e) => set({ startFirst: e.target.checked })} />
-        Démarrer la nouvelle version avant d’arrêter l’ancienne
-      </label>
+      {!form.file && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.autoRollback}
+              onChange={(e) => set({ autoRollback: e.target.checked })}
+            />
+            Revenir seul à la version précédente si une mise à jour échoue
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={form.startFirst} onChange={(e) => set({ startFirst: e.target.checked })} />
+            Démarrer la nouvelle version avant d’arrêter l’ancienne
+          </label>
+        </>
+      )}
     </Block>
   )
 }

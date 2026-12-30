@@ -314,8 +314,12 @@ export function adviceFor(form: Form, view: View): Advice[] {
         apply: (f) => ({ ...f, limits: { ...f.limits, memoryBytes: database ? 2 ** 30 : 2 ** 29 } }),
       },
     })
+  // Dans un fichier Compose, Nexora ne crée pas encore de secret et ne choisit pas les réseaux.
+  const list = d.file
+    ? out.filter((a) => a.id !== 'reseau').map((a) => (/^env-|^motdepasse/.test(a.id) ? { ...a, fix: undefined } : a))
+    : out
   const order = { bad: 0, warn: 1, info: 2 }
-  return out.sort((a, b) => order[a.tone] - order[b.tone])
+  return list.sort((a, b) => order[a.tone] - order[b.tone])
 }
 
 export type Change = { label: string; before?: string; after?: string }
@@ -342,7 +346,7 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
     b.ports,
     (p) => `${p.target}/${p.protocol}`,
     (p) =>
-      (p.published ? `ouvert sur ${p.published}` : 'ouvert sur un port au choix de Swarm') +
+      (p.published ? `ouvert sur ${p.published}` : 'ouvert sur un port au choix') +
       (p.mode === 'host' ? ', sur son serveur seulement' : ''),
   )
   // Une valeur sensible n'est jamais réaffichée, même dans l'aperçu.

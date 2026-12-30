@@ -815,6 +815,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aperçu des changements dans un fichier Compose */
+        post: operations["service-preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/restore": {
         parameters: {
             query?: never;
@@ -1094,6 +1111,11 @@ export interface components {
             digits: string;
             password: string;
         };
+        DiffLine: {
+            /** @enum {string} */
+            kind: "same" | "old" | "new" | "gap";
+            text: string;
+        };
         Domain: {
             /** Format: int64 */
             certificate: number;
@@ -1142,6 +1164,7 @@ export interface components {
             commandHidden: boolean;
             configs: components["schemas"]["DraftFile"][];
             env: components["schemas"]["EnvVar"][];
+            file?: components["schemas"]["FileNote"];
             image: string;
             limits: components["schemas"]["Limits"];
             /** @enum {string} */
@@ -1235,6 +1258,16 @@ export interface components {
             name: string;
             node: string;
             reason: string;
+        };
+        FileNote: {
+            fixedImage: boolean;
+            kept: string[];
+            path: string;
+        };
+        FilePreview: {
+            lines: components["schemas"]["DiffLine"][];
+            notes: string[];
+            path: string;
         };
         FileRef: {
             name: string;
@@ -3627,6 +3660,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Point"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilePreview"];
                 };
             };
             /** @description Error */

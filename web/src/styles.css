@@ -1714,6 +1714,31 @@ input:read-only:not([type="checkbox"]) {
   color: var(--good);
   text-decoration: none;
 }
+.lines {
+  margin: 0;
+  padding: 10px 0;
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px / 1.6 var(--mono);
+}
+.lines span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0 12px;
+  white-space: pre;
+  color: var(--mute);
+}
+.lines .old {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+.lines .new {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+}
 .block textarea.masked {
   -webkit-text-security: disc;
 }

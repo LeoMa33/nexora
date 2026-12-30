@@ -239,8 +239,12 @@ func (c *Client) CreateService(ctx context.Context, o core.DraftOrder) (core.Cre
 }
 
 func (c *Client) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {
-	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/draft", o)
+	_, err := send[struct{}](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/draft", o)
 	return err
+}
+
+func (c *Client) PreviewFile(ctx context.Context, id string, d core.Draft) (core.FilePreview, error) {
+	return send[core.FilePreview](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/preview", d)
 }
 
 func (c *Client) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {

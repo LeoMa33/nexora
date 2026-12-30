@@ -89,6 +89,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/locals/{port}", a.closeLocal)
 	mux.HandleFunc("GET /v1/services/{id}/draft", a.draft)
 	mux.HandleFunc("POST /v1/services/{id}/draft", a.update)
+	mux.HandleFunc("POST /v1/services/{id}/preview", a.preview)
 	mux.HandleFunc("POST /v1/services", a.create)
 	mux.HandleFunc("POST /v1/secrets", a.newSecret)
 	mux.HandleFunc("POST /v1/images/versions", a.versions)
@@ -394,7 +395,8 @@ func (a *Agent) draft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Agent) update(w http.ResponseWriter, r *http.Request) {
-	in, ctx, cancel, ok := order[core.DraftOrder](w, r, bigOrder)
+	// Un service Compose attend le téléchargement de son image.
+	in, ctx, cancel, ok := patient[core.DraftOrder](w, r, bigOrder, core.CertificateWait-100*time.Second)
 	defer cancel()
 	if !ok {
 		return
@@ -405,6 +407,21 @@ func (a *Agent) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, struct{}{}, a.reader.UpdateService(ctx, id, in))
+}
+
+func (a *Agent) preview(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.Draft](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.PreviewFile(ctx, id, in)
+	respond(w, v, err)
 }
 
 func (a *Agent) create(w http.ResponseWriter, r *http.Request) {

@@ -28,8 +28,17 @@ import (
 
 var _ core.Builder = (*Reader)(nil)
 
-// Draft lit les réglages d'un service Swarm, sans ses valeurs sensibles.
+// Draft lit les réglages d'un service, sans ses valeurs sensibles.
 func (r *Reader) Draft(ctx context.Context, id string) (core.Draft, error) {
+	if all, err := r.composeContainers(ctx); err != nil {
+		return core.Draft{}, err
+	} else if list := all[id]; list != nil {
+		c, err := r.openCompose(ctx, list)
+		if err != nil {
+			return core.Draft{}, err
+		}
+		return c.Draft()
+	}
 	res, err := r.docker.ServiceInspect(ctx, id, client.ServiceInspectOptions{})
 	if errdefs.IsNotFound(err) {
 		return core.Draft{}, core.ErrNotFound
@@ -183,6 +192,11 @@ func (r *Reader) UpdateService(ctx context.Context, id string, o core.DraftOrder
 	d := o.Draft
 	if err := d.Check(); err != nil {
 		return err
+	}
+	if composed, err := r.composeContainers(ctx); err != nil {
+		return err
+	} else if list := composed[id]; list != nil {
+		return r.updateCompose(ctx, list, o)
 	}
 	r.ops.Lock()
 	defer r.ops.Unlock()

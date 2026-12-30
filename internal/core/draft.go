@@ -32,6 +32,8 @@ type Draft struct {
 	// Version est celle du service lu : une modification faite ailleurs
 	// entre-temps ne doit pas être écrasée.
 	Version uint64 `json:"version"`
+	// File n'est là que pour un service décrit dans un fichier Compose.
+	File *FileNote `json:"file,omitempty"`
 }
 
 type DraftPort struct {

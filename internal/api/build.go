@@ -71,6 +71,18 @@ func (s *Server) buildRoutes(api huma.API) {
 			return &none{}, nil
 		})
 
+	huma.Register(api, big(route("service-preview", "POST", "/api/services/{id}/preview", "Aperçu des changements dans un fichier Compose")),
+		func(ctx context.Context, in *updateIn) (*body[core.FilePreview], error) {
+			if err := in.Body.Check(); err != nil {
+				return nil, refused(err, "", "Service", in.Body.FullName())
+			}
+			v, err := s.State.PreviewFile(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, refused(err, goneService, "Aperçu d'un fichier", in.Body.FullName())
+			}
+			return &body[core.FilePreview]{v}, nil
+		})
+
 	type secretIn struct{ Body SecretCreate }
 	huma.Register(api, big(route("secret-create", "POST", "/api/secrets", "Créer un secret")),
 		func(ctx context.Context, in *secretIn) (*body[core.Created], error) {

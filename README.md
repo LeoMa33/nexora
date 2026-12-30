@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête, gère leurs secrets, déploie vos fichiers Compose dans Swarm et publie vos services sur un domaine avec Nginx Proxy Manager. Elle ouvre aussi un service pour vous seul, et ferme les ports exposés du serveur.
+Cette version lit Swarm et Compose, crée et modifie des services Swarm, modifie vos services Compose dans leur fichier, les relie entre eux, les relance, les arrête, gère leurs secrets, déploie vos fichiers Compose dans Swarm et publie vos services sur un domaine avec Nginx Proxy Manager. Elle ouvre aussi un service pour vous seul, et ferme les ports exposés du serveur.
 
 ## Installer
 
@@ -91,6 +91,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - L'image de NPM ne dit pas à Swarm quand elle est prête. À la première relance, Nexora ajoute au service le contrôle de santé fourni par cette image.
 - Supprimer un service garde ses volumes. Pour un service Compose, Nexora supprime ses conteneurs.
 - Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre propre fichier de stack ou Compose n'est pas modifié.
+- Les autres réglages d'un service Compose (version, ports, variables, volumes, limites, commande) s'écrivent dans son fichier, après un aperçu. Seules les lignes concernées changent, et l'ancien fichier est gardé dans `/var/lib/nexora/save/compose`. Docker Compose, fourni dans l'image, relance ensuite ce seul service. S'il ne repart pas, l'ancien fichier et l'ancien service reviennent. Un projet créé depuis Portainer garde son fichier chez Portainer : il se modifie là-bas.
 - Après chaque changement de réseau, Nexora vérifie que les conteneurs y sont vraiment. Si Docker refuse ou si Swarm annule la mise à jour, il donne la raison et retire ce qui avait été fait pour le lien. Un service en `network_mode: host` ne peut rejoindre aucun réseau : Nexora le dit avant de confirmer.
 - Nexora retient chaque changement fait depuis son interface. Si un redéploiement depuis un ancien fichier en annule, la fiche du service et la carte le signalent, et un bouton les remet. Les autres changements apportés par votre fichier, comme une nouvelle image, sont conservés.
 - Un fichier Compose s'importe depuis la page « Stacks », dans une nouvelle stack ou dans une stack existante. L'aperçu demande les valeurs manquantes, signale ce que Swarm ne sait pas reprendre et indique quels services seront relancés. Vos changements faits dans Nexora sont gardés, sauf ceux que le fichier modifie aussi. Les services absents du fichier restent en place.

@@ -303,6 +303,22 @@ components:
         - password
         - digits
       type: object
+    DiffLine:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - same
+            - old
+            - new
+            - gap
+          type: string
+        text:
+          type: string
+      required:
+        - kind
+        - text
+      type: object
     Domain:
       additionalProperties: false
       properties:
@@ -436,6 +452,8 @@ components:
             $ref: "#/components/schemas/EnvVar"
           maxItems: 500
           type: array
+        file:
+          $ref: "#/components/schemas/FileNote"
         image:
           maxLength: 400
           minLength: 1
@@ -665,6 +683,40 @@ components:
         - reason
         - node
         - name
+      type: object
+    FileNote:
+      additionalProperties: false
+      properties:
+        fixedImage:
+          type: boolean
+        kept:
+          items:
+            type: string
+          type: array
+        path:
+          type: string
+      required:
+        - path
+        - fixedImage
+        - kept
+      type: object
+    FilePreview:
+      additionalProperties: false
+      properties:
+        lines:
+          items:
+            $ref: "#/components/schemas/DiffLine"
+          type: array
+        notes:
+          items:
+            type: string
+          type: array
+        path:
+          type: string
+      required:
+        - path
+        - lines
+        - notes
       type: object
     FileRef:
       additionalProperties: false
@@ -3669,6 +3721,36 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Mesures des 15 dernières minutes
+  /api/services/{id}/preview:
+    post:
+      operationId: service-preview
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Draft"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilePreview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Aperçu des changements dans un fichier Compose
   /api/services/{id}/restore:
     post:
       operationId: service-restore

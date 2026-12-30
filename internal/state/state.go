@@ -296,12 +296,9 @@ func droppable(services []core.Service, id string, volumes []string) error {
 	return nil
 }
 
-// Draft lit les réglages d'un service Swarm.
+// Draft lit les réglages d'un service.
 func (s *Store) Draft(ctx context.Context, id string) (core.Draft, error) {
-	if s.isCompose(id) {
-		return core.Draft{}, core.Refusal("Les réglages d'un service Compose se changent dans son fichier.")
-	}
-	m, err := s.leader()
+	m, err := s.owner(id)
 	if err != nil {
 		return core.Draft{}, err
 	}
@@ -318,12 +315,20 @@ func (s *Store) CreateService(ctx context.Context, o core.DraftOrder) (core.Crea
 }
 
 func (s *Store) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {
-	m, err := s.leader()
+	m, err := s.owner(id)
 	if err != nil {
 		return err
 	}
 	defer s.refreshSoon()
 	return m.UpdateService(ctx, id, o)
+}
+
+func (s *Store) PreviewFile(ctx context.Context, id string, d core.Draft) (core.FilePreview, error) {
+	m, err := s.owner(id)
+	if err != nil {
+		return core.FilePreview{}, err
+	}
+	return m.PreviewFile(ctx, id, d)
 }
 
 func (s *Store) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {
