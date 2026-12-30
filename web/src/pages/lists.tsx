@@ -15,9 +15,11 @@ import {
   TOOLS,
   troubled,
 } from '../lib/infra'
+import { movingOf } from '../lib/moves'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
 import { askRemoval, DropNetwork, NetworkDialog } from './manage'
+import { MoveDialog, Moves } from './moves'
 
 export const ServiceLink = ({ service }: { service: Service }) => (
   <Link to="/" search={{ service: service.id }}>
@@ -201,6 +203,7 @@ export function Stacks() {
   const view = useLive((s) => s.view)
   const [file, setFile] = useState<string>()
   const [restoring, setRestoring] = useState<Service[]>()
+  const [moving, setMoving] = useState<Service[]>()
   if (!view) return null
   const stacks = stacksOf(view)
   const colors = stackColors(view)
@@ -216,6 +219,7 @@ export function Stacks() {
     >
       {stacks.length === 0 && <p className="empty">Aucune stack ni projet Compose.</p>}
       <div className="cards">
+        <Moves view={view} />
         {stacks.map((s) => {
           const kube = s.kind === 'kubernetes'
           const bad = s.services.filter(troubled).length
@@ -269,6 +273,11 @@ export function Stacks() {
                     <Link to="/import" search={{ stack: s.name }} className="btn small">
                       Redéployer depuis un fichier
                     </Link>
+                    {view.joined && !s.services.some((x) => movingOf(view, x)) && (
+                      <button type="button" className="btn small" onClick={() => setMoving(s.services)}>
+                        Passer à Kubernetes
+                      </button>
+                    )}
                   </>
                 )}
               </span>
@@ -277,6 +286,7 @@ export function Stacks() {
         })}
       </div>
       {file && <StackFileDialog stack={file} onClose={() => setFile(undefined)} />}
+      {moving && <MoveDialog services={moving} onClose={() => setMoving(undefined)} />}
       {restoring && <RestoreDialog services={restoring} onClose={() => setRestoring(undefined)} />}
     </Page>
   )

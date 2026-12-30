@@ -55,6 +55,8 @@ type View struct {
 	// services de Docker qui ont un nom dans Kubernetes.
 	Doors    []core.KubeDoor `json:"doors"`
 	Passages []core.Passage  `json:"passages"`
+	// Moves liste les passages de Swarm vers Kubernetes.
+	Moves []core.Move `json:"moves"`
 	// Joined est vrai si Docker et Kubernetes peuvent se joindre.
 	Joined bool `json:"joined"`
 }
@@ -90,6 +92,7 @@ type Peer interface {
 	core.Scanner
 	core.Sweeper
 	core.KubeKeeper
+	core.Mover
 	core.Messenger
 	Close()
 }
@@ -114,6 +117,7 @@ type Store struct {
 	subs     map[chan Event]struct{}
 	lastView []byte
 	kick     chan struct{}
+	again    chan struct{}
 
 	kube      kube
 	directory []core.LinkSource
@@ -130,14 +134,14 @@ type Event struct {
 func New(lookup func(context.Context) ([]string, error), dial func(string) Peer) *Store {
 	s := &Store{
 		lookup: lookup, dial: dial, peers: map[string]*peer{}, points: map[string][]Point{},
-		subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1), npm: map[string]string{},
+		subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1), again: make(chan struct{}, 1), npm: map[string]string{},
 	}
 	s.view = View{
 		Problem:       "Connexion à l'agent en cours.",
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
 		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
-		Works: []core.LinkWork{}, Locals: []core.Local{}, Doors: []core.KubeDoor{}, Passages: []core.Passage{},
+		Works: []core.LinkWork{}, Locals: []core.Local{}, Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
@@ -521,6 +525,14 @@ func (s *Store) publish(e Event) {
 	}
 }
 
+// lookAgain relit aussi les mesures, où se trouve l'avancement d'un passage.
+func (s *Store) lookAgain() {
+	select {
+	case s.again <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Store) refreshSoon() {
 	select {
 	case s.kick <- struct{}{}:
@@ -556,6 +568,9 @@ func (s *Store) Run(ctx context.Context) {
 		case <-cluster.C:
 			s.collectCluster(ctx)
 		case <-s.kick:
+			s.collectCluster(ctx)
+		case <-s.again:
+			s.collectReports(ctx)
 			s.collectCluster(ctx)
 		}
 	}

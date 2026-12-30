@@ -16,10 +16,13 @@ import (
 // Fleet répond comme Swarm, sauf pour ce qui vit dans Kubernetes.
 type Fleet struct {
 	*swarm.Reader
-	kube *kube.Reader
+	kube  *kube.Reader
+	moves mover
+	lost  *core.Move // échec dont il ne reste que le message, gardé avec moves
+	tell  func()
 }
 
-func New(s *swarm.Reader, k *kube.Reader) *Fleet { return &Fleet{s, k} }
+func New(s *swarm.Reader, k *kube.Reader) *Fleet { return &Fleet{Reader: s, kube: k, tell: func() {}} }
 
 func (f *Fleet) Report(ctx context.Context) (core.NodeReport, error) {
 	r, err := f.Reader.Report(ctx)
@@ -28,6 +31,7 @@ func (f *Fleet) Report(ctx context.Context) (core.NodeReport, error) {
 	}
 	k, usage := f.kube.Snapshot()
 	if k.Gate {
+		f.overlay(&k)
 		r.Kube = &k
 		maps.Copy(r.Services, usage)
 	}
@@ -36,6 +40,9 @@ func (f *Fleet) Report(ctx context.Context) (core.NodeReport, error) {
 
 func (f *Fleet) Watch(ctx context.Context, changed func()) error {
 	f.kube.OnChange(changed)
+	f.moves.mu.Lock()
+	f.tell = changed
+	f.moves.mu.Unlock()
 	return f.Reader.Watch(ctx, changed)
 }
 
@@ -104,7 +111,11 @@ func (f *Fleet) DropVolume(ctx context.Context, name string) error {
 }
 
 func (f *Fleet) LinkKube(ctx context.Context, a core.KubeAccess) error {
-	return f.kube.LinkKube(ctx, a)
+	err := f.kube.LinkKube(ctx, a)
+	if err == nil {
+		f.mend()
+	}
+	return err
 }
 func (f *Fleet) AddDoor(ctx context.Context, o core.DoorOrder) (core.KubeDoor, error) {
 	return f.kube.AddDoor(ctx, o)

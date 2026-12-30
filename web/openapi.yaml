@@ -1439,6 +1439,305 @@ components:
         - target
         - readOnly
       type: object
+    Move:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        busy:
+          type: boolean
+        domains:
+          items:
+            $ref: "#/components/schemas/MovedDomain"
+          type: array
+        fresh:
+          type: boolean
+        id:
+          type: string
+        passages:
+          items:
+            $ref: "#/components/schemas/MovePassage"
+          type: array
+        percent:
+          format: int64
+          type: integer
+        problem:
+          type: string
+        services:
+          items:
+            $ref: "#/components/schemas/MoveService"
+          type: array
+        space:
+          type: string
+        state:
+          enum:
+            - copying
+            - trial
+            - switching
+            - routing
+            - live
+            - returning
+            - ending
+          type: string
+        step:
+          type: string
+        volumes:
+          items:
+            $ref: "#/components/schemas/MoveVolume"
+          type: array
+      required:
+        - id
+        - space
+        - fresh
+        - state
+        - at
+        - services
+        - volumes
+        - passages
+        - domains
+        - problem
+        - busy
+        - step
+        - percent
+      type: object
+    MoveCall:
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+        host:
+          type: string
+        port:
+          format: int64
+          type: integer
+        to:
+          type: string
+      required:
+        - from
+        - to
+        - host
+        - port
+      type: object
+    MoveChoice:
+      additionalProperties: false
+      properties:
+        data:
+          description: Au retour, reprendre les données écrites dans Kubernetes
+          type: boolean
+        volumes:
+          description: À la fin, volumes Docker à supprimer
+          items:
+            type: string
+          maxItems: 100
+          type: array
+      required:
+        - data
+        - volumes
+      type: object
+    MoveForm:
+      additionalProperties: false
+      properties:
+        print:
+          description: Empreinte de l'aperçu confirmé
+          maxLength: 64
+          type: string
+        services:
+          items:
+            type: string
+          maxItems: 50
+          minItems: 1
+          type: array
+        space:
+          description: Espace de noms d'arrivée
+          maxLength: 63
+          type: string
+        try:
+          description: Services à lancer dès l'essai
+          items:
+            type: string
+          maxItems: 50
+          type: array
+      required:
+        - services
+        - space
+        - try
+      type: object
+    MoveItem:
+      additionalProperties: false
+      properties:
+        doubles:
+          type: boolean
+        id:
+          type: string
+        image:
+          type: string
+        name:
+          type: string
+        notes:
+          items:
+            type: string
+          type: array
+        ports:
+          items:
+            $ref: "#/components/schemas/DraftPort"
+          type: array
+        replicas:
+          format: int64
+          type: integer
+        to:
+          type: string
+      required:
+        - id
+        - name
+        - to
+        - image
+        - replicas
+        - ports
+        - doubles
+        - notes
+      type: object
+    MovePassage:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        port:
+          format: int64
+          type: integer
+      required:
+        - id
+        - port
+      type: object
+    MovePlan:
+      additionalProperties: false
+      properties:
+        closed:
+          items:
+            format: int64
+            type: integer
+          type: array
+        configs:
+          items:
+            type: string
+          type: array
+        domains:
+          items:
+            type: string
+          type: array
+        left:
+          items:
+            $ref: "#/components/schemas/MoveCall"
+          type: array
+        passages:
+          items:
+            $ref: "#/components/schemas/MoveCall"
+          type: array
+        print:
+          type: string
+        refused:
+          items:
+            type: string
+          type: array
+        secrets:
+          items:
+            type: string
+          type: array
+        services:
+          items:
+            $ref: "#/components/schemas/MoveItem"
+          type: array
+        space:
+          type: string
+        volumes:
+          items:
+            $ref: "#/components/schemas/MoveVolume"
+          type: array
+      required:
+        - space
+        - services
+        - volumes
+        - secrets
+        - configs
+        - passages
+        - left
+        - domains
+        - closed
+        - refused
+        - print
+      type: object
+    MoveService:
+      additionalProperties: false
+      properties:
+        as:
+          type: string
+        from:
+          type: string
+        global:
+          type: boolean
+        name:
+          type: string
+        print:
+          type: string
+        published:
+          items:
+            $ref: "#/components/schemas/DraftPort"
+          type: array
+        replicas:
+          format: int64
+          type: integer
+        to:
+          type: string
+        try:
+          type: boolean
+      required:
+        - from
+        - name
+        - to
+        - as
+        - replicas
+        - global
+        - try
+        - published
+        - print
+      type: object
+    MoveVolume:
+      additionalProperties: false
+      properties:
+        bytes:
+          format: int64
+          type: integer
+        folder:
+          type: boolean
+        from:
+          type: string
+        to:
+          type: string
+      required:
+        - from
+        - folder
+        - to
+        - bytes
+      type: object
+    MovedDomain:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        id:
+          format: int64
+          type: integer
+        npm:
+          type: string
+        port:
+          format: int64
+          type: integer
+      required:
+        - npm
+        - id
+        - host
+        - port
+      type: object
     Need:
       additionalProperties: false
       properties:
@@ -2890,6 +3189,10 @@ components:
           items:
             $ref: "#/components/schemas/Link"
           type: array
+        moves:
+          items:
+            $ref: "#/components/schemas/Move"
+          type: array
         networks:
           items:
             $ref: "#/components/schemas/Network"
@@ -2952,6 +3255,7 @@ components:
         - locals
         - doors
         - passages
+        - moves
         - joined
       type: object
     Volume:
@@ -3840,6 +4144,84 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Dernières mesures
+  /api/moves:
+    post:
+      operationId: move-start
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveForm"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Copier des services Swarm dans Kubernetes, sans arrêter les originaux
+  /api/moves/plan:
+    post:
+      operationId: move-plan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveForm"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovePlan"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Aperçu d'un passage de Swarm vers Kubernetes, sans rien modifier
+  /api/moves/{id}/{action}:
+    post:
+      operationId: move-step
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{4,20}$
+            type: string
+        - in: path
+          name: action
+          required: true
+          schema:
+            enum:
+              - switch
+              - return
+              - drop
+              - finish
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveChoice"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Basculer, revenir, retirer la copie ou les originaux
   /api/networks:
     post:
       operationId: network-edit

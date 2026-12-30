@@ -573,6 +573,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copier des services Swarm dans Kubernetes, sans arrêter les originaux */
+        post: operations["move-start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moves/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aperçu d'un passage de Swarm vers Kubernetes, sans rien modifier */
+        post: operations["move-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/moves/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Basculer, revenir, retirer la copie ou les originaux */
+        post: operations["move-step"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/networks": {
         parameters: {
             query?: never;
@@ -1720,6 +1771,102 @@ export interface components {
             target: string;
             type: string;
         };
+        Move: {
+            /** Format: date-time */
+            at: string;
+            busy: boolean;
+            domains: components["schemas"]["MovedDomain"][];
+            fresh: boolean;
+            id: string;
+            passages: components["schemas"]["MovePassage"][];
+            /** Format: int64 */
+            percent: number;
+            problem: string;
+            services: components["schemas"]["MoveService"][];
+            space: string;
+            /** @enum {string} */
+            state: "copying" | "trial" | "switching" | "routing" | "live" | "returning" | "ending";
+            step: string;
+            volumes: components["schemas"]["MoveVolume"][];
+        };
+        MoveCall: {
+            from: string;
+            host: string;
+            /** Format: int64 */
+            port: number;
+            to: string;
+        };
+        MoveChoice: {
+            /** @description Au retour, reprendre les données écrites dans Kubernetes */
+            data: boolean;
+            /** @description À la fin, volumes Docker à supprimer */
+            volumes: string[];
+        };
+        MoveForm: {
+            /** @description Empreinte de l'aperçu confirmé */
+            print?: string;
+            services: string[];
+            /** @description Espace de noms d'arrivée */
+            space: string;
+            /** @description Services à lancer dès l'essai */
+            try: string[];
+        };
+        MoveItem: {
+            doubles: boolean;
+            id: string;
+            image: string;
+            name: string;
+            notes: string[];
+            ports: components["schemas"]["DraftPort"][];
+            /** Format: int64 */
+            replicas: number;
+            to: string;
+        };
+        MovePassage: {
+            id: string;
+            /** Format: int64 */
+            port: number;
+        };
+        MovePlan: {
+            closed: number[];
+            configs: string[];
+            domains: string[];
+            left: components["schemas"]["MoveCall"][];
+            passages: components["schemas"]["MoveCall"][];
+            print: string;
+            refused: string[];
+            secrets: string[];
+            services: components["schemas"]["MoveItem"][];
+            space: string;
+            volumes: components["schemas"]["MoveVolume"][];
+        };
+        MoveService: {
+            as: string;
+            from: string;
+            global: boolean;
+            name: string;
+            print: string;
+            published: components["schemas"]["DraftPort"][];
+            /** Format: int64 */
+            replicas: number;
+            to: string;
+            try: boolean;
+        };
+        MoveVolume: {
+            /** Format: int64 */
+            bytes: number;
+            folder: boolean;
+            from: string;
+            to: string;
+        };
+        MovedDomain: {
+            host: string;
+            /** Format: int64 */
+            id: number;
+            npm: string;
+            /** Format: int64 */
+            port: number;
+        };
         Need: {
             key: string;
             /** @enum {string} */
@@ -2202,6 +2349,7 @@ export interface components {
             links: components["schemas"]["Link"][];
             locals: components["schemas"]["Local"][];
             missed: components["schemas"]["Link"][];
+            moves: components["schemas"]["Move"][];
             networks: components["schemas"]["Network"][];
             nodes: components["schemas"]["Node"][];
             online: boolean;
@@ -3482,6 +3630,104 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Metrics"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "move-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "move-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovePlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "move-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                action: "switch" | "return" | "drop" | "finish";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveChoice"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

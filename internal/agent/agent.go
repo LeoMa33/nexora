@@ -54,6 +54,7 @@ type Cluster interface {
 	core.Scanner
 	core.Sweeper
 	core.KubeKeeper
+	core.Mover
 	core.Messenger
 }
 
@@ -110,6 +111,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/kube/ports", a.kubePorts)
 	mux.HandleFunc("DELETE /v1/kube", a.unlinkKube)
 	mux.HandleFunc("POST /v1/kube/{action}", a.turnKube)
+	mux.HandleFunc("POST /v1/moves/plan", a.planMove)
+	mux.HandleFunc("POST /v1/moves", a.startMove)
+	mux.HandleFunc("POST /v1/moves/step", a.stepMove)
 	mux.HandleFunc("DELETE /v1/scan", a.endScans)
 	mux.HandleFunc("POST /v1/services/{id}/restore", a.restore)
 	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
@@ -746,6 +750,41 @@ func (a *Agent) vaultStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.
+func (a *Agent) planMove(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.MoveOrder](w, r, bigOrder, core.MovePlanWait)
+	defer cancel()
+	if !ok {
+		return
+	}
+	if slices.ContainsFunc(in.Services, func(s string) bool { return !validID.MatchString(s) }) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.PlanMove(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) startMove(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.MoveOrder](w, r, bigOrder, core.MovePlanWait)
+	defer cancel()
+	if !ok {
+		return
+	}
+	if slices.ContainsFunc(in.Services, func(s string) bool { return !validID.MatchString(s) }) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.StartMove(ctx, in))
+}
+
+func (a *Agent) stepMove(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.MoveStep](w, r, bigOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.StepMove(ctx, in))
+	}
+}
+
 func lineSender(w http.ResponseWriter) func(any) error {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	enc, ctl := json.NewEncoder(w), http.NewResponseController(w)

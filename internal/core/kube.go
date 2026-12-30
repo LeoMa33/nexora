@@ -45,6 +45,7 @@ type Kube struct {
 	Near     bool       `json:"near"`
 	Doors    []KubeDoor `json:"doors"`
 	Passages []Passage  `json:"passages"`
+	Moves    []Move     `json:"moves"`
 }
 
 type KubeNode struct {

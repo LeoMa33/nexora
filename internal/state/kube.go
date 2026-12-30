@@ -143,6 +143,7 @@ func (s *Store) TurnKube(ctx context.Context, a core.KubeAction) (core.KubeAcces
 // addKube pose le cluster à côté de Swarm et de Compose, sans rien mélanger.
 func (s *Store) addKube(v *View) {
 	k, problem := s.readKube()
+	v.Moves = []core.Move{}
 	if !s.kube.wanted {
 		return
 	}
@@ -151,6 +152,7 @@ func (s *Store) addKube(v *View) {
 	if k != nil {
 		o.Version = k.Version
 		v.Services = append(v.Services, k.Services...)
+		v.Moves = append(v.Moves, k.Moves...)
 		v.Networks = append(v.Networks, k.Networks...)
 		v.Volumes = append(v.Volumes, k.Volumes...)
 		v.Secrets = append(slices.Clone(v.Secrets), k.Secrets...)

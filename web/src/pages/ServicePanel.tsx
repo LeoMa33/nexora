@@ -20,6 +20,7 @@ import {
   stackColors,
   TOOLS,
 } from '../lib/infra'
+import { movingOf } from '../lib/moves'
 import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
 import { LocalPart } from './Access'
@@ -28,6 +29,7 @@ import { ServiceFlaws } from './flaws'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
+import { MoveDialog } from './moves'
 
 const TASKS: Record<string, string> = {
   running: 'en marche',
@@ -164,6 +166,8 @@ export function ServicePanel({
   const [open, setOpen] = useState<Part>()
   const [review, setReview] = useState(false)
   const [rolling, setRolling] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const moved = movingOf(view, s)
   const kube = isKube(s)
   const edit = useEditing(s, view)
   const { form, start, set } = edit
@@ -680,6 +684,17 @@ export function ServicePanel({
                 <span className="mute">{ago(t.since)}</span>
               </p>
             ))}
+            {moved && (
+              <p>
+                Un passage vers Kubernetes est en cours pour ce service.{' '}
+                <Link to="/orchestrateurs">Voir où il en est</Link>
+              </p>
+            )}
+            {!moved && view.joined && s.orchestrator === 'swarm' && !isOwn(s) && (
+              <button type="button" className="btn small" onClick={() => setMoving(true)}>
+                Passer à Kubernetes
+              </button>
+            )}
           </>,
         )}
         {edit.touched && (
@@ -711,6 +726,7 @@ export function ServicePanel({
           }}
         />
       )}
+      {moving && <MoveDialog services={[s]} onClose={() => setMoving(false)} />}
       {rolling && <ActionDialog service={s} action="rollback" onClose={() => setRolling(false)} />}
     </aside>
   )

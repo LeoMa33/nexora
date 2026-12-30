@@ -147,19 +147,24 @@ func (r *Reader) AddPassage(ctx context.Context, p core.PassageSpec) error {
 	if err != nil {
 		return err
 	}
+	defer s.soon()
+	return s.passage(ctx, l.ns, p)
+}
+
+func (s *session) passage(ctx context.Context, ns string, p core.PassageSpec) error {
 	kind := core.KindSwarm
 	if p.Relay.Compose {
 		kind = core.KindCompose
 	}
-	meta := metav1.ObjectMeta{Name: p.Order.Name, Namespace: l.ns, Labels: map[string]string{markOwner: manager}, Annotations: map[string]string{
+	meta := metav1.ObjectMeta{Name: p.Order.Name, Namespace: ns, Labels: map[string]string{markOwner: manager}, Annotations: map[string]string{
 		markPassage: strconv.Itoa(p.Relay.Port), markService: p.Relay.Service, markKind: string(kind),
 		markTarget: strconv.Itoa(p.Order.Target), markFrom: p.Order.From,
 	}}
-	made, err := s.api.CoreV1().Services(l.ns).Create(ctx, &corev1.Service{
+	made, err := s.api.CoreV1().Services(ns).Create(ctx, &corev1.Service{
 		ObjectMeta: meta, Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: int32(p.Order.Target), Protocol: corev1.ProtocolTCP}}},
 	}, metav1.CreateOptions{FieldManager: manager})
 	if apierrors.IsAlreadyExists(err) {
-		return core.Refusal("Le nom « " + p.Order.Name + " » est déjà pris dans l'espace " + l.ns + ". Choisissez-en un autre.")
+		return core.Refusal("Le nom « " + p.Order.Name + " » est déjà pris dans l'espace " + ns + ". Choisissez-en un autre.")
 	}
 	if err != nil {
 		return refusalOf(err)
@@ -170,19 +175,18 @@ func (r *Reader) AddPassage(ctx context.Context, p core.PassageSpec) error {
 	tags := maps.Clone(meta.Labels)
 	tags[discoveryv1.LabelServiceName] = made.Name
 	tags[discoveryv1.LabelManagedBy] = manager
-	_, err = s.api.DiscoveryV1().EndpointSlices(l.ns).Create(ctx, &discoveryv1.EndpointSlice{
-		ObjectMeta:  metav1.ObjectMeta{Name: made.Name + "-nexora", Namespace: l.ns, Labels: tags, OwnerReferences: []metav1.OwnerReference{owner}},
+	_, err = s.api.DiscoveryV1().EndpointSlices(ns).Create(ctx, &discoveryv1.EndpointSlice{
+		ObjectMeta:  metav1.ObjectMeta{Name: made.Name + "-nexora", Namespace: ns, Labels: tags, OwnerReferences: []metav1.OwnerReference{owner}},
 		AddressType: discoveryv1.AddressTypeIPv4,
 		Endpoints:   []discoveryv1.Endpoint{{Addresses: []string{p.Relay.Address}}},
 		Ports:       []discoveryv1.EndpointPort{{Name: &name, Port: &port, Protocol: &protocol}},
 	}, metav1.CreateOptions{FieldManager: manager})
 	if err != nil {
-		if derr := s.api.CoreV1().Services(l.ns).Delete(context.WithoutCancel(ctx), made.Name, metav1.DeleteOptions{}); derr != nil {
+		if derr := s.api.CoreV1().Services(ns).Delete(context.WithoutCancel(ctx), made.Name, metav1.DeleteOptions{}); derr != nil {
 			return refusalOf(derr)
 		}
 		return refusalOf(err)
 	}
-	s.soon()
 	return nil
 }
 

@@ -61,6 +61,7 @@ var (
 	_ core.Scanner        = (*Client)(nil)
 	_ core.Sweeper        = (*Client)(nil)
 	_ core.KubeKeeper     = (*Client)(nil)
+	_ core.Mover          = (*Client)(nil)
 	_ core.FirewallKeeper = (*Client)(nil)
 )
 
@@ -295,6 +296,20 @@ func (c *Client) Scan(ctx context.Context, o core.ScanOrder) (core.Scan, error) 
 
 func (c *Client) SweepRegistry(ctx context.Context, id string, o core.SweepOrder) (core.Sweep, error) {
 	return send[core.Sweep](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/sweep", o)
+}
+
+func (c *Client) PlanMove(ctx context.Context, o core.MoveOrder) (core.MovePlan, error) {
+	return send[core.MovePlan](ctx, c.patient(), http.MethodPost, "/v1/moves/plan", o)
+}
+
+func (c *Client) StartMove(ctx context.Context, o core.MoveOrder) error {
+	_, err := send[struct{}](ctx, c.patient(), http.MethodPost, "/v1/moves", o)
+	return err
+}
+
+func (c *Client) StepMove(ctx context.Context, o core.MoveStep) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/moves/step", o)
+	return err
 }
 
 func (c *Client) patient() *Client { return &Client{addr: c.addr, http: c.slow} }

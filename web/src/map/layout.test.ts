@@ -59,6 +59,7 @@ const view = (services: Service[], links: View['links'] = []): View => ({
   locals: [],
   doors: [],
   passages: [],
+  moves: [],
   joined: false,
 })
 

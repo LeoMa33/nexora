@@ -34,8 +34,10 @@ import (
 	"github.com/LeoMa33/nexora/internal/install"
 	"github.com/LeoMa33/nexora/internal/k3s"
 	"github.com/LeoMa33/nexora/internal/kubelink"
+	"github.com/LeoMa33/nexora/internal/mirror"
 	"github.com/LeoMa33/nexora/internal/pki"
 	"github.com/LeoMa33/nexora/internal/registry"
+	"github.com/LeoMa33/nexora/internal/sealing"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store"
 	"github.com/LeoMa33/nexora/internal/tidy"
@@ -137,6 +139,13 @@ func run(ctx context.Context, args []string) error {
 		return flaws.Serve(args[1:], os.Stdin, os.Stdout)
 	case "vault":
 		return vault.Serve(ctx, os.Stdin, os.Stdout)
+	case "mirror":
+		return mirror.Serve(args[1:], os.Stdout)
+	case "seal":
+		if len(args) != 2 {
+			return errors.New("indiquez une clé")
+		}
+		return sealing.Serve(args[1], os.Stdout)
 	case "discord":
 		return discord.Serve(ctx, os.Stdin, os.Stdout)
 	case "cluster-copy":
@@ -191,11 +200,12 @@ func runAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a := agent.New(fleet.New(reader, kube.New(env("NEXORA_OUT", gate.OutDir))))
+	all := fleet.New(reader, kube.New(env("NEXORA_OUT", gate.OutDir)))
+	a := agent.New(all)
 	go a.Run(ctx)
 	go reader.Keep(ctx)
 	reader.Mend(ctx)
-	defer reader.Settle()
+	defer all.Settle()
 	srv := &http.Server{Addr: env("NEXORA_LISTEN", ":7601"), Handler: a.Handler(), TLSConfig: conf, ReadHeaderTimeout: 5 * time.Second}
 	slog.Info("agent prêt", "adresse", srv.Addr, "version", version)
 	return serve(ctx, srv, func() error { return srv.ListenAndServeTLS("", "") })

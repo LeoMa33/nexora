@@ -66,7 +66,7 @@ func empty() core.Kube {
 	return core.Kube{
 		Nodes: []core.KubeNode{}, System: []core.KubePart{}, Services: []core.Service{}, Networks: []core.Network{},
 		Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{}, Links: []core.Link{}, Missed: []core.Link{},
-		Doors: []core.KubeDoor{}, Passages: []core.Passage{},
+		Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{},
 	}
 }
 

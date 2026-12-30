@@ -152,7 +152,7 @@ func assemble(in raw, now time.Time) result {
 	configs := map[string]map[string]string{}
 	for _, c := range in.configs.Items {
 		configs[place(c.Namespace, c.Name)] = c.Data
-		if !system(c.Namespace) && c.Name != "kube-root-ca.crt" {
+		if !system(c.Namespace) && c.Name != "kube-root-ca.crt" && !strings.HasPrefix(c.Name, movePart) {
 			x := sealed(c.ObjectMeta)
 			x.Keys = sortedKeys(c.Data)
 			k.Configs = append(k.Configs, x)
@@ -244,6 +244,7 @@ func assemble(in raw, now time.Time) result {
 	for i, x := range k.Secrets {
 		k.Secrets[i].Outdated = outdated(x.UpdatedAt, x.Name, k.Services, first)
 	}
+	k.Moves = movesOf(in.configs.Items)
 	k.Passages = passages(in.services.Items)
 	for _, p := range k.Passages {
 		for _, s := range in.services.Items {
