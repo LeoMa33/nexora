@@ -11,6 +11,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, api, messageOf, unwrap } from './api/client'
 import { Account } from './pages/Account'
+import { Alerts } from './pages/Alerts'
 import { Domains } from './pages/Domains'
 import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
@@ -82,6 +83,7 @@ const router = createRouter({
       page('/stockage', Storage),
       page('/secrets', Secrets),
       page('/serveurs', Servers),
+      page('/alertes', Alerts),
       page('/connexion', Account),
     ]),
   ]),

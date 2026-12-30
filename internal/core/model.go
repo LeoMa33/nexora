@@ -75,6 +75,8 @@ type Service struct {
 	Releases []Release `json:"releases"`
 	// Relaunch dit ce que provoque une relance de ce service.
 	Relaunch RelaunchPlan `json:"relaunch"`
+	// Undone est vrai si Swarm a annulé ou suspendu la dernière mise à jour.
+	Undone bool `json:"undone"`
 	// Closed explique pourquoi Docker ne peut l'ajouter à aucun réseau, le cas échéant.
 	Closed string `json:"closed"`
 	// Exposes liste les ports annoncés par l'image, si elle est connue ici.

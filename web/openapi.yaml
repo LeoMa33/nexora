@@ -50,6 +50,38 @@ components:
         - sessions
         - journal
       type: object
+    AlertsEdit:
+      additionalProperties: false
+      properties:
+        plan:
+          $ref: "#/components/schemas/Choice"
+        webhook:
+          maxLength: 500
+          type: string
+      required:
+        - plan
+      type: object
+    AlertsReport:
+      additionalProperties: false
+      properties:
+        plan:
+          $ref: "#/components/schemas/Choice"
+        problem:
+          type: string
+        ready:
+          type: boolean
+        sentAt:
+          format: date-time
+          type: string
+        waiting:
+          format: int64
+          type: integer
+      required:
+        - plan
+        - ready
+        - problem
+        - waiting
+      type: object
     BackupDrop:
       additionalProperties: false
       properties:
@@ -145,6 +177,35 @@ components:
         - label
         - provider
         - expires
+      type: object
+    Choice:
+      additionalProperties: false
+      properties:
+        backup:
+          type: boolean
+        delay:
+          format: int64
+          maximum: 60
+          minimum: 0
+          type: integer
+        disk:
+          type: boolean
+        night:
+          type: boolean
+        server:
+          type: boolean
+        service:
+          type: boolean
+        update:
+          type: boolean
+      required:
+        - service
+        - update
+        - backup
+        - night
+        - server
+        - disk
+        - delay
       type: object
     Container:
       additionalProperties: false
@@ -1597,6 +1658,8 @@ components:
           items:
             $ref: "#/components/schemas/ServiceTask"
           type: array
+        undone:
+          type: boolean
         updatedAt:
           format: date-time
           type: string
@@ -1625,6 +1688,7 @@ components:
         - previous
         - releases
         - relaunch
+        - undone
         - closed
         - exposes
         - lost
@@ -2179,6 +2243,66 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Fermer une session
+  /api/alerts:
+    delete:
+      operationId: alerts-drop
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Désactiver les alertes et oublier le webhook
+    get:
+      operationId: alerts
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertsReport"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: État des alertes
+    put:
+      operationId: alerts-set
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertsEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Régler les alertes
+  /api/alerts/test:
+    post:
+      operationId: alerts-test
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Envoyer un message d'essai
   /api/backups:
     get:
       operationId: backups

@@ -73,6 +73,7 @@ type Peer interface {
 	core.Importer
 	core.DomainKeeper
 	core.VaultKeeper
+	core.Messenger
 	Close()
 }
 
@@ -334,6 +335,14 @@ func (s *Store) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Vers
 		return core.Versions{}, err
 	}
 	return m.ImageVersions(ctx, q)
+}
+
+func (s *Store) Post(ctx context.Context, p core.Post) (core.Posted, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.Posted{}, err
+	}
+	return m.Post(ctx, p)
 }
 
 func (s *Store) Restore(ctx context.Context, id string, o core.RestoreOrder) error {

@@ -25,6 +25,7 @@ const NAV = [
   ],
   [
     ['/serveurs', 'servers', 'Serveurs'],
+    ['/alertes', 'alerts', 'Alertes'],
     ['/connexion', 'account', 'Connexion'],
   ],
 ] as const satisfies readonly (readonly (readonly [string, IconName, string])[])[]

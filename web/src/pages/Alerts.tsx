@@ -1,0 +1,197 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { api, messageOf, unwrap } from '../api/client'
+import type { components } from '../api/schema'
+import { ago, plural } from '../lib/format'
+import { Dialog, Failure, Field, Page } from '../ui/parts'
+import { useSensitive } from '../ui/sensitive'
+
+type Report = components['schemas']['AlertsReport']
+type Plan = Report['plan']
+type Choice = Exclude<keyof Plan, 'delay'>
+
+const CHOICES: [Choice, string, string][] = [
+  ['service', 'Service en panne', 'Puis un message quand il fonctionne de nouveau'],
+  ['update', 'Mise à jour annulée ou suspendue par Swarm', 'Avec la raison donnée par Docker'],
+  ['backup', 'Sauvegarde ou restauration en échec', 'Avec les volumes concernés'],
+  ['night', 'Sauvegarde de nuit réussie', 'Un message chaque nuit'],
+  ['server', 'Serveur ou agent qui ne répond plus', 'Puis un message à son retour'],
+  ['disk', 'Disque presque plein', 'À partir de 90 % d’occupation'],
+]
+
+export function Alerts() {
+  const queries = useQueryClient()
+  const state = useQuery({
+    queryKey: ['alerts'],
+    queryFn: () => unwrap(api.GET('/api/alerts')),
+    refetchInterval: 10_000,
+  })
+  const [open, setOpen] = useState<'plan' | 'test' | 'drop'>()
+  const report = state.data
+  const close = () => {
+    setOpen(undefined)
+    queries.invalidateQueries({ queryKey: ['alerts'] })
+  }
+  return (
+    <Page title="Alertes" intro="Un message sur Discord quand quelque chose demande votre attention.">
+      <Failure>{state.isError && messageOf(state.error)}</Failure>
+      {report && (
+        <section className="vault">
+          <h2>Discord</h2>
+          {report.ready ? (
+            <>
+              <p>
+                <b className={report.problem ? 'state bad' : 'state good'}>
+                  {report.problem ? 'Dernier envoi en échec' : 'Activées'}
+                </b>
+                {report.sentAt && <span className="mute"> Dernier message envoyé {ago(report.sentAt)}.</span>}
+              </p>
+              {report.problem && (
+                <div className="note">
+                  <p>
+                    {report.problem}
+                    {report.waiting > 0 && ` ${plural(report.waiting, 'message')} en attente.`}
+                  </p>
+                </div>
+              )}
+              <ul className="plain">
+                {CHOICES.map(([key, label]) => (
+                  <li key={key} className={report.plan[key] ? '' : 'mute'}>
+                    {label} : {report.plan[key] ? 'oui' : 'non'}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="mute">Aucune alerte n’est envoyée pour l’instant.</p>
+          )}
+          <div className="acts">
+            <button type="button" className={report.ready ? 'btn' : 'btn main'} onClick={() => setOpen('plan')}>
+              {report.ready ? 'Régler' : 'Relier un salon Discord'}
+            </button>
+            {report.ready && (
+              <>
+                <button type="button" className="btn" onClick={() => setOpen('test')}>
+                  Envoyer un essai
+                </button>
+                <button type="button" className="btn alert" onClick={() => setOpen('drop')}>
+                  Désactiver
+                </button>
+              </>
+            )}
+          </div>
+          <p className="mute">
+            Nexora tourne sur le serveur qu’il surveille. Si ce serveur s’arrête entièrement, aucune alerte ne part.
+          </p>
+        </section>
+      )}
+      {report && open === 'plan' && <PlanDialog report={report} onClose={close} />}
+      {open === 'test' && <TestDialog onClose={close} />}
+      {open === 'drop' && <DropDialog onClose={close} />}
+    </Page>
+  )
+}
+
+function PlanDialog({ report, onClose }: { report: Report; onClose: () => void }) {
+  const [plan, setPlan] = useState(report.plan)
+  const [delay, setDelay] = useState(String(report.plan.delay))
+  const [webhook, setWebhook] = useState('')
+  const run = useSensitive({
+    action: () =>
+      unwrap(
+        api.PUT('/api/alerts', {
+          body: { plan: { ...plan, delay: Number(delay) }, webhook: webhook.trim() || undefined },
+        }),
+      ),
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title={report.ready ? 'Régler les alertes' : 'Relier un salon Discord'}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={run.pending}>
+          {run.pending ? 'En cours' : 'Enregistrer'}
+        </button>
+      }
+    >
+      <Field
+        label={report.ready ? 'Nouvelle adresse du webhook' : 'Adresse du webhook'}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        required={!report.ready}
+        placeholder={report.ready ? 'Laisser vide pour garder l’adresse actuelle' : ''}
+        value={webhook}
+        onChange={(e) => setWebhook(e.target.value)}
+        hint="Dans Discord : Modifier le salon, Intégrations, Webhooks, puis Copier l’URL. Nexora y envoie un message pour vérifier, puis ne l’affiche plus jamais."
+      />
+      <fieldset className="checks ways whole">
+        <legend>Me prévenir pour</legend>
+        {CHOICES.map(([key, label, detail]) => (
+          <label key={key} className="check">
+            <input
+              type="checkbox"
+              checked={plan[key]}
+              onChange={(e) => setPlan((p) => ({ ...p, [key]: e.target.checked }))}
+            />
+            <span>
+              {label}
+              <small className="mute">{detail}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <Field
+        label="Minutes d’attente avant d’annoncer une panne"
+        type="number"
+        min={0}
+        max={60}
+        required
+        value={delay}
+        onChange={(e) => setDelay(e.target.value)}
+        hint="Un redémarrage normal passe ainsi inaperçu"
+      />
+      {run.identity}
+    </Dialog>
+  )
+}
+
+function TestDialog({ onClose }: { onClose: () => void }) {
+  const run = useSensitive({ action: () => unwrap(api.POST('/api/alerts/test')), onDone: onClose })
+  return (
+    <Dialog
+      title="Envoyer un essai"
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={run.pending}>
+          {run.pending ? 'Envoi' : 'Envoyer'}
+        </button>
+      }
+    >
+      <p>Un message d’essai part dans votre salon Discord.</p>
+      {run.identity}
+    </Dialog>
+  )
+}
+
+function DropDialog({ onClose }: { onClose: () => void }) {
+  const run = useSensitive({ action: () => unwrap(api.DELETE('/api/alerts')), onDone: onClose })
+  return (
+    <Dialog
+      title="Désactiver les alertes"
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn danger" disabled={run.pending}>
+          {run.pending ? 'En cours' : 'Désactiver'}
+        </button>
+      }
+    >
+      <p>Nexora n’envoie plus rien et oublie l’adresse du webhook. Vos choix d’alertes sont gardés.</p>
+      {run.identity}
+    </Dialog>
+  )
+}

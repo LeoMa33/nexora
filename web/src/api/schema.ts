@@ -141,6 +141,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** État des alertes */
+        get: operations["alerts"];
+        /** Régler les alertes */
+        put: operations["alerts-set"];
+        post?: never;
+        /** Désactiver les alertes et oublier le webhook */
+        delete: operations["alerts-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Envoyer un message d'essai */
+        post: operations["alerts-test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backups": {
         parameters: {
             query?: never;
@@ -832,6 +868,19 @@ export interface components {
             passkeys: components["schemas"]["PasskeyInfo"][];
             sessions: components["schemas"]["OpenSession"][];
         };
+        AlertsEdit: {
+            plan: components["schemas"]["Choice"];
+            webhook?: string;
+        };
+        AlertsReport: {
+            plan: components["schemas"]["Choice"];
+            problem: string;
+            ready: boolean;
+            /** Format: date-time */
+            sentAt?: string;
+            /** Format: int64 */
+            waiting: number;
+        };
         BackupDrop: {
             snapshots: string[];
             volume: components["schemas"]["Target"];
@@ -863,6 +912,16 @@ export interface components {
             label: string;
             names: string[];
             provider: string;
+        };
+        Choice: {
+            backup: boolean;
+            /** Format: int64 */
+            delay: number;
+            disk: boolean;
+            night: boolean;
+            server: boolean;
+            service: boolean;
+            update: boolean;
         };
         Container: {
             image: string;
@@ -1371,6 +1430,7 @@ export interface components {
             /** @enum {string} */
             state: "ok" | "degraded" | "down" | "stopped" | "updating" | "starting" | "done";
             tasks: components["schemas"]["ServiceTask"][];
+            undone: boolean;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -1751,6 +1811,120 @@ export interface operations {
             path: {
                 id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "alerts-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertsEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "alerts-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "alerts-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

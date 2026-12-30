@@ -300,6 +300,7 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 		}
 	}
 	out.State = replicas.Evaluate(now)
+	out.Undone = paused != ""
 	if out.Issue = paused; out.Issue == "" && out.State != core.StateOK && out.State != core.StateStopped {
 		out.Issue = reason
 	}

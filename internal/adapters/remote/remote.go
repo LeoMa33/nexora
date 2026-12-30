@@ -167,6 +167,10 @@ func (c *Client) DeleteNetwork(ctx context.Context, id string) error {
 	return err
 }
 
+func (c *Client) Post(ctx context.Context, p core.Post) (core.Posted, error) {
+	return send[core.Posted](ctx, c, http.MethodPost, "/v1/discord", p)
+}
+
 func (c *Client) DropVolume(ctx context.Context, name string) error {
 	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/volumes/"+url.PathEscape(name), nil)
 	return err

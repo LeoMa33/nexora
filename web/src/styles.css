@@ -1482,6 +1482,9 @@ button.link {
   flex: 1;
   min-width: 160px;
 }
+.checks.whole {
+  max-height: none;
+}
 .ways .check {
   align-items: flex-start;
   padding: 6px 0;
@@ -1755,6 +1758,12 @@ input:read-only:not([type="checkbox"]) {
   }
 }
 
+.plain {
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  line-height: 1.8;
+}
 .btn.caution {
   color: var(--warn);
 }

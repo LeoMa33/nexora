@@ -16,6 +16,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/LeoMa33/nexora/internal/alert"
 	"github.com/LeoMa33/nexora/internal/auth"
 	"github.com/LeoMa33/nexora/internal/backup"
 	"github.com/LeoMa33/nexora/internal/registry"
@@ -36,6 +37,7 @@ type Server struct {
 	// Registries garde les accès aux registres privés.
 	Registries *registry.Book
 	Backups    *backup.Keeper
+	Alerts     *alert.Keeper
 	Logos      *Logos
 	Web        fs.FS
 	Version    string
@@ -82,6 +84,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.importRoutes(api)
 	s.domainRoutes(api)
 	s.backupRoutes(api)
+	s.alertRoutes(api)
 	s.logoRoutes(api)
 	s.manageRoutes(api)
 	s.buildRoutes(api)

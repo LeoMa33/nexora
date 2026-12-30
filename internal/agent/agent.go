@@ -45,6 +45,7 @@ type Cluster interface {
 	core.Importer
 	core.DomainKeeper
 	core.VaultKeeper
+	core.Messenger
 }
 
 type Agent struct {
@@ -93,6 +94,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/vault/backup", a.backup)
 	mux.HandleFunc("POST /v1/vault/restore", a.restoreVolume)
 	mux.HandleFunc("GET /v1/vault/status", a.vaultStatus)
+	mux.HandleFunc("POST /v1/discord", a.post)
 	return mux
 }
 
@@ -381,6 +383,16 @@ func (a *Agent) dropVolume(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
 	defer cancel()
 	respond(w, struct{}{}, a.reader.DropVolume(ctx, r.PathValue("name")))
+}
+
+func (a *Agent) post(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.Post](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.Post(ctx, in)
+	respond(w, v, err)
 }
 
 func (a *Agent) forget(w http.ResponseWriter, r *http.Request) {

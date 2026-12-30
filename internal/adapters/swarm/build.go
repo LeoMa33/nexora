@@ -22,6 +22,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/discord"
 	"github.com/LeoMa33/nexora/internal/registry"
 )
 
@@ -566,23 +567,45 @@ func explain(err error) error {
 	return core.Refusal("Docker a refusé : " + strings.TrimPrefix(text, "Error response from daemon: "))
 }
 
-// ImageVersions lance un conteneur jetable qui interroge le registre : l'agent,
-// qui commande Docker, n'a lui-même aucun accès à Internet.
+// ImageVersions interroge le registre d'une image.
 func (r *Reader) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Versions, error) {
 	none := core.Versions{Versions: []string{}}
 	if _, err := registry.HostOf(q.Image); err != nil {
 		return none, err
 	}
+	var a registry.Answer
+	if err := r.outside(ctx, "versions", q, &a); err != nil {
+		return none, err
+	}
+	if a.Refused != "" {
+		return none, core.Refusal(a.Refused)
+	}
+	return a.Versions, nil
+}
+
+// Post publie des messages sur Discord, et nulle part ailleurs.
+func (r *Reader) Post(ctx context.Context, p core.Post) (core.Posted, error) {
+	if !discord.Valid(p.Webhook) {
+		return core.Posted{}, core.Refusal("Cette adresse n'est pas celle d'un webhook Discord.")
+	}
+	var a core.Posted
+	err := r.outside(ctx, "discord", p, &a)
+	return a, err
+}
+
+// outside confie une demande à un conteneur jetable qui a accès à Internet :
+// l'agent, qui commande Docker, n'y a lui-même aucun accès.
+func (r *Reader) outside(ctx context.Context, role string, question, answer any) error {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	image, err := r.ownImage(ctx)
 	if err != nil {
-		return none, err
+		return err
 	}
 	pids := int64(50)
 	made, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{
-			Image: image, Cmd: []string{"versions"}, User: "10001:10001",
+			Image: image, Cmd: []string{role}, User: "10001:10001",
 			OpenStdin: true, StdinOnce: true, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 			Labels: map[string]string{labelStack: ownStack},
 		},
@@ -593,39 +616,35 @@ func (r *Reader) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Ver
 		},
 	})
 	if err != nil {
-		return none, fmt.Errorf("préparer la lecture du registre : %w", err)
+		return fmt.Errorf("préparer un conteneur (%s) : %w", role, err)
 	}
 	defer func() {
 		_, err := r.docker.ContainerRemove(context.WithoutCancel(ctx), made.ID, client.ContainerRemoveOptions{Force: true})
 		if err != nil {
-			slog.Warn("retirer le conteneur de lecture du registre", "erreur", err)
+			slog.Warn("retirer un conteneur jetable", "erreur", err)
 		}
 	}()
 	io, err := r.docker.ContainerAttach(ctx, made.ID, client.ContainerAttachOptions{Stream: true, Stdin: true, Stdout: true, Stderr: true})
 	if err != nil {
-		return none, err
+		return err
 	}
 	defer io.Close()
 	stop := context.AfterFunc(ctx, io.Close)
 	defer stop()
 	if _, err := r.docker.ContainerStart(ctx, made.ID, client.ContainerStartOptions{}); err != nil {
-		return none, err
+		return err
 	}
 	// Les identifiants passent par l'entrée du conteneur : ni ses variables ni
 	// ses logs n'en gardent trace.
-	if err := json.NewEncoder(io.Conn).Encode(q); err != nil {
-		return none, err
+	if err := json.NewEncoder(io.Conn).Encode(question); err != nil {
+		return err
 	}
 	var out, problems bytes.Buffer
 	if _, err := stdcopy.StdCopy(&out, &problems, io.Reader); err != nil {
-		return none, err
+		return err
 	}
-	var a registry.Answer
-	if err := json.Unmarshal(out.Bytes(), &a); err != nil {
-		return none, fmt.Errorf("lire la réponse du registre : %w (%s)", err, strings.TrimSpace(problems.String()))
+	if err := json.Unmarshal(out.Bytes(), answer); err != nil {
+		return fmt.Errorf("lire la réponse (%s) : %w (%s)", role, err, strings.TrimSpace(problems.String()))
 	}
-	if a.Refused != "" {
-		return none, core.Refusal(a.Refused)
-	}
-	return a.Versions, nil
+	return nil
 }

@@ -123,6 +123,8 @@ type Keeper struct {
 	Infra Infra
 	// Record inscrit une ligne au journal.
 	Record func(ctx context.Context, action, detail string)
+	// Alert prévient d'un échec, ou d'une nuit réussie si good est vrai.
+	Alert func(ctx context.Context, title, text string, good bool)
 
 	mu      sync.Mutex
 	life    context.Context
@@ -456,7 +458,22 @@ func (k *Keeper) Backup(ctx context.Context, volumes []Target, auto bool) error 
 			slog.Error("garder le bilan de la sauvegarde", "erreur", err)
 		}
 		k.Record(ctx, "Volumes sauvegardés", summary(run))
+		k.announce(ctx, run)
 	})
+}
+
+func (k *Keeper) announce(ctx context.Context, r Run) {
+	if len(r.Failed) == 0 {
+		if r.Auto {
+			k.Alert(ctx, "Sauvegarde de nuit réussie", fmt.Sprintf("Volumes copiés : %d.", len(r.Done)), true)
+		}
+		return
+	}
+	lines := []string{fmt.Sprintf("Volumes copiés : %d sur %d.", len(r.Done), len(r.Done)+len(r.Failed))}
+	for _, f := range r.Failed {
+		lines = append(lines, or(f.Name, "Rangement")+" : "+f.Reason)
+	}
+	k.Alert(ctx, "Sauvegarde en échec", strings.Join(lines, "\n"), false)
 }
 
 func summary(r Run) string {
@@ -533,6 +550,9 @@ func (k *Keeper) settle(ctx context.Context, kind string, v Target, err error) {
 	action := map[string]string{"restore": "Volume restauré", "drop": "Sauvegardes supprimées"}[kind]
 	detail := v.Name
 	if err != nil {
+		if kind == "restore" {
+			k.Alert(context.WithoutCancel(ctx), "Restauration en échec", or(v.Name, "Volume")+" : "+err.Error(), false)
+		}
 		detail += ", en échec : " + err.Error()
 	}
 	k.Record(context.WithoutCancel(ctx), action, detail)
