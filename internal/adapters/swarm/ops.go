@@ -1,0 +1,458 @@
+package swarm
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/api/types/swarm"
+	"github.com/moby/moby/client"
+
+	"github.com/LeoMa33/nexora/internal/core"
+)
+
+const (
+	labelManaged  = "nexora.managed"  // ressource créée depuis Nexora
+	labelReplicas = "nexora.replicas" // répliques à remettre au démarrage
+	maxReplicas   = 500
+)
+
+var (
+	_ core.Operator = (*Reader)(nil)
+
+	validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$`)
+
+	errOwn = core.Refusal("Ce service ou ce réseau fait marcher Nexora et ne se modifie pas ici.")
+)
+
+func isOwn(name string, labels map[string]string) bool {
+	return labels[labelStack] == ownStack || strings.HasPrefix(name, ownStack+"_")
+}
+
+// ChangeNetwork crée le réseau si besoin, puis y ajoute et en retire des
+// services. Un service Swarm est relancé, un conteneur Compose ne l'est pas.
+func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.NetworkChange, error) {
+	r.ops.Lock()
+	defer r.ops.Unlock()
+	out := core.NetworkChange{Network: o.Network, Done: []string{}, Failed: []string{}}
+	composed, err := r.composeContainers(ctx)
+	if err != nil {
+		return out, err
+	}
+	if o.Create != "" {
+		if out.Network, err = r.createNetwork(ctx, o); err != nil {
+			return out, err
+		}
+	}
+	res, err := r.docker.NetworkInspect(ctx, out.Network, client.NetworkInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return out, core.ErrNotFound
+	}
+	if err != nil {
+		return out, err
+	}
+	net := res.Network.Network
+	if net.Ingress || isOwn(net.Name, net.Labels) {
+		return out, errOwn
+	}
+	if err := r.checkMembers(ctx, net, o.Add, composed); err != nil {
+		r.dropNew(ctx, o, net.ID)
+		return out, err
+	}
+	try := func(id string, change func() error) {
+		if err := change(); err != nil {
+			slog.Error("changer un service de réseau", "service", id, "réseau", net.Name, "erreur", err)
+			out.Failed = append(out.Failed, id)
+			return
+		}
+		out.Done = append(out.Done, id)
+	}
+	for _, m := range o.Add {
+		try(m.Service, func() error {
+			if list := composed[m.Service]; list != nil {
+				return r.connect(ctx, net.ID, list, m.Names)
+			}
+			return r.update(ctx, m.Service, func(s *swarm.Service) (bool, error) {
+				if slices.Contains(serviceNetworks(*s), net.ID) {
+					return false, nil
+				}
+				t := &s.Spec.TaskTemplate
+				t.Networks = append(t.Networks, swarm.NetworkAttachmentConfig{Target: net.ID, Aliases: m.Names})
+				return true, nil
+			})
+		})
+	}
+	for _, id := range o.Remove {
+		try(id, func() error {
+			if list := composed[id]; list != nil {
+				return r.disconnect(ctx, net.ID, list)
+			}
+			return r.update(ctx, id, func(s *swarm.Service) (bool, error) {
+				t := &s.Spec.TaskTemplate
+				before := len(t.Networks)
+				t.Networks = slices.DeleteFunc(t.Networks, func(n swarm.NetworkAttachmentConfig) bool { return n.Target == net.ID || n.Target == net.Name })
+				return len(t.Networks) != before, nil
+			})
+		})
+	}
+	if len(out.Done) == 0 && len(o.Add) > 0 && r.dropNew(ctx, o, net.ID) {
+		return out, core.Refusal("Docker a refusé de relier ces services. Le réseau n'a pas été créé.")
+	}
+	return out, nil
+}
+
+// dropNew retire un réseau que l'opération vient de créer pour rien.
+func (r *Reader) dropNew(ctx context.Context, o core.NetworkOrder, id string) bool {
+	if o.Create == "" {
+		return false
+	}
+	_, err := r.docker.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
+	return err == nil
+}
+
+func (r *Reader) createNetwork(ctx context.Context, o core.NetworkOrder) (string, error) {
+	if !validName.MatchString(o.Create) || strings.HasPrefix(o.Create, ownStack+"_") {
+		return "", core.Refusal("Le nom d'un réseau contient des lettres sans accent, des chiffres, des tirets et des points, 63 au plus.")
+	}
+	all, err := r.docker.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return "", err
+	}
+	// Docker accepte deux réseaux du même nom, ce qui les rend impossibles à distinguer.
+	for _, n := range all.Items {
+		if n.Name == o.Create {
+			return "", core.Refusal("Un réseau porte déjà ce nom.")
+		}
+	}
+	opts := client.NetworkCreateOptions{Driver: "overlay", Attachable: o.Attachable, Internal: o.Internal, Labels: map[string]string{labelManaged: "1"}}
+	if o.Local {
+		opts.Driver, opts.Attachable = "bridge", false
+	}
+	res, err := r.docker.NetworkCreate(ctx, o.Create, opts)
+	if err != nil {
+		return "", fmt.Errorf("créer le réseau : %w", err)
+	}
+	return res.ID, nil
+}
+
+// checkMembers refuse ce que Docker accepterait mais qui ne marcherait pas.
+func (r *Reader) checkMembers(ctx context.Context, net network.Network, add []core.Member, composed map[string][]container.Summary) error {
+	services, err := r.docker.ServiceList(ctx, client.ServiceListOptions{})
+	if err != nil && net.Scope == "swarm" {
+		// Un serveur qui ne dirige pas le Swarm ne connaît que ses conteneurs.
+		services.Items = nil
+	}
+	taken := map[string]string{}
+	for _, s := range services.Items {
+		for _, n := range s.Spec.TaskTemplate.Networks {
+			if n.Target == net.ID {
+				for _, name := range append([]string{s.Spec.Name}, n.Aliases...) {
+					taken[name] = s.ID
+				}
+			}
+		}
+	}
+	for id, list := range composed {
+		for _, c := range list {
+			for _, e := range c.NetworkSettings.Networks {
+				if e != nil && e.NetworkID == net.ID {
+					taken[c.Labels[labelComposed]] = id
+				}
+			}
+		}
+	}
+	for _, m := range add {
+		if composed[m.Service] != nil {
+			if net.Scope == "swarm" && !net.Attachable {
+				return core.Refusal("Ce réseau n'accepte que des services Swarm. Créez-en un nouveau pour y relier un service Compose.")
+			}
+		} else {
+			i := slices.IndexFunc(services.Items, func(s swarm.Service) bool { return s.ID == m.Service })
+			if i < 0 {
+				return core.ErrNotFound
+			}
+			if isOwn(services.Items[i].Spec.Name, services.Items[i].Spec.Labels) {
+				return errOwn
+			}
+			if net.Scope != "swarm" {
+				return core.Refusal("Un service Swarm ne peut pas rejoindre un réseau local. Créez-en un nouveau.")
+			}
+		}
+		for _, name := range m.Names {
+			if !validName.MatchString(name) {
+				return core.Refusal("Un des noms demandés n'est pas valable sur un réseau.")
+			}
+			if other := taken[name]; other != "" && other != m.Service {
+				return core.Refusal("Le nom « " + name + " » désigne déjà un autre service sur ce réseau. Créez-en un nouveau.")
+			}
+			taken[name] = m.Service
+		}
+	}
+	return nil
+}
+
+func (r *Reader) composeContainers(ctx context.Context) (map[string][]container.Summary, error) {
+	info, err := r.docker.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]container.Summary{}
+	for _, c := range list.Items {
+		if id := composeID(info.Info.Swarm.NodeID, c.Labels); id != "" {
+			out[id] = append(out[id], c)
+		}
+	}
+	return out, nil
+}
+
+func on(c container.Summary, net string) bool {
+	if c.NetworkSettings == nil {
+		return false
+	}
+	for _, e := range c.NetworkSettings.Networks {
+		if e != nil && e.NetworkID == net {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Reader) connect(ctx context.Context, net string, list []container.Summary, names []string) error {
+	for _, c := range list {
+		if on(c, net) {
+			continue
+		}
+		aliases := slices.Compact(slices.Sorted(slices.Values(append([]string{c.Labels[labelComposed]}, names...))))
+		_, err := r.docker.NetworkConnect(ctx, net, client.NetworkConnectOptions{Container: c.ID, EndpointConfig: &network.EndpointSettings{Aliases: aliases}})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Reader) disconnect(ctx context.Context, net string, list []container.Summary) error {
+	for _, c := range list {
+		if !on(c, net) {
+			continue
+		}
+		if _, err := r.docker.NetworkDisconnect(ctx, net, client.NetworkDisconnectOptions{Container: c.ID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// update relit le service, applique change et recommence si quelqu'un d'autre
+// l'a modifié entre-temps.
+func (r *Reader) update(ctx context.Context, id string, change func(*swarm.Service) (bool, error)) error {
+	for try := 0; ; try++ {
+		res, err := r.docker.ServiceInspect(ctx, id, client.ServiceInspectOptions{})
+		if errdefs.IsNotFound(err) {
+			return core.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		s := res.Service
+		if isOwn(s.Spec.Name, s.Spec.Labels) {
+			return errOwn
+		}
+		changed, err := change(&s)
+		if err != nil || !changed {
+			return err
+		}
+		_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromSpec})
+		if err == nil || try == 3 || !strings.Contains(err.Error(), "out of sequence") {
+			return err
+		}
+	}
+}
+
+// DeleteNetwork supprime un réseau que plus personne n'utilise.
+func (r *Reader) DeleteNetwork(ctx context.Context, id string) error {
+	r.ops.Lock()
+	defer r.ops.Unlock()
+	res, err := r.docker.NetworkInspect(ctx, id, client.NetworkInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return core.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	net := res.Network.Network
+	if net.Ingress || isOwn(net.Name, net.Labels) || slices.Contains([]string{"bridge", "host", "none", "docker_gwbridge"}, net.Name) {
+		return core.Refusal("Docker ou Nexora a besoin de ce réseau.")
+	}
+	_, err = r.docker.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
+	if err != nil && (errdefs.IsConflict(err) || errdefs.IsPermissionDenied(err) || errdefs.IsFailedPrecondition(err) || strings.Contains(err.Error(), "in use") || strings.Contains(err.Error(), "active endpoints")) {
+		return core.Refusal("Ce réseau est encore utilisé. Retirez d'abord ses services.")
+	}
+	return err
+}
+
+// RunService exécute une action simple sur un service.
+func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder) error {
+	r.ops.Lock()
+	defer r.ops.Unlock()
+	composed, err := r.composeContainers(ctx)
+	if err != nil {
+		return err
+	}
+	if list := composed[id]; list != nil {
+		return r.runCompose(ctx, list, o)
+	}
+	switch o.Action {
+	case core.ActionRestart:
+		return r.update(ctx, id, func(s *swarm.Service) (bool, error) { s.Spec.TaskTemplate.ForceUpdate++; return true, nil })
+	case core.ActionScale:
+		return r.update(ctx, id, func(s *swarm.Service) (bool, error) { return scale(s, o.Replicas) })
+	case core.ActionStop:
+		return r.update(ctx, id, func(s *swarm.Service) (bool, error) { return scale(s, 0) })
+	case core.ActionStart:
+		return r.update(ctx, id, func(s *swarm.Service) (bool, error) {
+			n, err := strconv.Atoi(s.Spec.Labels[labelReplicas])
+			if err != nil || n < 1 {
+				n = 1
+			}
+			return scale(s, n)
+		})
+	case core.ActionRollback:
+		return r.rollback(ctx, id)
+	case core.ActionRemove:
+		// update contrôle que le service existe et n'appartient pas à Nexora.
+		if err := r.update(ctx, id, func(*swarm.Service) (bool, error) { return false, nil }); err != nil {
+			return err
+		}
+		_, err := r.docker.ServiceRemove(ctx, id, client.ServiceRemoveOptions{})
+		return err
+	}
+	return core.Refusal("Action inconnue.")
+}
+
+// scale change le nombre de répliques. À zéro, il retient l'ancien nombre dans
+// une étiquette pour que « Démarrer » le retrouve.
+func scale(s *swarm.Service, n int) (bool, error) {
+	m := s.Spec.Mode.Replicated
+	if m == nil {
+		return false, core.Refusal("Le nombre de répliques de ce service dépend du nombre de serveurs.")
+	}
+	if n < 0 || n > maxReplicas {
+		return false, core.Refusal("Le nombre de répliques va de 0 à 500.")
+	}
+	now := uint64(1)
+	if m.Replicas != nil {
+		now = *m.Replicas
+	}
+	if now == uint64(n) {
+		return false, nil
+	}
+	labels := maps.Clone(s.Spec.Labels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	delete(labels, labelReplicas)
+	if n == 0 {
+		labels[labelReplicas] = strconv.FormatUint(now, 10)
+	}
+	to := uint64(n)
+	s.Spec.Labels, m.Replicas = labels, &to
+	return true, nil
+}
+
+func (r *Reader) rollback(ctx context.Context, id string) error {
+	res, err := r.docker.ServiceInspect(ctx, id, client.ServiceInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return core.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	s := res.Service
+	if isOwn(s.Spec.Name, s.Spec.Labels) {
+		return errOwn
+	}
+	if s.PreviousSpec == nil {
+		return core.Refusal("Swarm ne garde aucune version précédente de ce service.")
+	}
+	// Swarm accepterait un retour vers un secret ou un réseau disparu, puis le
+	// service resterait bloqué.
+	if missing, err := r.missing(ctx, *s.PreviousSpec); err != nil || missing {
+		if err != nil {
+			return err
+		}
+		return core.Refusal("La version précédente utilise un secret, un fichier ou un réseau qui n'existe plus.")
+	}
+	_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, Rollback: "previous", RegistryAuthFrom: swarm.RegistryAuthFromPreviousSpec})
+	return err
+}
+
+func (r *Reader) missing(ctx context.Context, spec swarm.ServiceSpec) (bool, error) {
+	secrets, err := r.docker.SecretList(ctx, client.SecretListOptions{})
+	if err != nil {
+		return false, err
+	}
+	configs, err := r.docker.ConfigList(ctx, client.ConfigListOptions{})
+	if err != nil {
+		return false, err
+	}
+	networks, err := r.docker.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return false, err
+	}
+	known := map[string]bool{}
+	for _, x := range secrets.Items {
+		known[x.ID] = true
+	}
+	for _, x := range configs.Items {
+		known[x.ID] = true
+	}
+	for _, x := range networks.Items {
+		known[x.ID], known[x.Name] = true, true
+	}
+	if c := spec.TaskTemplate.ContainerSpec; c != nil {
+		for _, x := range c.Secrets {
+			if !known[x.SecretID] {
+				return true, nil
+			}
+		}
+		for _, x := range c.Configs {
+			if !known[x.ConfigID] {
+				return true, nil
+			}
+		}
+	}
+	return slices.ContainsFunc(spec.TaskTemplate.Networks, func(n swarm.NetworkAttachmentConfig) bool { return !known[n.Target] }), nil
+}
+
+func (r *Reader) runCompose(ctx context.Context, list []container.Summary, o core.ServiceOrder) error {
+	for _, c := range list {
+		var err error
+		switch o.Action {
+		case core.ActionRestart:
+			_, err = r.docker.ContainerRestart(ctx, c.ID, client.ContainerRestartOptions{})
+		case core.ActionStop:
+			_, err = r.docker.ContainerStop(ctx, c.ID, client.ContainerStopOptions{})
+		case core.ActionStart:
+			_, err = r.docker.ContainerStart(ctx, c.ID, client.ContainerStartOptions{})
+		default:
+			return core.Refusal("Cette action n'existe pas pour un service Compose.")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

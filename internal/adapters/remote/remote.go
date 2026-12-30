@@ -42,6 +42,7 @@ func New(addr string, conf *tls.Config) *Client {
 var (
 	_ core.ClusterReader = (*Client)(nil)
 	_ core.SecretWriter  = (*Client)(nil)
+	_ core.Operator      = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -122,6 +123,34 @@ func (c *Client) secret(ctx context.Context, id, action string, order core.Secre
 	}
 	defer res.Body.Close()
 	return out, json.NewDecoder(res.Body).Decode(&out)
+}
+
+func send[T any](ctx context.Context, c *Client, method, path string, in any) (T, error) {
+	var out T
+	data, err := json.Marshal(in)
+	if err != nil {
+		return out, err
+	}
+	res, err := c.call(ctx, method, path, nil, bytes.NewReader(data))
+	if err != nil {
+		return out, err
+	}
+	defer res.Body.Close()
+	return out, json.NewDecoder(res.Body).Decode(&out)
+}
+
+func (c *Client) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.NetworkChange, error) {
+	return send[core.NetworkChange](ctx, c, http.MethodPost, "/v1/networks", o)
+}
+
+func (c *Client) DeleteNetwork(ctx context.Context, id string) error {
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/networks/"+url.PathEscape(id), nil)
+	return err
+}
+
+func (c *Client) RunService(ctx context.Context, id string, o core.ServiceOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/run", o)
+	return err
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {

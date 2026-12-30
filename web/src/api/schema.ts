@@ -225,6 +225,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/networks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Créer ou modifier un réseau */
+        post: operations["network-edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/networks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Supprimer un réseau inutilisé */
+        delete: operations["network-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/secrets/{id}/apply": {
         parameters: {
             query?: never;
@@ -270,6 +304,23 @@ export interface paths {
         get: operations["service-history"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agir sur un service */
+        post: operations["service-run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -455,10 +506,15 @@ export interface components {
         Link: {
             entries: string[];
             from: string;
+            host: string;
             /** Format: int64 */
             port: number;
             to: string;
             via: string;
+        };
+        Member: {
+            names: string[];
+            service: string;
         };
         Metrics: {
             /** Format: date-time */
@@ -486,6 +542,18 @@ export interface components {
             name: string;
             scope: string;
             stack: string;
+        };
+        NetworkChange: {
+            done: string[];
+            failed: string[];
+            network: string;
+        };
+        NetworkEdit: {
+            add: components["schemas"]["Member"][];
+            create?: string;
+            internal?: boolean;
+            network?: string;
+            remove: string[];
         };
         NewPassword: {
             password: string;
@@ -593,6 +661,7 @@ export interface components {
             /** @enum {string} */
             orchestrator: "swarm" | "compose" | "kubernetes";
             ports: components["schemas"]["Port"][];
+            previous: string;
             /** Format: int64 */
             running: number;
             secrets: components["schemas"]["FileRef"][];
@@ -603,6 +672,12 @@ export interface components {
             tasks: components["schemas"]["ServiceTask"][];
             /** Format: date-time */
             updatedAt: string;
+        };
+        ServiceOrder: {
+            /** @enum {string} */
+            action: "restart" | "scale" | "stop" | "start" | "rollback" | "remove";
+            /** Format: int64 */
+            replicas: number;
         };
         ServiceTask: {
             error: string;
@@ -1060,6 +1135,68 @@ export interface operations {
             };
         };
     };
+    "network-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetworkEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkChange"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "network-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "secret-apply": {
         parameters: {
             query?: never;
@@ -1149,6 +1286,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Point"][];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

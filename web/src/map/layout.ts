@@ -29,6 +29,7 @@ export type Edge = {
   to: string
   port: number
   via: string
+  host: string
   entries: string[]
   /** L'appel est configuré, mais aucun réseau commun ne le permet. */
   broken: boolean
@@ -59,7 +60,7 @@ export type Layout = {
 
 export const VISITORS = 'visiteurs'
 
-type Pair = { from: string; to: string; port: number; via: string; entries: string[]; broken: boolean }
+type Pair = { from: string; to: string; port: number; via: string; host: string; entries: string[]; broken: boolean }
 type Block = {
   kind: Kind
   stack: string
@@ -285,6 +286,7 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
       to: s.id,
       port: exposed(s)[0]?.published ?? 0,
       via: '',
+      host: '',
       entries: [],
       broken: false,
     })),

@@ -401,12 +401,17 @@ nav .host {
   border-radius: 10px;
   background: var(--raised);
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 5px 12px;
   font-size: 14px;
   color: var(--mute);
 }
 nav .host b {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink);
   font-size: 15px;
 }
@@ -455,12 +460,39 @@ nav .host b {
   background: var(--control);
   color: var(--ink);
 }
-.groups {
+.strip {
+  flex: 1 1 320px;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.strip input[type="search"] {
+  flex: none;
+  width: 180px;
+  height: 32px;
+}
+.strip .back svg {
+  transform: rotate(90deg);
+}
+.strip .next svg {
+  transform: rotate(-90deg);
+}
+.strip .icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.groups {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   gap: 2px;
-  max-height: 68px;
-  overflow: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.groups > * {
+  flex: none;
 }
 .groups button {
   height: 32px;
@@ -504,6 +536,14 @@ nav .host b {
 }
 .hit {
   pointer-events: stroke;
+}
+.hit.fix {
+  cursor: pointer;
+}
+.draw {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
 }
 .frame {
   position: absolute;
@@ -555,7 +595,32 @@ nav .host b {
   height: 0;
   transition: opacity 0.15s;
 }
-.node > button,
+.node > .grip {
+  position: absolute;
+  left: 34px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #5cc3f2;
+  border: 3px solid #0f1013;
+  cursor: crosshair;
+  opacity: 0;
+  touch-action: none;
+}
+.node:hover > .grip,
+.node > .grip:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .node > .grip {
+    display: none;
+  }
+}
+.node.aim img {
+  filter: drop-shadow(0 0 2px #5cc3f2) drop-shadow(0 0 10px #5cc3f2);
+}
+.node > button:not(.grip),
 .node > .still {
   position: absolute;
   left: -56px;
@@ -695,6 +760,8 @@ svg.warn {
   background: var(--control);
 }
 .legend {
+  left: 176px;
+  text-align: right;
   position: absolute;
   right: 14px;
   bottom: 16px;
@@ -867,6 +934,9 @@ details > div {
 }
 .page h2 {
   font-size: 19px;
+}
+.page > header > .btn {
+  margin-top: 14px;
 }
 .page > header p {
   color: var(--mute);
@@ -1175,6 +1245,12 @@ dialog footer {
   .legend {
     display: none;
   }
+  .strip {
+    flex-basis: 100%;
+  }
+  .strip input[type="search"] {
+    width: 130px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -1243,4 +1319,52 @@ button.link {
 }
 .broken path:last-child {
   stroke: #2b0d09;
+}
+
+/* Gérer les liens et les services */
+.note.calm {
+  background: var(--raised);
+  color: var(--ink);
+}
+.note p {
+  margin: 0;
+}
+.note p + p {
+  margin-top: 6px;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.couple {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.couple select {
+  flex: 1;
+  min-width: 160px;
+}
+.ways .check {
+  align-items: flex-start;
+  padding: 6px 0;
+}
+.ways .check small {
+  display: block;
+}
+.check:has(:disabled) {
+  opacity: 0.55;
+}
+.check input[type="radio"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: #5b8dff;
+}
+.failure .btn {
+  margin-top: 8px;
 }

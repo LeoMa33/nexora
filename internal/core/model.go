@@ -69,8 +69,10 @@ type Service struct {
 	Limits       Limits        `json:"limits"`
 	Constraints  []string      `json:"constraints"`
 	Tasks        []ServiceTask `json:"tasks"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	UpdatedAt    time.Time     `json:"updatedAt"`
+	// Previous est l'image de la version que Swarm peut remettre, si elle existe.
+	Previous  string    `json:"previous"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type Port struct {
@@ -183,9 +185,50 @@ type Link struct {
 	To   string `json:"to"`
 	Port int    `json:"port"`
 	Via  string `json:"via"`
+	// Host est le nom que l'appelant utilise pour joindre la cible.
+	Host string `json:"host"`
 	// Entries liste les domaines, ou les ports (« :2222 »), que le reverse
 	// proxy redirige vers la cible.
 	Entries []string `json:"entries"`
+}
+
+// Member est un service à relier à un réseau, avec les noms qu'il doit y porter.
+type Member struct {
+	Service string   `json:"service" pattern:"^[a-z0-9]{10,64}$"`
+	Names   []string `json:"names" maxItems:"10"`
+}
+
+// NetworkOrder modifie un réseau existant, ou en crée un si Create est rempli.
+type NetworkOrder struct {
+	Network    string   `json:"network"`
+	Create     string   `json:"create"`
+	Internal   bool     `json:"internal"`
+	Local      bool     `json:"local"`      // réseau d'un seul serveur, pour Compose
+	Attachable bool     `json:"attachable"` // ouvert aux conteneurs Compose
+	Add        []Member `json:"add"`
+	Remove     []string `json:"remove"`
+}
+
+type NetworkChange struct {
+	Network string   `json:"network"`
+	Done    []string `json:"done"`
+	Failed  []string `json:"failed"`
+}
+
+type ServiceAction string
+
+const (
+	ActionRestart  ServiceAction = "restart"
+	ActionScale    ServiceAction = "scale"
+	ActionStop     ServiceAction = "stop"
+	ActionStart    ServiceAction = "start"
+	ActionRollback ServiceAction = "rollback"
+	ActionRemove   ServiceAction = "remove"
+)
+
+type ServiceOrder struct {
+	Action   ServiceAction `json:"action" enum:"restart,scale,stop,start,rollback,remove"`
+	Replicas int           `json:"replicas" minimum:"0" maximum:"500"`
 }
 
 // Route est une redirection lue dans la configuration d'un reverse proxy.

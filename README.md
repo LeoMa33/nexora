@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et Compose, et sait remplacer la valeur d'un secret. La création et la gestion des services viendront ensuite.
+Cette version lit Swarm et Compose, relie les services entre eux, les relance, les arrête, change leurs répliques et remplace la valeur d'un secret. La création d'un service viendra ensuite.
 
 ## Installer
 
@@ -67,7 +67,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 | Service | Rôle | Accès |
 | --- | --- | --- |
-| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture et le remplacement d'un secret. |
+| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les actions sur un service et le remplacement d'un secret. |
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
 | `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
 
@@ -75,8 +75,13 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
 - Les projets Docker Compose des serveurs du Swarm apparaissent dans leur propre cadre, avec leurs états et leurs logs. Nexora lui-même s'installe toujours dans Swarm.
 - Un port ouvert sur `127.0.0.1` n'est pas relié à « Extérieur », car seul le serveur peut le joindre.
-- La carte range les services par stack. En vue « Réseaux », une ligne de couleur relie les services de chaque réseau et une flèche grise montre qui appelle qui.
-- Un appel trouvé dans la configuration mais impossible, faute de réseau commun, est tracé en tirets rouges avec une alerte. La fiche du service donne la raison.
+- La carte range les services par stack. En vue « Réseaux », une ligne de couleur relie les services de chaque réseau et une flèche claire montre qui appelle qui. Les appels venus de l'extérieur restent en gris foncé.
+- Un appel trouvé dans la configuration mais impossible, faute de réseau commun, est tracé en tirets rouges avec une alerte. La fiche du service donne la raison. Un clic sur la ligne propose de créer le réseau manquant.
+- Pour relier deux services, tirez un trait de l'un à l'autre depuis le point bleu qui apparaît au survol. Nexora montre ce qui sera relancé, puis attend votre confirmation.
+- Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre fichier de stack ou Compose n'est pas modifié : un redéploiement annulerait le changement.
+- Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.
+- « Version précédente » n'existe que pour Swarm, qui retient une seule version.
+- Nexora refuse de modifier ses propres services et réseaux.
 - Une ligne de réseau devient pointillée vers un service dont Nexora ne repère aucun usage, ni dans les variables ni dans NPM. Ce n'est pas une erreur : un appel réglé dans l'application elle-même reste invisible.
 - Les redirections de Nginx Proxy Manager sont lues dans ses fichiers, sans identifiant. Seuls les domaines, les adresses et les ports quittent l'agent. NPM doit tourner dans Swarm ou Compose.
 - Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.

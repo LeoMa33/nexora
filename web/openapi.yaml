@@ -226,6 +226,8 @@ components:
           type: array
         from:
           type: string
+        host:
+          type: string
         port:
           format: int64
           type: integer
@@ -238,7 +240,23 @@ components:
         - to
         - port
         - via
+        - host
         - entries
+      type: object
+    Member:
+      additionalProperties: false
+      properties:
+        names:
+          items:
+            type: string
+          maxItems: 10
+          type: array
+        service:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+      required:
+        - service
+        - names
       type: object
     Metrics:
       additionalProperties: false
@@ -307,6 +325,49 @@ components:
         - attachable
         - ingress
         - encrypted
+      type: object
+    NetworkChange:
+      additionalProperties: false
+      properties:
+        done:
+          items:
+            type: string
+          type: array
+        failed:
+          items:
+            type: string
+          type: array
+        network:
+          type: string
+      required:
+        - network
+        - done
+        - failed
+      type: object
+    NetworkEdit:
+      additionalProperties: false
+      properties:
+        add:
+          items:
+            $ref: "#/components/schemas/Member"
+          maxItems: 100
+          type: array
+        create:
+          maxLength: 63
+          type: string
+        internal:
+          type: boolean
+        network:
+          pattern: ^[a-z0-9]{0,64}$
+          type: string
+        remove:
+          items:
+            type: string
+          maxItems: 100
+          type: array
+      required:
+        - add
+        - remove
       type: object
     NewPassword:
       additionalProperties: false
@@ -597,6 +658,8 @@ components:
           items:
             $ref: "#/components/schemas/Port"
           type: array
+        previous:
+          type: string
         running:
           format: int64
           type: integer
@@ -647,8 +710,30 @@ components:
         - limits
         - constraints
         - tasks
+        - previous
         - createdAt
         - updatedAt
+      type: object
+    ServiceOrder:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - restart
+            - scale
+            - stop
+            - start
+            - rollback
+            - remove
+          type: string
+        replicas:
+          format: int64
+          maximum: 500
+          minimum: 0
+          type: integer
+      required:
+        - action
+        - replicas
       type: object
     ServiceTask:
       additionalProperties: false
@@ -1081,6 +1166,49 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Dernières mesures
+  /api/networks:
+    post:
+      operationId: network-edit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkEdit"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkChange"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer ou modifier un réseau
+  /api/networks/{id}:
+    delete:
+      operationId: network-delete
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer un réseau inutilisé
   /api/secrets/{id}/apply:
     post:
       operationId: secret-apply
@@ -1167,6 +1295,32 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Mesures des 15 dernières minutes
+  /api/services/{id}/run:
+    post:
+      operationId: service-run
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Agir sur un service
   /api/session:
     get:
       operationId: session

@@ -39,6 +39,7 @@ type Reader struct {
 	host    hostSample
 	images  map[string][]string // variables par défaut, par image
 
+	ops sync.Mutex // une modification à la fois
 	npm map[string]routeCache
 
 	secrets secretWork
@@ -201,6 +202,9 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 			}
 			out.Configs = append(out.Configs, ref)
 		}
+	}
+	if p := s.PreviousSpec; p != nil && p.TaskTemplate.ContainerSpec != nil {
+		out.Previous, _, _ = strings.Cut(p.TaskTemplate.ContainerSpec.Image, "@")
 	}
 	if p := spec.TaskTemplate.Placement; p != nil && p.Constraints != nil {
 		out.Constraints = p.Constraints

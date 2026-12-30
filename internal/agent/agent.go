@@ -34,6 +34,7 @@ const maxSecret = 500 << 10
 type Cluster interface {
 	core.ClusterReader
 	core.SecretWriter
+	core.Operator
 }
 
 type Agent struct {
@@ -56,6 +57,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/services/{id}/logs", a.logs)
 	mux.HandleFunc("POST /v1/secrets/{id}/replace", a.secret)
 	mux.HandleFunc("POST /v1/secrets/{id}/apply", a.secret)
+	mux.HandleFunc("POST /v1/networks", a.network)
+	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
+	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
 	return mux
 }
 
@@ -186,6 +190,62 @@ func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := a.reader.ReplaceSecret(ctx, id, in.Value, in.Services)
 	respond(w, v, err)
+}
+
+// order lit une demande de modification et lui donne le temps d'aller au bout,
+// même si le navigateur se ferme.
+func order[T any](w http.ResponseWriter, r *http.Request) (T, context.Context, context.CancelFunc, bool) {
+	var in T
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		respond(w, nil, core.Refusal("Demande illisible."))
+		return in, ctx, cancel, false
+	}
+	return in, ctx, cancel, true
+}
+
+func (a *Agent) network(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.NetworkOrder](w, r)
+	defer cancel()
+	if !ok {
+		return
+	}
+	ids := slices.Clone(in.Remove)
+	for _, m := range in.Add {
+		ids = append(ids, m.Service)
+	}
+	if in.Create == "" {
+		ids = append(ids, in.Network)
+	}
+	if slices.ContainsFunc(ids, func(s string) bool { return !validID.MatchString(s) }) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.ChangeNetwork(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) dropNetwork(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.DeleteNetwork(r.Context(), id))
+}
+
+func (a *Agent) run(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.ServiceOrder](w, r)
+	defer cancel()
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.RunService(ctx, id, in))
 }
 
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.

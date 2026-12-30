@@ -48,7 +48,7 @@ func InferLinks(sources []LinkSource) (links, missed []Link) {
 					continue
 				}
 				seen[[2]string{from.ID, to}] = true
-				*list = append(*list, Link{From: from.ID, To: to, Port: target.port, Via: key, Entries: []string{}})
+				*list = append(*list, Link{From: from.ID, To: to, Port: target.port, Via: key, Host: target.host, Entries: []string{}})
 			}
 		}
 	}
@@ -77,7 +77,7 @@ func AddRoutes(links, missed []Link, routes []Route, sources []LinkSource, servi
 		at := slices.IndexFunc(*list, func(l Link) bool { return l.From == r.From && l.To == to })
 		if at < 0 {
 			at = len(*list)
-			*list = append(*list, Link{From: r.From, To: to, Port: r.Port})
+			*list = append(*list, Link{From: r.From, To: to, Port: r.Port, Host: r.Host})
 		}
 		// Une nouvelle liste : celle d'origine appartient au rapport de l'agent.
 		l := &(*list)[at]

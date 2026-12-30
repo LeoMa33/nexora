@@ -30,6 +30,13 @@ type SecretWriter interface {
 	ApplySecret(ctx context.Context, id string, services []string) (SecretChange, error)
 }
 
+// Operator modifie les services et les réseaux.
+type Operator interface {
+	ChangeNetwork(ctx context.Context, order NetworkOrder) (NetworkChange, error)
+	DeleteNetwork(ctx context.Context, id string) error
+	RunService(ctx context.Context, id string, order ServiceOrder) error
+}
+
 // ClusterReader lit un orchestrateur. Aucune méthode ne modifie quoi que ce
 // soit : chaque famille d'écritures a sa propre interface.
 type ClusterReader interface {

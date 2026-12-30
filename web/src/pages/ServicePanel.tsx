@@ -4,9 +4,20 @@ import type { ReactNode } from 'react'
 import { api, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, percent } from '../lib/format'
-import { entryLabel, groupServices, idleMembers, MODES, portLabel, published, stackColors, TOOLS } from '../lib/infra'
+import {
+  entryLabel,
+  groupServices,
+  idleMembers,
+  isOwn,
+  MODES,
+  portLabel,
+  published,
+  stackColors,
+  TOOLS,
+} from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Dot, ServiceLogo, Spark, StateText } from '../ui/parts'
+import { type Pair, ServiceActions } from './manage'
 
 const TASKS: Record<string, string> = {
   running: 'en marche',
@@ -44,11 +55,13 @@ export function ServicePanel({
   view,
   onClose,
   onOpen,
+  onLink,
 }: {
   service: Service
   view: View
   onClose: () => void
   onOpen: (id: string) => void
+  onLink: (pair: Pair) => void
 }) {
   const usage = useLive((l) => l.metrics?.services[s.id])
   const history = useQuery({
@@ -122,6 +135,13 @@ export function ServicePanel({
                   ? 'ce nom n’existe pas sur leur réseau commun.'
                   : 'les deux services n’ont aucun réseau commun.'}
               </p>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => onLink({ from: l.from, to: l.to, host: l.host, via: l.via })}
+              >
+                Réparer
+              </button>
             </div>
           )
         )
@@ -129,6 +149,7 @@ export function ServicePanel({
       <Link to="/logs" search={{ service: s.id }} className="btn">
         Voir les logs
       </Link>
+      <ServiceActions service={s} />
       <div className="pair">
         <section className="gauge">
           <span>Processeur</span>
@@ -251,6 +272,11 @@ export function ServicePanel({
               {unused.has(n) && <span className="warn">aucun usage repéré</span>}
             </p>
           ))}
+          {!isOwn(s) && (
+            <button type="button" className="btn small" onClick={() => onLink({ from: s.id })}>
+              Relier à un autre service
+            </button>
+          )}
         </Section>
       </div>
     </aside>

@@ -94,7 +94,8 @@ function Nav() {
       ))}
       {node && use && (
         <div className="host">
-          <b>{node.name}</b>
+          <b title={node.name}>{node.name}</b>
+          <span>État</span>
           <span className={node.ready ? 'state good' : 'state bad'}>{node.ready ? 'joignable' : 'injoignable'}</span>
           <span>Processeur</span>
           <span>{percent(use.cpu)}</span>

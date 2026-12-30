@@ -2,9 +2,10 @@ import { getRouteApi } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useLive } from '../api/live'
 import { plural } from '../lib/format'
-import { type Grouping, groupServices, troubled } from '../lib/infra'
+import { type Grouping, groupServices, isOwn, troubled } from '../lib/infra'
 import { InfraMap } from '../map/Map'
-import { Dot } from '../ui/parts'
+import { Strip } from '../ui/Strip'
+import { LinkDialog, NetworkDialog, type Pair } from './manage'
 import { ServicePanel } from './ServicePanel'
 
 const route = getRouteApi('/app/')
@@ -17,15 +18,18 @@ const MODES: [Grouping, string][] = [
 export function Infra() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
-  const { service, stack, network } = route.useSearch()
+  const { service, stack, network: networkName } = route.useSearch()
   const [wanted, setWanted] = useState<Grouping>(localStorage.getItem(MEMORY) === 'stacks' ? 'stacks' : 'networks')
+  const [pair, setPair] = useState<Pair>()
+  const [editing, setEditing] = useState(false)
   const navigate = route.useNavigate()
   if (!view) return null
   const current = view.services.find((s) => s.id === service)
   const bad = view.services.filter(troubled)
   // Un lien vers une stack ou un réseau impose la vue qui le montre.
-  const by: Grouping = stack ? 'stacks' : network ? 'networks' : wanted
-  const focus = stack ?? network
+  const by: Grouping = stack ? 'stacks' : networkName ? 'networks' : wanted
+  const focus = stack ?? networkName
+  const network = by === 'networks' ? view.networks.find((n) => n.name === networkName) : undefined
   const { groups, colors } = groupServices(view, by)
   const setFocus = (name?: string) =>
     navigate({
@@ -53,35 +57,43 @@ export function Infra() {
               </button>
             ))}
           </fieldset>
-          <div className="groups">
-            {groups.map((g) => (
-              <button
-                key={g.name}
-                type="button"
-                aria-pressed={focus === g.name}
-                title={g.members.map((s) => s.name).join(', ')}
-                onClick={() => setFocus(focus === g.name ? undefined : g.name)}
-              >
-                <Dot color={colors.get(g.name) ?? ''} /> {g.name} <span className="mute">{g.members.length}</span>
-              </button>
-            ))}
-          </div>
-          {bad.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="btn small alert"
-              onClick={() => navigate({ search: (q) => ({ ...q, service: s.id }) })}
-            >
-              {s.name} : {s.state === 'down' ? 'en panne' : 'dégradé'}
+          <Strip
+            key={by}
+            label={by === 'networks' ? 'Chercher un réseau' : 'Chercher une stack'}
+            selected={focus}
+            onPick={setFocus}
+            items={groups.map((g) => ({
+              name: g.name,
+              count: g.members.length,
+              color: colors.get(g.name) ?? '',
+              title: g.members.map((s) => s.name).join(', '),
+            }))}
+          />
+          {network && (
+            <button type="button" className="btn small" disabled={isOwn(network)} onClick={() => setEditing(true)}>
+              Modifier le réseau
             </button>
-          ))}
-          {outside > 0 && (
-            <span className="mute push" title={view.containers.map((c) => c.name).join(', ')}>
-              {plural(outside, 'conteneur')} hors de Swarm et de Compose
-            </span>
           )}
         </div>
+        {(bad.length > 0 || outside > 0) && (
+          <div className="bar second">
+            {bad.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="btn small alert"
+                onClick={() => navigate({ search: (q) => ({ ...q, service: s.id }) })}
+              >
+                {s.name} : {s.state === 'down' ? 'en panne' : 'dégradé'}
+              </button>
+            ))}
+            {outside > 0 && (
+              <span className="mute push" title={view.containers.map((c) => c.name).join(', ')}>
+                {plural(outside, 'conteneur')} hors de Swarm et de Compose
+              </span>
+            )}
+          </div>
+        )}
         {view.services.length === 0 ? (
           <p className="empty">{view.ready ? 'Aucun service ne tourne dans ce Swarm.' : view.problem}</p>
         ) : (
@@ -93,6 +105,7 @@ export function Infra() {
             focus={focus}
             onSelect={(id) => navigate({ search: (s) => ({ ...s, service: id }) })}
             onFocus={setFocus}
+            onLink={setPair}
           />
         )}
       </div>
@@ -102,9 +115,12 @@ export function Infra() {
           service={current}
           view={view}
           onClose={() => navigate({ search: (s) => ({ ...s, service: undefined }) })}
+          onLink={setPair}
           onOpen={(id) => navigate({ search: (s) => ({ ...s, service: id }) })}
         />
       )}
+      {pair && <LinkDialog view={view} pair={pair} onClose={() => setPair(undefined)} />}
+      {editing && network && <NetworkDialog view={view} network={network} onClose={() => setEditing(false)} />}
     </div>
   )
 }

@@ -82,18 +82,24 @@ func (s *Server) changeSecret(ctx context.Context, id, action string, run func()
 		}
 	}
 	change, err := run()
-	var refusal core.Refusal
-	switch {
-	case errors.As(err, &refusal):
-		return nil, huma.NewError(http.StatusUnprocessableEntity, refusal.Error())
-	case errors.Is(err, core.ErrNotFound):
-		return nil, huma.NewError(http.StatusNotFound, "Ce secret n'existe plus. Rechargez la page.")
-	case err != nil:
-		slog.Error("changement de secret", "secret", name, "erreur", err)
-		return nil, huma.NewError(http.StatusBadGateway, "Swarm n'a pas accepté le changement. Le détail est dans les logs de Nexora.")
+	if err != nil {
+		return nil, refused(err, "Ce secret n'existe plus. Rechargez la page.", action, name)
 	}
 	s.Auth.Record(context.WithoutCancel(ctx), action, fmt.Sprintf("%s, services relancés : %d", name, len(change.Relaunched)))
 	return &body[core.SecretChange]{change}, nil
+}
+
+// refused traduit un refus de l'orchestrateur en message affichable.
+func refused(err error, gone, action, target string) error {
+	var refusal core.Refusal
+	switch {
+	case errors.As(err, &refusal):
+		return huma.NewError(http.StatusUnprocessableEntity, refusal.Error())
+	case errors.Is(err, core.ErrNotFound):
+		return huma.NewError(http.StatusNotFound, gone)
+	}
+	slog.Error("changement refusé", "action", action, "cible", target, "erreur", err)
+	return huma.NewError(http.StatusBadGateway, "Docker n'a pas accepté le changement. Le détail est dans les logs de Nexora.")
 }
 
 func writeJSON(w io.Writer, v any) { _ = json.NewEncoder(w).Encode(v) }

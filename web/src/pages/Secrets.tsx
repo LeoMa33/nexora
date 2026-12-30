@@ -1,7 +1,8 @@
 import { useId, useState } from 'react'
-import { api, type Service, unwrap, type View } from '../api/client'
+import { api, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, dateTime, plural } from '../lib/format'
+import { isDatabase, isOwn } from '../lib/infra'
 import { Dialog, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { StackName, Users } from './lists'
@@ -11,8 +12,6 @@ type Pending = { secret: Secret; only: 'apply' | 'replace' }
 
 const usersOf = (view: View, secret: Secret) =>
   view.services.filter((s) => s.secrets.some((f) => f.name === secret.name))
-const isDatabase = (s: Service) => /postgres|mariadb|mysql|mongo|timescale|pgvector/.test(s.image)
-const own = (s: Secret) => s.stack === 'nexora' || s.name.startsWith('nexora_')
 
 export function Secrets() {
   const view = useLive((s) => s.view)
@@ -50,7 +49,7 @@ export function Secrets() {
               label: 'Action',
               width: '110px',
               cell: (x) =>
-                own(x) ? (
+                isOwn(x) ? (
                   <span className="mute">protégé</span>
                 ) : (
                   <button

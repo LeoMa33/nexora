@@ -1,10 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
 import { bytes, percent, plural } from '../lib/format'
-import { portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
+import { isOwn, type Network, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
+import { DropNetwork, NetworkDialog } from './manage'
 
 const ServiceLink = ({ service }: { service: Service }) => (
   <Link to="/" search={{ service: service.id }}>
@@ -163,9 +164,19 @@ export function Stacks() {
 
 export function Networks() {
   const view = useLive((s) => s.view)
+  const [editing, setEditing] = useState<Network | 'new'>()
+  const [dropping, setDropping] = useState<Network>()
   if (!view) return null
   return (
-    <Page title="Réseaux" intro="Deux services ne peuvent se parler que s’ils partagent un réseau.">
+    <Page
+      title="Réseaux"
+      intro="Deux services ne peuvent se parler que s’ils partagent un réseau."
+      aside={
+        <button type="button" className="btn main" onClick={() => setEditing('new')}>
+          Créer un réseau
+        </button>
+      }
+    >
       <Table
         rows={view.networks}
         id={(n) => n.id}
@@ -208,8 +219,45 @@ export function Networks() {
                 <Users services={view.services.filter((s) => s.networks.includes(n.id))} />
               ),
           },
+          {
+            label: 'Actions',
+            width: '110px',
+            cell: (n) =>
+              n.ingress || isOwn(n) ? (
+                <span className="mute">protégé</span>
+              ) : (
+                <span className="acts">
+                  <button
+                    type="button"
+                    className="btn small"
+                    aria-label={`Modifier ${n.name}`}
+                    onClick={() => setEditing(n)}
+                  >
+                    Modifier
+                  </button>
+                  {!view.services.some((s) => s.networks.includes(n.id)) && (
+                    <button
+                      type="button"
+                      className="btn small alert"
+                      aria-label={`Supprimer ${n.name}`}
+                      onClick={() => setDropping(n)}
+                    >
+                      Supprimer
+                    </button>
+                  )}
+                </span>
+              ),
+          },
         ]}
       />
+      {editing && (
+        <NetworkDialog
+          view={view}
+          network={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+      {dropping && <DropNetwork network={dropping} onClose={() => setDropping(undefined)} />}
     </Page>
   )
 }

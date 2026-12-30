@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Service, View } from '../api/client'
-import { groupServices, idleMembers } from '../lib/infra'
+import { groupServices, idleMembers, joinable, type Network, namesOn } from '../lib/infra'
 import { layout, VISITORS } from './layout'
 
 const service = (id: string, stack: string, more: Partial<Service> = {}): Service => ({
@@ -25,12 +25,13 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   limits: { cpus: 0, memoryBytes: 0 },
   constraints: [],
   tasks: [],
+  previous: '',
   createdAt: '',
   updatedAt: '',
   ...more,
 })
 const port = (n: number) => ({ target: n, published: n, protocol: 'tcp', mode: 'ingress', address: '', local: false })
-const link = (from: string, to: string) => ({ from, to, port: 0, via: '', entries: [] })
+const link = (from: string, to: string) => ({ from, to, port: 0, via: '', host: '', entries: [] })
 const view = (services: Service[], links: View['links'] = []): View => ({
   ready: true,
   online: true,
@@ -161,5 +162,27 @@ describe('layout', () => {
       for (const b of l.boxes.slice(i + 1))
         expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
     for (const e of l.edges) expect(e.d).not.toContain('NaN')
+  })
+})
+
+describe('relier deux services', () => {
+  const net = (id: string, scope: string, attachable = false) =>
+    ({ id, name: id, stack: '', scope, attachable, internal: false, ingress: false }) as Network
+  const compose = service('kuma', 'suivi', { orchestrator: 'compose' })
+
+  it('refuse les réseaux que Docker ne saurait pas relier', () => {
+    expect(joinable(net('a', 'local'), service('api', 'x'))).not.toBe('')
+    expect(joinable(net('a', 'swarm'), compose)).not.toBe('')
+    expect(joinable(net('a', 'swarm', true), compose)).toBe('')
+    expect(joinable(net('a', 'swarm'), service('serveur', 'nexora'))).not.toBe('')
+  })
+
+  it('donne le nom attendu par la variable, jamais un nom déjà pris', () => {
+    const [db, other] = [service('db', 'a'), service('db2', 'b', { shortName: 'db', networks: ['n'] })]
+    const v = view([db, other])
+    expect(namesOn(v, undefined, [db], db, 'base')).toEqual(['db', 'base'])
+    expect(namesOn(v, net('n', 'swarm'), [db], db, 'a_db')).toEqual([])
+    expect(namesOn(v, undefined, [db, other], db, 'a_db')).toEqual([])
+    expect(namesOn(v, undefined, [db], db, '10.0.0.4')).toEqual(['db'])
   })
 })

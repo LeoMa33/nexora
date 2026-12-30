@@ -1,0 +1,432 @@
+import { type ReactNode, useId, useState } from 'react'
+import { ApiError, api, type Service, unwrap, type View } from '../api/client'
+import { plural } from '../lib/format'
+import { isDatabase, isOwn, joinable, type Network, namesOn } from '../lib/infra'
+import { Dialog, Field, ServiceLogo } from '../ui/parts'
+import { useSensitive } from '../ui/sensitive'
+
+type Change = { network?: string; create?: string; add: Service[]; remove: Service[]; hosts?: Record<string, string> }
+
+async function send(view: View, c: Change) {
+  const target = view.networks.find((n) => n.id === c.network)
+  const res = await unwrap(
+    api.POST('/api/networks', {
+      body: {
+        network: c.network,
+        create: c.create,
+        add: c.add.map((s) => ({ service: s.id, names: namesOn(view, target, c.add, s, c.hosts?.[s.id]) })),
+        remove: c.remove.map((s) => s.id),
+      },
+    }),
+  )
+  if (res.failed.length > 0) {
+    const names = res.failed.map((id) => view.services.find((s) => s.id === id)?.name ?? id)
+    throw new ApiError(502, `Docker n’a pas pu modifier ${names.join(', ')}. Le reste est appliqué.`)
+  }
+}
+
+/** Ce que le changement provoque, dit avant de l'appliquer. */
+function Effects({ add, remove }: { add: Service[]; remove: Service[] }) {
+  const all = [...add, ...remove]
+  if (all.length === 0) return null
+  const swarm = all.filter((s) => s.orchestrator === 'swarm')
+  const compose = all.filter((s) => s.orchestrator === 'compose')
+  const stacked = swarm.some((s) => s.stack)
+  const list = (x: Service[]) => x.map((s) => s.name).join(', ')
+  return (
+    <div className="note calm">
+      {swarm.length > 0 && (
+        <p>
+          <b>Relance de {list(swarm)}.</b> {swarm.length > 1 ? 'Ils peuvent' : 'Il peut'} être indisponible
+          {swarm.length > 1 && 's'} quelques secondes.
+        </p>
+      )}
+      {compose.length > 0 && (
+        <p>
+          <b>{list(compose)}</b> {compose.length > 1 ? 'changent' : 'change'} de réseau sans être relancé
+          {compose.length > 1 && 's'}.
+        </p>
+      )}
+      {(stacked || compose.length > 0) && (
+        <p>
+          Votre fichier {stacked ? 'de stack' : ''}
+          {stacked && compose.length > 0 ? ' ou ' : ''}
+          {compose.length > 0 ? 'Compose' : ''} n’est pas modifié. Un redéploiement depuis ce fichier annulerait le
+          changement.
+        </p>
+      )}
+    </div>
+  )
+}
+
+export type Pair = { from: string; to?: string; host?: string; via?: string }
+
+/** Relie deux services, par un nouveau réseau ou par celui de l'un d'eux. */
+export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; onClose: () => void }) {
+  const picker = useId()
+  const from = view.services.find((s) => s.id === pair.from)
+  const [target, setTarget] = useState(pair.to ?? '')
+  const to = view.services.find((s) => s.id === target)
+  const [way, setWay] = useState('')
+  const [typed, setTyped] = useState<string>()
+  const known = new Set(view.networks.map((n) => n.name))
+  let suggested = from && to ? `${from.shortName}_${to.shortName}`.slice(0, 58) : ''
+  for (let i = 2; known.has(suggested); i++) suggested = `${suggested.replace(/_\d+$/, '')}_${i}`
+  const name = typed ?? suggested
+
+  const shared = from && to ? view.networks.filter((n) => has(from, n) && has(to, n)) : []
+  const options = from && to ? view.networks.filter((n) => !isOwn(n) && has(from, n) !== has(to, n)) : []
+  const chosen = options.find((n) => n.id === way)
+  const add = from && to ? (chosen ? [from, to].filter((s) => !has(s, chosen)) : [from, to]) : []
+  const run = useSensitive({
+    action: () =>
+      send(view, {
+        network: chosen?.id,
+        create: chosen ? undefined : name,
+        add,
+        remove: [],
+        hosts: pair.host && to ? { [to.id]: pair.host } : {},
+      }),
+    onDone: onClose,
+  })
+  if (!from) return null
+  const others = view.services.filter((s) => s.id !== from.id && !isOwn(s))
+  return (
+    <Dialog
+      title={pair.via !== undefined ? 'Réparer cet appel' : 'Relier deux services'}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={!to || run.pending}>
+          {run.pending ? 'En cours' : chosen ? `Rejoindre ${chosen.name}` : 'Créer le réseau et relier'}
+        </button>
+      }
+    >
+      <div className="couple">
+        <ServiceLogo service={from} size={44} /> <b>{from.name}</b>
+        <span className="mute">et</span>
+        {pair.to && to ? (
+          <>
+            <ServiceLogo service={to} size={44} /> <b>{to.name}</b>
+          </>
+        ) : (
+          <select id={picker} aria-label="Second service" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="">Choisir un service</option>
+            {others.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {to && (
+        <>
+          {shared.length > 0 && pair.via === undefined && (
+            <p className="mute">
+              Ils se joignent déjà par {shared.map((n) => n.name).join(', ')}. Un réseau de plus n’est pas nécessaire.
+            </p>
+          )}
+          <fieldset className="checks ways">
+            <legend>Comment les relier</legend>
+            <label className="check">
+              <input type="radio" name="voie" checked={!chosen} onChange={() => setWay('')} />
+              <span>
+                Nouveau réseau, pour eux seuls
+                <small className="mute">Conseillé : aucun autre service n’y a accès</small>
+              </span>
+            </label>
+            {options.map((n) => {
+              const guest = has(from, n) ? to : from
+              const why = joinable(n, guest)
+              const size = view.services.filter((s) => has(s, n)).length
+              return (
+                <label key={n.id} className="check">
+                  <input
+                    type="radio"
+                    name="voie"
+                    disabled={why !== ''}
+                    checked={chosen === n}
+                    onChange={() => setWay(n.id)}
+                  />
+                  <span>
+                    {guest.name} rejoint {n.name}
+                    <small className="mute">{why || `Il pourra joindre ${plural(size, 'service')}`}</small>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+          {!chosen && (
+            <Field
+              label="Nom du réseau"
+              required
+              maxLength={63}
+              pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
+              title="Lettres sans accent, chiffres, tirets et points"
+              value={name}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          )}
+          <Effects add={add} remove={[]} />
+        </>
+      )}
+      {run.identity}
+    </Dialog>
+  )
+}
+
+const has = (s: Service, n: Network) => s.networks.includes(n.id)
+
+/** Crée un réseau, ou change la liste des services d'un réseau existant. */
+export function NetworkDialog({ view, network, onClose }: { view: View; network?: Network; onClose: () => void }) {
+  const before = network ? view.services.filter((s) => has(s, network)).map((s) => s.id) : []
+  const [chosen, setChosen] = useState(before)
+  const [name, setName] = useState('')
+  const [search, setSearch] = useState('')
+  // Les membres d'abord : ce sont eux qu'on vient retirer.
+  const services = view.services
+    .filter((s) => !isOwn(s))
+    .sort((a, b) => Number(before.includes(b.id)) - Number(before.includes(a.id)))
+  const add = services.filter((s) => chosen.includes(s.id) && !before.includes(s.id))
+  const remove = services.filter((s) => !chosen.includes(s.id) && before.includes(s.id))
+  const run = useSensitive({
+    action: () => send(view, { network: network?.id, create: network ? undefined : name, add, remove }),
+    onDone: onClose,
+  })
+  // Les appels qui ne passaient que par ce réseau.
+  const cut = network
+    ? view.links.filter((l) => {
+        const [a, b] = [l.from, l.to].map((id) => view.services.find((s) => s.id === id))
+        return (
+          a &&
+          b &&
+          (remove.includes(a) || remove.includes(b)) &&
+          has(a, network) &&
+          has(b, network) &&
+          !a.networks.some((n) => n !== network.id && b.networks.includes(n))
+        )
+      })
+    : []
+  const nameOf = (id: string) => view.services.find((s) => s.id === id)?.name
+  const shown = services.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
+  return (
+    <Dialog
+      title={network ? `Modifier ${network.name}` : 'Créer un réseau'}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={run.pending || add.length + remove.length === 0}>
+          {run.pending ? 'En cours' : network ? 'Appliquer' : 'Créer'}
+        </button>
+      }
+    >
+      {!network && (
+        <Field
+          label="Nom du réseau"
+          required
+          maxLength={63}
+          pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*"
+          title="Lettres sans accent, chiffres, tirets et points"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      )}
+      <input
+        type="search"
+        aria-label="Chercher un service"
+        placeholder="Chercher un service"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <fieldset className="checks">
+        <legend>Services reliés</legend>
+        {shown.map((s) => {
+          const why = network && !before.includes(s.id) ? joinable(network, s) : ''
+          return (
+            <label key={s.id} className="check" title={why || undefined}>
+              <input
+                type="checkbox"
+                disabled={why !== ''}
+                checked={chosen.includes(s.id)}
+                onChange={(e) => setChosen((c) => (e.target.checked ? [...c, s.id] : c.filter((x) => x !== s.id)))}
+              />
+              <ServiceLogo service={s} size={30} /> {s.name}
+              {why && <small className="mute push">réseau incompatible</small>}
+            </label>
+          )
+        })}
+        {shown.length === 0 && <p className="mute">Aucun service trouvé.</p>}
+      </fieldset>
+      {cut.length > 0 && (
+        <div className="failure">
+          <b>{cut.length > 1 ? 'Ces appels ne passeront plus' : 'Cet appel ne passera plus'}</b>
+          {cut.map((l) => (
+            <p key={l.from + l.to}>
+              {nameOf(l.from)} vers {nameOf(l.to)}
+            </p>
+          ))}
+        </div>
+      )}
+      <Effects add={add} remove={remove} />
+      {run.identity}
+    </Dialog>
+  )
+}
+
+export function DropNetwork({ network, onClose }: { network: Network; onClose: () => void }) {
+  const run = useSensitive({
+    action: () => unwrap(api.DELETE('/api/networks/{id}', { params: { path: { id: network.id } } })),
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title={`Supprimer ${network.name}`}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn danger" disabled={run.pending}>
+          Supprimer le réseau
+        </button>
+      }
+    >
+      <p>Aucun service affiché ici ne l’utilise. Docker refusera si un autre conteneur y est encore relié.</p>
+      {run.identity}
+    </Dialog>
+  )
+}
+
+type Action = 'restart' | 'scale' | 'stop' | 'start' | 'rollback' | 'remove'
+
+export function ServiceActions({ service: s }: { service: Service }) {
+  const [action, setAction] = useState<Action>()
+  if (isOwn(s)) return null
+  const swarm = s.orchestrator === 'swarm'
+  const sized = swarm && s.mode === 'replicated'
+  const off = s.desired === 0 || s.state === 'stopped'
+  const button = (a: Action, label: string) => (
+    <button type="button" className={`btn small${a === 'remove' ? ' alert' : ''}`} onClick={() => setAction(a)}>
+      {label}
+    </button>
+  )
+  return (
+    <div className="acts">
+      {(sized || !swarm) && off ? button('start', 'Démarrer') : button('restart', 'Relancer')}
+      {(sized || !swarm) && !off && button('stop', 'Arrêter')}
+      {sized && button('scale', 'Répliques')}
+      {s.previous && button('rollback', 'Version précédente')}
+      {swarm && button('remove', 'Supprimer')}
+      {action && <ActionDialog key={action} service={s} action={action} onClose={() => setAction(undefined)} />}
+    </div>
+  )
+}
+
+function ActionDialog({ service: s, action, onClose }: { service: Service; action: Action; onClose: () => void }) {
+  const [replicas, setReplicas] = useState(String(s.desired || 1))
+  const [typed, setTyped] = useState('')
+  const run = useSensitive({
+    action: () =>
+      unwrap(
+        api.POST('/api/services/{id}/run', {
+          params: { path: { id: s.id } },
+          body: { action, replicas: action === 'scale' ? Number(replicas) : 0 },
+        }),
+      ),
+    onDone: onClose,
+  })
+  const data = s.mounts.filter((m) => m.type === 'volume' && m.source)
+  const text: Record<Action, { title: string; label: string; body: ReactNode }> = {
+    restart: {
+      title: `Relancer ${s.name}`,
+      label: 'Relancer',
+      body: <p>Le service peut être indisponible quelques secondes. Ses données sont gardées.</p>,
+    },
+    stop: {
+      title: `Arrêter ${s.name}`,
+      label: 'Arrêter',
+      body: <p>Le service ne répondra plus jusqu’à ce que vous le redémarriez. Ses données sont gardées.</p>,
+    },
+    start: { title: `Démarrer ${s.name}`, label: 'Démarrer', body: <p>Le service reprend avec ses réglages.</p> },
+    scale: {
+      title: `Répliques de ${s.name}`,
+      label: 'Appliquer',
+      body: (
+        <>
+          <Field
+            label="Nombre de répliques"
+            type="number"
+            min={0}
+            max={500}
+            required
+            value={replicas}
+            onChange={(e) => setReplicas(e.target.value)}
+            hint="Zéro arrête le service"
+          />
+          {Number(replicas) > 1 && (isDatabase(s) || data.length > 0) && (
+            <p className="note">
+              {isDatabase(s)
+                ? 'Une base de données lancée en plusieurs répliques sur le même volume peut perdre des données.'
+                : `Toutes les répliques écriront dans ${data.map((m) => m.source).join(', ')}. Vérifiez que l’application le permet.`}
+            </p>
+          )}
+        </>
+      ),
+    },
+    rollback: {
+      title: `Revenir en arrière pour ${s.name}`,
+      label: 'Revenir en arrière',
+      body: (
+        <>
+          <p>
+            Swarm remet les réglages d’avant la dernière modification : image, variables, réseaux et répliques. Les
+            données des volumes ne changent pas.
+          </p>
+          <p>
+            Image remise : <span className="mono">{s.previous}</span>
+            {s.previous === s.image && ', la même qu’aujourd’hui'}
+          </p>
+        </>
+      ),
+    },
+    remove: {
+      title: `Supprimer ${s.name}`,
+      label: 'Supprimer définitivement',
+      body: (
+        <>
+          <p>
+            Le service et ses réglages disparaissent.{' '}
+            {data.length > 0 && `Ses données restent dans ${data.map((m) => m.source).join(', ')}.`}
+          </p>
+          <Field
+            label={`Écrivez ${s.name} pour confirmer`}
+            autoComplete="off"
+            spellCheck={false}
+            required
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </>
+      ),
+    },
+  }
+  const t = text[action]
+  return (
+    <Dialog
+      title={t.title}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button
+          type="submit"
+          className={action === 'remove' ? 'btn danger' : 'btn main'}
+          disabled={run.pending || (action === 'remove' && typed !== s.name)}
+        >
+          {run.pending ? 'En cours' : t.label}
+        </button>
+      }
+    >
+      {t.body}
+      {run.identity}
+    </Dialog>
+  )
+}

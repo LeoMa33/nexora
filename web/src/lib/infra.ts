@@ -35,15 +35,18 @@ export const NO_STACK = '#C3C8D4'
 /** Une couleur par nom, attribuée dans l'ordre alphabétique. */
 function colorsOf(all: Iterable<string>): Map<string, string> {
   const names = [...new Set(all)].sort()
-  const own = names.filter(isOwn)
-  const others = names.filter((n) => n && !isOwn(n))
+  const own = names.filter(ownName)
+  const others = names.filter((n) => n && !ownName(n))
   return new Map([
     ['', NO_STACK],
     ...own.map((n) => [n, NEXORA] as const),
     ...others.map((n, i) => [n, PALETTE[i % PALETTE.length] ?? NO_STACK] as const),
   ])
 }
-const isOwn = (name: string) => name === 'nexora' || name.startsWith('nexora_')
+const ownName = (name: string) => name === 'nexora' || name.startsWith('nexora_')
+/** Ce qui fait marcher Nexora ne se modifie pas depuis Nexora. */
+export const isOwn = (x: { name: string; stack: string }) => x.stack === 'nexora' || ownName(x.name)
+export const isDatabase = (s: Service) => /postgres|mariadb|mysql|mongo|timescale|pgvector/.test(s.image)
 export const stackColors = (view: View) => colorsOf(view.services.map((s) => s.stack))
 
 export const published = (s: Service) => s.ports.filter((p) => p.published > 0)
@@ -98,6 +101,24 @@ export function idleMembers(view: View, group: Group): Service[] {
   const used = new Set(view.links.filter((l) => ids.has(l.from) && ids.has(l.to)).flatMap((l) => [l.from, l.to]))
   return ids.size < 2 ? [] : group.members.filter((s) => !used.has(s.id))
 }
+export type Network = View['networks'][number]
+/** Pourquoi un service ne peut pas rejoindre un réseau. Vide s'il le peut. */
+export function joinable(n: Network, s: Service): string {
+  if (isOwn(s)) return 'Ce service fait marcher Nexora'
+  if (s.orchestrator === 'swarm' && n.scope !== 'swarm') return 'Réseau local, fermé aux services Swarm'
+  if (s.orchestrator === 'compose' && n.scope === 'swarm' && !n.attachable) return 'Réservé aux services Swarm'
+  return ''
+}
+
+/** Les noms à donner à un service sur un réseau, en plus de son nom complet. `joining` y entre en même temps. */
+export function namesOn(view: View, n: Network | undefined, joining: Service[], s: Service, host?: string): string[] {
+  const others = view.services.filter((x) => x.id !== s.id && (joining.includes(x) || (n && x.networks.includes(n.id))))
+  const free = !others.some((x) => x.shortName === s.shortName || x.name === s.shortName)
+  const asked = host?.replace(/^tasks\./, '')
+  const names = [free ? s.shortName : '', asked && !/^[\d.]+$|:/.test(asked) ? asked : '']
+  return [...new Set(names)].filter((x) => x && x !== s.name)
+}
+
 /** Un domaine tel quel, ou le port d'un flux. */
 export const entryLabel = (entry: string) => (entry.startsWith(':') ? `port ${entry.slice(1)}` : entry)
 
