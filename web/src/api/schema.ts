@@ -1812,6 +1812,7 @@ export interface components {
             configs: components["schemas"]["DraftFile"][];
             env: components["schemas"]["EnvVar"][];
             file?: components["schemas"]["FileNote"];
+            fine: components["schemas"]["Fine"];
             image: string;
             limits: components["schemas"]["Limits"];
             /** @enum {string} */
@@ -1972,6 +1973,18 @@ export interface components {
         FileRef: {
             name: string;
             path: string;
+        };
+        Fine: {
+            capAdd: string[];
+            dropAll: boolean;
+            /** Format: int64 */
+            grace: number;
+            health: components["schemas"]["Probe"];
+            init: boolean;
+            noNewPrivileges: boolean;
+            readOnly: boolean;
+            reserved: components["schemas"]["Limits"];
+            user: string;
         };
         Firewall: {
             active: boolean;
@@ -2329,7 +2342,7 @@ export interface components {
             hidden: boolean;
             key: string;
             /** @enum {string} */
-            kind: "image" | "command" | "env" | "mount" | "network" | "secret" | "config" | "port" | "replicas" | "limits";
+            kind: "image" | "command" | "env" | "mount" | "network" | "secret" | "config" | "port" | "replicas" | "limits" | "fine";
             name: string;
             now: string;
             value: string;
@@ -2642,6 +2655,23 @@ export interface components {
             port: number;
             /** @enum {string} */
             protocol: "tcp" | "udp";
+        };
+        Probe: {
+            /** Format: int64 */
+            every: number;
+            /** @enum {string} */
+            kind: "auto" | "none" | "command" | "http" | "tcp" | "kept";
+            path: string;
+            /** Format: int64 */
+            port: number;
+            restart: boolean;
+            /** Format: int64 */
+            start: number;
+            test: string[];
+            /** Format: int64 */
+            tries: number;
+            /** Format: int64 */
+            wait: number;
         };
         ProxyAccess: {
             needCode: boolean;

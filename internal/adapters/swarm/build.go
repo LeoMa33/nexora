@@ -101,6 +101,7 @@ func draftOf(s swarm.Service, bases map[string]string) core.Draft {
 	if c == nil {
 		return d
 	}
+	d.Fine = fineOf(s.Spec.TaskTemplate)
 	if d.CommandHidden = core.HidesSecret(c.Args); !d.CommandHidden && c.Args != nil {
 		d.Command = c.Args
 	}
@@ -295,6 +296,7 @@ func (r *Reader) fill(ctx context.Context, spec *swarm.ServiceSpec, d core.Draft
 		m.Replicas = &n
 	}
 	fillLimits(t, d.Limits)
+	fillFine(t, d.Fine)
 	fillPorts(spec, d.Ports)
 	fillStrategy(spec, d)
 	if err := r.fillNetworks(ctx, t, d, made); err != nil {

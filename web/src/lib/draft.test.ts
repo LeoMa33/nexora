@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { View } from '../api/client'
 import { adviceFor, changesOf, emptyDraft, parseEnv, splitCommand, splitImage, toDraft, toForm } from './draft'
 
-const view = { services: [], networks: [], volumes: [] } as unknown as View
+const view = { services: [], networks: [], volumes: [], nodes: [] } as unknown as View
 const postgres = { ...emptyDraft('site'), name: 'db', image: 'postgres:17' }
 
 describe('créer un service', () => {
@@ -50,6 +50,23 @@ describe('créer un service', () => {
       { label: 'Image', before: 'postgres:17', after: 'postgres:18' },
       { label: 'Répliques', before: '1', after: '2' },
       { label: 'Réseau interne', before: undefined, after: 'relié' },
+    ])
+  })
+  it('résume une vérification de santé avec les valeurs habituelles', () => {
+    const health = {
+      ...postgres.fine.health,
+      kind: 'command' as const,
+      test: ['CMD-SHELL', 'pg_isready -q'],
+      every: 10,
+    }
+    const after = { ...postgres, fine: { ...postgres.fine, health, noNewPrivileges: true } }
+    expect(changesOf(postgres, after, (x) => x)).toEqual([
+      {
+        label: 'Vérification de santé',
+        before: 'celle de l’image',
+        after: 'pg_isready -q, toutes les 10 s, réponse sous 30 s, 3 échecs',
+      },
+      { label: 'Obtenir plus de droits', before: 'permis', after: 'refusé' },
     ])
   })
 })

@@ -71,6 +71,7 @@ func (p Project) Edit(want core.Draft, volumes []string) (at int, out string, er
 		}
 	}
 	f.limits(have.Limits, want.Limits)
+	f.fine(have.Fine, want.Fine)
 	if f.err != nil {
 		return 0, "", f.err
 	}
@@ -124,7 +125,7 @@ func (p Project) check(at int, text string, want, have core.Draft) error {
 	}
 	vols := after.volumes()
 	ok := got.Image == want.Image && same(names(got.Env), names(want.Env)) && samePorts(got.Ports, want.Ports) &&
-		same(real(got.Mounts, vols), real(want.Mounts, vols)) && got.Limits == want.Limits &&
+		same(real(got.Mounts, vols), real(want.Mounts, vols)) && got.Limits == want.Limits && got.Fine.Same(want.Fine) &&
 		slices.Equal(got.File.Kept, have.File.Kept)
 	if !ok {
 		return errForm
@@ -156,16 +157,20 @@ func rest(text, service string) (map[string]any, error) {
 	}
 	services, _ := all["services"].(map[string]any)
 	svc, _ := services[service].(map[string]any)
-	for _, k := range []string{"image", "command", "environment", "ports", "volumes", "mem_limit", "cpus"} {
+	for _, k := range []string{"image", "command", "environment", "ports", "volumes", "mem_limit", "cpus", "healthcheck", "user", "read_only", "cap_drop", "cap_add", "security_opt", "init", "stop_grace_period", "mem_reservation"} {
 		delete(svc, k)
 	}
 	if deploy, ok := svc["deploy"].(map[string]any); ok {
 		if res, ok := deploy["resources"].(map[string]any); ok {
-			if lim, ok := res["limits"].(map[string]any); ok {
-				delete(lim, "memory")
-				delete(lim, "cpus")
-				if len(lim) == 0 {
-					delete(res, "limits")
+			for _, part := range []string{"limits", "reservations"} {
+				if lim, ok := res[part].(map[string]any); ok {
+					delete(lim, "memory")
+					if part == "limits" {
+						delete(lim, "cpus")
+					}
+					if len(lim) == 0 {
+						delete(res, part)
+					}
 				}
 			}
 			if len(res) == 0 {

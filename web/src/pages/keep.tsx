@@ -20,8 +20,21 @@ const KINDS: Record<Lost['kind'], string> = {
   port: 'Port',
   replicas: 'Répliques',
   limits: 'Limites',
+  fine: '',
 }
-export const lostLabel = (l: Lost) => [KINDS[l.kind], l.name].filter(Boolean).join(' ')
+const FINE: Record<string, string> = {
+  reserved: 'Réservation',
+  health: 'Vérification de santé',
+  user: 'Compte',
+  readonly: 'Écriture interdite hors des volumes',
+  privileges: 'Droits bloqués',
+  dropall: 'Droits système retirés',
+  capadd: 'Droits système ajoutés',
+  init: 'Nettoyage des programmes',
+  grace: 'Délai d’arrêt',
+}
+export const lostLabel = (l: Lost) =>
+  l.kind === 'fine' ? (FINE[l.name] ?? l.name) : [KINDS[l.kind], l.name].filter(Boolean).join(' ')
 
 /** Ce que la remise ferait à ce réglage, en quelques mots. */
 function effect(l: Lost): string {

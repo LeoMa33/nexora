@@ -115,7 +115,7 @@ func draftOf(l load, a app, front *corev1.Service) core.Draft {
 			d.Env = append(d.Env, core.ParseEnv(e.Name+"="+e.Value))
 		}
 	}
-	d.Limits = limitsOf(c)
+	d.Limits, d.Fine = limitsOf(c), fineOf(a.template)
 	for _, m := range c.VolumeMounts {
 		x, secret, config := describe(a.template, m)
 		switch {
@@ -167,16 +167,7 @@ func origin(e corev1.EnvVar) string {
 	return "autre:"
 }
 
-func limitsOf(c *corev1.Container) core.Limits {
-	out := core.Limits{}
-	if v, ok := c.Resources.Limits[corev1.ResourceCPU]; ok {
-		out.CPUs = v.AsApproximateFloat64()
-	}
-	if v, ok := c.Resources.Limits[corev1.ResourceMemory]; ok {
-		out.MemoryBytes = v.Value()
-	}
-	return out
-}
+func limitsOf(c *corev1.Container) core.Limits { return amounts(c.Resources.Limits) }
 
 // pick rend le conteneur que Nexora montre et modifie.
 func pick(t *corev1.PodTemplateSpec) *corev1.Container {
@@ -307,7 +298,7 @@ func (s *session) build(ctx context.Context, d core.Draft, auth *core.RegistryAu
 	if err := s.fill(ctx, ns, &t, d, auth, made); err != nil {
 		return "", err
 	}
-	if i := slices.IndexFunc(d.Ports, func(p core.DraftPort) bool { return p.Protocol == "tcp" }); i >= 0 && t.Spec.Containers[0].ReadinessProbe == nil {
+	if i := slices.IndexFunc(d.Ports, func(p core.DraftPort) bool { return p.Protocol == "tcp" }); i >= 0 && d.Fine.Health.Kind != core.ProbeNone && t.Spec.Containers[0].ReadinessProbe == nil {
 		// Le trafic n'arrive qu'une fois le port ouvert : une mise à jour ne coupe pas.
 		t.Spec.Containers[0].ReadinessProbe = &corev1.Probe{PeriodSeconds: 5, ProbeHandler: corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(int32(d.Ports[i].Target))}}}
 	}
@@ -495,6 +486,7 @@ func (s *session) fill(ctx context.Context, ns string, t *corev1.PodTemplateSpec
 	c.Env = env
 	setLimit(c, corev1.ResourceMemory, limitsOf(c).MemoryBytes != d.Limits.MemoryBytes, resource.NewQuantity(d.Limits.MemoryBytes, resource.BinarySI))
 	setLimit(c, corev1.ResourceCPU, limitsOf(c).CPUs != d.Limits.CPUs, resource.NewMilliQuantity(int64(d.Limits.CPUs*1000+0.5), resource.DecimalSI))
+	fillFine(t, d.Fine)
 	if auth != nil {
 		name, err := s.pullSecret(ctx, ns, *auth)
 		if err != nil {

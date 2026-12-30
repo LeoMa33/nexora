@@ -30,6 +30,7 @@ type Draft struct {
 	Secrets       []DraftFile `json:"secrets" maxItems:"100"`
 	Configs       []DraftFile `json:"configs" maxItems:"100"`
 	Limits        Limits      `json:"limits"`
+	Fine          Fine        `json:"fine"`
 	// StartFirst lance la nouvelle version avant d'arrêter l'ancienne.
 	StartFirst   bool `json:"startFirst"`
 	AutoRollback bool `json:"autoRollback"`
@@ -187,7 +188,7 @@ func (d Draft) Check() error {
 			seen[f.Path] = true
 		}
 	}
-	return nil
+	return d.checkFine()
 }
 
 // ValidSpace refuse les espaces de noms que Kubernetes garde pour lui.

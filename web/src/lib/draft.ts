@@ -1,6 +1,6 @@
 import type { Service, View } from '../api/client'
 import type { components } from '../api/schema'
-import { bytes } from './format'
+import { bytes, plural } from './format'
 import { isDatabase, isProxy, spaceOf } from './infra'
 
 export type Draft = components['schemas']['Draft']
@@ -39,6 +39,17 @@ export const emptyDraft = (stack = ''): Draft => ({
   secrets: [],
   configs: [],
   limits: { cpus: 0, memoryBytes: 0 },
+  fine: {
+    reserved: { cpus: 0, memoryBytes: 0 },
+    health: { kind: 'auto', test: [], path: '', port: 0, every: 0, wait: 0, start: 0, tries: 0, restart: true },
+    user: '',
+    readOnly: false,
+    noNewPrivileges: false,
+    dropAll: false,
+    capAdd: [],
+    init: false,
+    grace: 0,
+  },
   startFirst: false,
   autoRollback: true,
   version: 0,
@@ -96,6 +107,12 @@ export function moveForm(f: Form, orchestrator: 'swarm' | 'kubernetes'): Form {
     env: f.env.filter((e) => !e.from),
     secrets: files(f.secrets),
     configs: files(f.configs),
+    fine: {
+      ...f.fine,
+      init: f.fine.init && !kube,
+      user: kube && !/^\d+(:\d+)?$/.test(f.fine.user) ? '' : f.fine.user,
+      health: !kube && /http|tcp/.test(f.fine.health.kind) ? emptyDraft().fine.health : f.fine.health,
+    },
   }
 }
 
@@ -154,6 +171,46 @@ export function dataPath(image: string): string {
   if (/mariadb$|mysql$/.test(repo)) return '/var/lib/mysql'
   if (/(^|\/)mongo$/.test(repo)) return '/data/db'
   return ''
+}
+
+/** Une vérification de santé qui convient à une image connue. */
+export function probeHint(image: string, port: number): string {
+  const { repo } = splitImage(image)
+  if (/postgres|postgis|timescale|pgvector/.test(repo)) return 'pg_isready -q'
+  if (/mariadb$/.test(repo)) return 'healthcheck.sh --connect --innodb_initialized'
+  if (/mysql$/.test(repo)) return 'mysqladmin ping -h 127.0.0.1'
+  if (/redis$/.test(repo)) return 'redis-cli ping'
+  if (/valkey$/.test(repo)) return 'valkey-cli ping'
+  if (/(^|\/)mongo$/.test(repo)) return `mongosh --quiet --eval "db.adminCommand('ping')"`
+  return port ? `wget -q -O /dev/null http://127.0.0.1:${port}/ || exit 1` : ''
+}
+
+/** Les réglages d'une vérification quand on ne les écrit pas. */
+export const defaultsOf = (d: Pick<Draft, 'orchestrator'>) =>
+  inKube(d) ? { every: 10, wait: 5, tries: 3 } : { every: 30, wait: 30, tries: 3 }
+
+/** Une vérification de santé, en une ligne. */
+export function probeText(h: Draft['fine']['health'], d: Pick<Draft, 'orchestrator'>): string {
+  const usual = defaultsOf(d)
+  const what = {
+    auto: inKube(d) ? 'quand le port répond' : 'celle de l’image',
+    none: 'aucune',
+    kept: 'écrite à la main',
+    command: h.test[0] === 'CMD' ? joinCommand(h.test.slice(1)) : (h.test[1] ?? ''),
+    http: `adresse ${h.path} sur le port ${h.port}`,
+    tcp: `port ${h.port}`,
+  }[h.kind]
+  if (/auto|none|kept/.test(h.kind)) return what
+  return [
+    what,
+    `toutes les ${h.every || usual.every} s`,
+    `réponse sous ${h.wait || usual.wait} s`,
+    plural(h.tries || usual.tries, 'échec'),
+    h.start && `${h.start} s pour démarrer`,
+    inKube(d) && !h.restart && 'sans relance',
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 const password = () =>
@@ -368,6 +425,45 @@ export function adviceFor(form: Form, view: View): Advice[] {
         apply: (f) => ({ ...f, limits: { ...f.limits, memoryBytes: database ? 2 ** 30 : 2 ** 29 } }),
       },
     })
+  const { reserved } = d.fine
+  const room = Math.max(0, ...view.nodes.map((n) => n.memoryBytes))
+  const cpus = Math.max(0, ...view.nodes.map((n) => n.cpus))
+  if (!d.file && room && (reserved.memoryBytes > room || reserved.cpus > cpus))
+    out.push({
+      id: 'reserve',
+      tone: 'bad',
+      title: 'Aucun serveur n’a autant à réserver',
+      text: `Le plus grand a ${bytes(room)} de mémoire et ${plural(cpus, 'cœur')}. Le service ne démarrerait jamais.`,
+      fix: {
+        label: 'Retirer la réservation',
+        apply: (f) => ({ ...f, fine: { ...f.fine, reserved: { cpus: 0, memoryBytes: 0 } } }),
+      },
+    })
+  if (d.fine.readOnly && !d.file && !d.mounts.some((m) => m.target === '/tmp'))
+    out.push({
+      id: 'tmp',
+      tone: 'info',
+      title: 'Le service ne pourra pas écrire dans /tmp',
+      text: 'Beaucoup d’applications en ont besoin. Un dossier en mémoire suffit, il se vide à chaque relance.',
+      fix: {
+        label: 'Ajouter /tmp en mémoire',
+        apply: (f) => ({
+          ...f,
+          mounts: [...f.mounts, row({ type: 'tmpfs', source: '', target: '/tmp', readOnly: false })],
+        }),
+      },
+    })
+  if (!d.fine.noNewPrivileges)
+    out.push({
+      id: 'droits',
+      tone: 'info',
+      title: 'Un programme du service peut obtenir plus de droits',
+      text: 'La plupart des applications n’en ont pas besoin. Seules celles qui utilisent sudo cesseraient de marcher.',
+      fix: {
+        label: 'L’empêcher',
+        apply: (f) => ({ ...f, fine: { ...f.fine, noNewPrivileges: true } }),
+      },
+    })
   // Dans un fichier Compose, Nexora ne crée pas encore de secret et ne choisit pas les réseaux.
   const list = d.file
     ? out.filter((a) => a.id !== 'reseau').map((a) => (/^env-|^motdepasse/.test(a.id) ? { ...a, fix: undefined } : a))
@@ -439,6 +535,17 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
   )
   one('Limite de mémoire', limit(a.limits.memoryBytes), limit(b.limits.memoryBytes))
   one('Limite de processeur', cores(a.limits.cpus), cores(b.limits.cpus))
+  const [f, g] = [a.fine, b.fine]
+  one('Mémoire réservée', limit(f.reserved.memoryBytes), limit(g.reserved.memoryBytes))
+  one('Processeur réservé', cores(f.reserved.cpus), cores(g.reserved.cpus))
+  one('Vérification de santé', probeText(f.health, a), probeText(g.health, b))
+  one('Compte', f.user || 'celui de l’image', g.user || 'celui de l’image')
+  one('Obtenir plus de droits', f.noNewPrivileges ? 'refusé' : 'permis', g.noNewPrivileges ? 'refusé' : 'permis')
+  one('Écriture hors des volumes', f.readOnly ? 'refusée' : 'permise', g.readOnly ? 'refusée' : 'permise')
+  one('Droits système', f.dropAll ? 'retirés' : 'habituels', g.dropAll ? 'retirés' : 'habituels')
+  one('Droits système ajoutés', f.capAdd.join(', ') || 'aucun', g.capAdd.join(', ') || 'aucun')
+  one('Nettoyage des programmes en arrière-plan', yes(f.init), yes(g.init))
+  one('Délai d’arrêt', f.grace ? `${f.grace} s` : 'habituel', g.grace ? `${g.grace} s` : 'habituel')
   one('Démarrer avant d’arrêter', yes(a.startFirst), yes(b.startFirst))
   if (!inKube(b)) one('Retour automatique en cas d’échec', yes(a.autoRollback), yes(b.autoRollback))
   return out

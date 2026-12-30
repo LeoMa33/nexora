@@ -27,6 +27,7 @@ import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
 import { useTerminals } from '../ui/Terminals'
 import { LocalPart } from './Access'
 import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
+import { Health, Rights } from './fine'
 import { ServiceFlaws } from './flaws'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
@@ -59,7 +60,8 @@ const PORTS: Record<string, string> = {
   balancer: 'répartiteur de charge',
 }
 
-type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'term' | 'orch'
+type Part =
+  'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'term' | 'orch' | 'sante' | 'droits'
 
 /**
  * Les réglages d'un service, modifiables depuis sa fiche. Rien ne part
@@ -617,6 +619,24 @@ export function ServicePanel({
               {file}
             </>
           ),
+        )}
+        {form && start && (
+          <>
+            {part(
+              'sante',
+              'Santé',
+              { auto: '', kept: '', none: 'non vérifiée', command: 'vérifiée', http: 'vérifiée', tcp: 'vérifiée' }[
+                form.fine.health.kind
+              ] || (kube ? 'automatique' : 'selon l’image'),
+              <Health key={start.version} form={form} set={set} start={start} />,
+            )}
+            {part(
+              'droits',
+              'Droits',
+              form.fine.noNewPrivileges || form.fine.readOnly || form.fine.dropAll ? 'réduits' : 'habituels',
+              <Rights key={start.version} form={form} set={set} />,
+            )}
+          </>
         )}
         {part(
           'secrets',

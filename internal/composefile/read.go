@@ -195,6 +195,7 @@ func (p Project) Draft() (core.Draft, error) {
 			keep("Limite de processeur gardée telle quelle : " + cpus)
 		}
 	}
+	d.Fine = fine(svc, keep)
 	return d, nil
 }
 

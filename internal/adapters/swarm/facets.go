@@ -23,6 +23,7 @@ type facets map[string]json.RawMessage
 const (
 	keyImage, keyCommand, keyReplicas, keyLimits          = "image", "command", "replicas", "limits"
 	inEnv, inMount, inNetwork, inSecret, inConfig, inPort = "env/", "mount/", "network/", "secret/", "config/", "port/"
+	inFine                                                = "fine/"
 )
 
 type (
@@ -76,6 +77,9 @@ func facetsOf(spec swarm.ServiceSpec, n names) facets {
 		limits = core.Limits{CPUs: float64(t.Resources.Limits.NanoCPUs) / 1e9, MemoryBytes: t.Resources.Limits.MemoryBytes}
 	}
 	out[keyLimits] = raw(limits)
+	for name, v := range fineFacets(t) {
+		out[inFine+name] = v
+	}
 	c := t.ContainerSpec
 	if c == nil {
 		return out
@@ -160,6 +164,10 @@ func put(spec *swarm.ServiceSpec, key string, value json.RawMessage, n names, fi
 		var l core.Limits
 		read(&l)
 		fillLimits(t, l)
+	case inFine:
+		if !drop {
+			err = putFine(t, name, value)
+		}
 	case inEnv:
 		var v string
 		read(&v)
@@ -274,6 +282,8 @@ func describe(key string, v json.RawMessage) (text string, hidden bool) {
 		return strings.Join(parts, ", "), false
 	case keyReplicas:
 		return string(v), false
+	case "fine":
+		return describeFine(name, v)
 	}
 	return str(), false
 }

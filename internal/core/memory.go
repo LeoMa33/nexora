@@ -9,7 +9,7 @@ import (
 // souvent parce que sa stack a été redéployée depuis un ancien fichier.
 type Lost struct {
 	Key  string `json:"key"`
-	Kind string `json:"kind" enum:"image,command,env,mount,network,secret,config,port,replicas,limits"`
+	Kind string `json:"kind" enum:"image,command,env,mount,network,secret,config,port,replicas,limits,fine"`
 	Name string `json:"name"`
 	// Value est le réglage de Nexora, Now celui en place. Vides si Hidden.
 	Value  string `json:"value"`

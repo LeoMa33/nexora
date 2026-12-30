@@ -331,27 +331,6 @@ func capsOf(list []string) []corev1.Capability {
 	return out
 }
 
-// health reprend le contrôle de santé de Docker : il dit quand le service est
-// prêt, et le relance quand il ne répond plus.
-func health(h *core.Health, c *corev1.Container) {
-	if h == nil || len(h.Test) < 2 {
-		return
-	}
-	run := h.Test[1:]
-	if h.Test[0] == "CMD-SHELL" {
-		run = []string{"/bin/sh", "-c", h.Test[1]}
-	}
-	seconds := func(d time.Duration) int32 { return max(1, int32(d.Round(time.Second).Seconds())) }
-	probe := func(every time.Duration, tries int) *corev1.Probe {
-		return &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: run}},
-			PeriodSeconds: seconds(every), TimeoutSeconds: seconds(h.Timeout), FailureThreshold: int32(max(1, tries))}
-	}
-	c.LivenessProbe, c.ReadinessProbe = probe(h.Interval, h.Retries), probe(min(h.Interval, 10*time.Second), h.Retries)
-	// Le démarrage a droit à son délai, plus les essais qui auraient suivi.
-	const quick = 5 * time.Second
-	c.StartupProbe = probe(quick, int((h.StartPeriod+h.Interval*time.Duration(h.Retries))/quick)+1)
-}
-
 // Passage donne un nom dans l'espace à un service resté sur Docker.
 func (b *Bench) Passage(ctx context.Context, p core.PassageSpec) (string, error) {
 	return place(b.ns, p.Order.Name), b.s.passage(ctx, b.ns, p)

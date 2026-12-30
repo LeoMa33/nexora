@@ -599,6 +599,8 @@ components:
           type: array
         file:
           $ref: "#/components/schemas/FileNote"
+        fine:
+          $ref: "#/components/schemas/Fine"
         image:
           maxLength: 400
           minLength: 1
@@ -678,6 +680,7 @@ components:
         - secrets
         - configs
         - limits
+        - fine
         - startFirst
         - autoRollback
         - version
@@ -1049,6 +1052,45 @@ components:
       required:
         - name
         - path
+      type: object
+    Fine:
+      additionalProperties: false
+      properties:
+        capAdd:
+          items:
+            type: string
+          maxItems: 50
+          type: array
+        dropAll:
+          type: boolean
+        grace:
+          format: int64
+          maximum: 3600
+          minimum: 0
+          type: integer
+        health:
+          $ref: "#/components/schemas/Probe"
+        init:
+          type: boolean
+        noNewPrivileges:
+          type: boolean
+        readOnly:
+          type: boolean
+        reserved:
+          $ref: "#/components/schemas/Limits"
+        user:
+          maxLength: 100
+          type: string
+      required:
+        - reserved
+        - health
+        - user
+        - readOnly
+        - noNewPrivileges
+        - dropAll
+        - capAdd
+        - init
+        - grace
       type: object
     Firewall:
       additionalProperties: false
@@ -2094,6 +2136,7 @@ components:
             - port
             - replicas
             - limits
+            - fine
           type: string
         name:
           type: string
@@ -3009,6 +3052,64 @@ components:
       required:
         - port
         - protocol
+      type: object
+    Probe:
+      additionalProperties: false
+      properties:
+        every:
+          format: int64
+          maximum: 86400
+          minimum: 0
+          type: integer
+        kind:
+          enum:
+            - auto
+            - none
+            - command
+            - http
+            - tcp
+            - kept
+          type: string
+        path:
+          maxLength: 400
+          type: string
+        port:
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+        restart:
+          type: boolean
+        start:
+          format: int64
+          maximum: 86400
+          minimum: 0
+          type: integer
+        test:
+          items:
+            type: string
+          maxItems: 100
+          type: array
+        tries:
+          format: int64
+          maximum: 100
+          minimum: 0
+          type: integer
+        wait:
+          format: int64
+          maximum: 3600
+          minimum: 0
+          type: integer
+      required:
+        - kind
+        - test
+        - path
+        - port
+        - every
+        - wait
+        - start
+        - tries
+        - restart
       type: object
     ProxyAccess:
       additionalProperties: false

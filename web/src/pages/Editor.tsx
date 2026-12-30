@@ -30,6 +30,7 @@ import { Combo } from '../ui/Combo'
 import { Icon } from '../ui/Icon'
 import { Dialog, Failure, Field, Page, ServiceLogo } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { Health, Reserve, Rights } from './fine'
 
 const route = getRouteApi('/app/service')
 
@@ -146,6 +147,15 @@ function Sheet({ view, id, start, choice }: { view: View; id?: string; start: Dr
             path={(n) => `/etc/${n}`}
           />
           <Running form={form} set={set} start={start} />
+          <Block
+            title="Santé"
+            intro="Une vérification régulière dit si le service marche, pas seulement s’il est lancé."
+          >
+            <Health key={form.orchestrator} form={form} set={set} start={start} />
+          </Block>
+          <Block title="Droits" intro="Moins le service a de droits, moins une faille a de conséquences.">
+            <Rights form={form} set={set} />
+          </Block>
         </Page>
         <aside>
           <Advices view={view} form={form} setForm={setForm} />
@@ -321,7 +331,7 @@ function Advices({ view, form, setForm }: { view: View; form: Form; setForm: (f:
   )
 }
 
-type Part = { form: Form; set: (p: Partial<Form>) => void }
+export type Part = { form: Form; set: (p: Partial<Form>) => void }
 
 const Block = ({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) => (
   <section className="block">
@@ -470,7 +480,7 @@ function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolea
   )
 }
 
-function Choice({
+export function Choice({
   label,
   value,
   options,
@@ -742,6 +752,11 @@ export function Volumes({ form, set, view }: Part & { view: View }) {
         <button type="button" className="btn small" onClick={() => add('bind')}>
           Ajouter un dossier du serveur
         </button>
+        {!form.file && (
+          <button type="button" className="btn small" onClick={() => add('tmpfs')}>
+            Ajouter un dossier en mémoire
+          </button>
+        )}
       </div>
     </Block>
   )
@@ -925,6 +940,7 @@ export function Running({ form, set, start }: Part & { start: Draft }) {
           onChange={(e) => set({ limits: { ...form.limits, cpus: Number(e.target.value) } })}
         />
       </div>
+      <Reserve form={form} set={set} />
       {form.commandHidden ? (
         <p className="kept">
           <span className="mute">La commande contient un mot de passe : elle est masquée et gardée telle quelle.</span>
