@@ -36,6 +36,10 @@ type Flaw struct {
 
 type ScanOrder struct {
 	Image string `json:"image"`
+	// Pull télécharge l'image le temps de la recherche : Kubernetes garde les
+	// siennes hors de portée de Docker.
+	Pull bool          `json:"pull,omitempty"`
+	Auth *RegistryAuth `json:"auth,omitempty"`
 }
 
 // ScanWait laisse le temps de télécharger la liste des failles.

@@ -254,7 +254,8 @@ func runServer(ctx context.Context) error {
 	go alerts.Run(ctx)
 	backups := &backup.Keeper{Store: st, Seal: seal, Infra: infra, Record: accounts.Record, Alert: alerts.Backup}
 	go backups.Run(ctx)
-	scans := &flaws.Keeper{Store: st, Infra: infra}
+	book := &registry.Book{Store: st, Seal: seal}
+	scans := &flaws.Keeper{Store: st, Infra: infra, Accounts: book}
 	go scans.Run(ctx)
 	cluster := &kubelink.Keeper{Store: st, Seal: seal, Infra: infra}
 	go cluster.Run(ctx)
@@ -265,7 +266,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: book, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

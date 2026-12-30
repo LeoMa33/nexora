@@ -3,6 +3,7 @@ package swarm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -27,6 +28,20 @@ var trivy = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a4
 func (r *Reader) Scan(ctx context.Context, o core.ScanOrder) (core.Scan, error) {
 	var out core.Scan
 	local, err := r.localImage(ctx, o.Image)
+	if o.Pull && errors.As(err, new(core.Refusal)) {
+		if err := r.pull(ctx, o.Image, o.Auth); err != nil {
+			return out, core.Refusal("Cette image n'a pas pu être téléchargée pour la recherche : registre privé ou injoignable.")
+		}
+		defer func() {
+			// Sans force : si un service s'en sert entre-temps, elle reste.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			if _, err := r.docker.ImageRemove(ctx, o.Image, client.ImageRemoveOptions{}); err != nil {
+				slog.Warn("retirer l'image d'une recherche", "image", o.Image, "erreur", err)
+			}
+		}()
+		local, err = r.localImage(ctx, o.Image)
+	}
 	if err != nil {
 		return out, err
 	}

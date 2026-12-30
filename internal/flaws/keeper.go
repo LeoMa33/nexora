@@ -25,12 +25,19 @@ type Status struct {
 	Result *core.Scan `json:"result,omitempty"`
 }
 
-type job struct{ image, node string }
+type job struct {
+	image, node string
+	pull        bool // l'image n'est que dans Kubernetes
+}
 
 // Keeper cherche une image à la fois et garde les résultats.
 type Keeper struct {
 	Store *store.Store
 	Infra *state.Store
+	// Accounts donne le compte d'un registre privé.
+	Accounts interface {
+		For(ctx context.Context, image string) (*core.RegistryAuth, error)
+	}
 
 	mu      sync.Mutex
 	queue   []job
@@ -82,8 +89,7 @@ func (k *Keeper) List(ctx context.Context) ([]Status, error) {
 	defer k.mu.Unlock()
 	out := []Status{}
 	for _, s := range k.Infra.View().Services {
-		// Kubernetes garde ses images à part, hors de portée de Docker.
-		if s.Image == "" || s.Orchestrator == core.KindKubernetes {
+		if s.Image == "" {
 			continue
 		}
 		n := name(s)
@@ -110,12 +116,13 @@ func (k *Keeper) List(ctx context.Context) ([]Status, error) {
 // Ask met des images en file. Seules celles des services sont acceptées.
 func (k *Keeper) Ask(images []string) error {
 	wake := k.signal()
-	services := slices.DeleteFunc(slices.Clone(k.Infra.View().Services), func(s core.Service) bool { return s.Orchestrator == core.KindKubernetes })
+	services := k.Infra.View().Services
+	docker := func(s core.Service) bool { return s.Orchestrator != core.KindKubernetes }
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	added := false
 	for _, n := range images {
-		i := slices.IndexFunc(services, func(s core.Service) bool { return name(s) == n && where(s) != "" })
+		i := slices.IndexFunc(services, func(s core.Service) bool { return name(s) == n && docker(s) && where(s) != "" })
 		if i < 0 {
 			i = slices.IndexFunc(services, func(s core.Service) bool { return name(s) == n })
 		}
@@ -123,7 +130,11 @@ func (k *Keeper) Ask(images []string) error {
 			continue
 		}
 		delete(k.failed, n)
-		k.queue = append(k.queue, job{n, where(services[i])})
+		if docker(services[i]) {
+			k.queue = append(k.queue, job{image: n, node: where(services[i])})
+		} else {
+			k.queue = append(k.queue, job{image: n, pull: true})
+		}
 		added = true
 	}
 	if !added {
@@ -178,7 +189,15 @@ func (k *Keeper) next() (job, bool) {
 }
 
 func (k *Keeper) scan(ctx context.Context, j job) {
-	r, err := k.Infra.Scan(ctx, j.node, core.ScanOrder{Image: j.image})
+	o := core.ScanOrder{Image: j.image, Pull: j.pull}
+	var err error
+	if j.pull {
+		o.Auth, err = k.Accounts.For(ctx, j.image)
+	}
+	var r core.Scan
+	if err == nil {
+		r, err = k.Infra.Scan(ctx, j.node, o)
+	}
 	if err == nil {
 		r.Image, r.At = j.image, time.Now()
 		var b []byte

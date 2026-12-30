@@ -574,7 +574,7 @@ export function ServicePanel({
                 )}
               </>
             )}
-            {!kube && <ServiceFlaws service={s} />}
+            <ServiceFlaws service={s} />
             {s.releases.length > 0 && <h3>Historique</h3>}
             {s.releases.map((r, i) => {
               const exact = r.digest ? `${r.image}@${r.digest}` : r.image

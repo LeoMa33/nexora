@@ -172,6 +172,59 @@ function Board({ view, npm, asked, picker }: { view: View; npm: Service; asked?:
           },
         ]}
       />
+      {data.streams.length > 0 && (
+        <section>
+          <h2>Flux</h2>
+          <p className="mute">
+            Des ports que NPM transmet tels quels, sans domaine ni certificat. Ils se règlent dans NPM, onglet Streams.
+          </p>
+          <Table
+            rows={data.streams}
+            id={(x) => String(x.id)}
+            empty=""
+            columns={[
+              {
+                label: 'Port ouvert',
+                width: '32%',
+                cell: (x) => (
+                  <>
+                    <b>{x.port}</b>{' '}
+                    <span className="mute">{[x.tcp && 'TCP', x.udp && 'UDP'].filter(Boolean).join(', ')}</span>
+                  </>
+                ),
+              },
+              {
+                label: 'Envoyé vers',
+                cell: (x) => {
+                  const s = view.services.find((y) => y.id === x.service)
+                  return s ? (
+                    <span className="cell">
+                      <ServiceLogo service={s} size={30} />
+                      <Link to="/" search={{ service: s.id }}>
+                        {s.name}
+                      </Link>
+                      <span className="mute">port {x.target}</span>
+                    </span>
+                  ) : (
+                    <span className="mono">
+                      {x.host}:{x.target}
+                    </span>
+                  )
+                },
+              },
+              {
+                label: 'État',
+                width: '20%',
+                cell: (x) => (
+                  <span className={x.enabled ? 'state good' : 'state idle'}>
+                    {x.enabled ? 'En service' : 'Désactivé'}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </section>
+      )}
       <section>
         <h2>Certificats</h2>
         <Table
