@@ -46,7 +46,7 @@ export function Infra() {
       <div className="stage">
         <div className="bar">
           <fieldset className="modes">
-            <legend>Regrouper la carte par</legend>
+            <legend>Colorer la carte par</legend>
             {MODES.map(([mode, label]) => (
               <button key={mode} type="button" aria-pressed={by === mode} onClick={() => setBy(mode)}>
                 {label}

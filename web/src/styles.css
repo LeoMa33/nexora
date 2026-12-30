@@ -133,6 +133,13 @@ small {
   padding: 10px 12px;
   overflow-wrap: anywhere;
 }
+.failure.soft {
+  background: #2b2413;
+  color: #f3dfae;
+}
+.failure p {
+  margin: 4px 0 0;
+}
 .chip {
   display: inline-block;
   font-size: 13px;
@@ -625,30 +632,6 @@ nav .host b {
   font: 600 calc(11px * var(--u)) / 1.4 var(--title);
   pointer-events: none;
 }
-.plugs {
-  position: absolute;
-  top: -44px;
-  left: -46px;
-  width: 92px;
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  pointer-events: none;
-}
-.plugs i {
-  width: 17px;
-  height: 7px;
-  border-radius: 3px;
-  box-shadow: 0 0 0 2px #111317;
-}
-.halo {
-  position: absolute;
-  inset: -51px auto auto -51px;
-  width: 102px;
-  height: 102px;
-  border: 2px solid;
-  border-radius: 22px;
-}
 .count {
   position: absolute;
   left: -50px;
@@ -685,6 +668,8 @@ svg.warn {
   box-shadow: 0 10px 26px #0009;
 }
 .tip span {
+  max-width: 420px;
+  white-space: normal;
   color: var(--mute);
 }
 .zoom {

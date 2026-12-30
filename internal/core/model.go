@@ -194,6 +194,7 @@ type Cluster struct {
 	Secrets      []Sealed     `json:"secrets"`
 	Configs      []Sealed     `json:"configs"`
 	Links        []Link       `json:"links"`
+	Missed       []Link       `json:"missed"`
 }
 
 // Compose décrit les projets Docker Compose d'un serveur.
@@ -201,6 +202,7 @@ type Compose struct {
 	Services []Service `json:"services"`
 	Networks []Network `json:"networks"`
 	Links    []Link    `json:"links"`
+	Missed   []Link    `json:"missed"`
 }
 
 // NodeReport est ce qu'un serveur sait de lui-même.

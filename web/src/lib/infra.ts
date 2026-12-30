@@ -80,12 +80,8 @@ export function stacksOf(view: View): Stack[] {
 export type Grouping = 'networks' | 'stacks'
 export type Group = { name: string; members: Service[] }
 
-/**
- * Range chaque service dans un seul cadre de la carte. `groups` garde tous les
- * membres : un service relié à plusieurs réseaux n'a qu'un cadre, celui du plus
- * petit réseau qu'il partage, et porte la couleur des autres.
- */
-export function groupServices(view: View, by: Grouping) {
+/** Les réseaux ou les stacks, avec leurs services et une couleur chacun. */
+export function groupServices(view: View, by: Grouping): { groups: Group[]; colors: Map<string, string> } {
   const groups: Group[] =
     by === 'stacks'
       ? stacksOf(view).map((s) => ({ name: s.name, members: s.services }))
@@ -93,15 +89,7 @@ export function groupServices(view: View, by: Grouping) {
           .filter((n) => !n.ingress)
           .map((n) => ({ name: n.name, members: view.services.filter((s) => s.networks.includes(n.id)) }))
           .filter((g) => g.members.length > 0)
-  const proxy = proxyOf(view)
-  const peers = (g: Group) => g.members.filter((s) => s !== proxy).length
-  const homes = new Map<string, string>()
-  for (const s of view.services) {
-    const mine = groups.filter((g) => g.members.includes(s))
-    const shared = mine.filter((g) => peers(g) > 1).sort((a, b) => peers(a) - peers(b))
-    homes.set(s.id, (shared[0] ?? mine[0])?.name ?? '')
-  }
-  return { groups, homes, colors: colorsOf(groups.map((g) => g.name)) }
+  return { groups, colors: colorsOf(groups.map((g) => g.name)) }
 }
 
 /** Le reverse proxy principal, dessiné à part car il relie tout le reste. */

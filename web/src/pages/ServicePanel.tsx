@@ -60,6 +60,8 @@ export function ServicePanel({
   const byId = new Map(view.services.map((x) => [x.id, x]))
   const callers = view.links.filter((l) => l.to === s.id).map((l) => byId.get(l.from))
   const calls = view.links.filter((l) => l.from === s.id).map((l) => byId.get(l.to))
+  const missed = view.missed.filter((l) => l.from === s.id)
+  const shares = (x: Service | undefined) => x?.networks.some((n) => s.networks.includes(n))
   const networks = s.networks.map((id) => view.networks.find((n) => n.id === id)?.name ?? id)
   const nodeName = (id: string) => view.nodes.find((n) => n.id === id)?.name ?? 'serveur inconnu'
   const list = (items: (Service | undefined)[]) =>
@@ -95,6 +97,22 @@ export function ServicePanel({
           {s.issue}
         </p>
       )}
+      {missed.map((l) => {
+        const to = byId.get(l.to)
+        return (
+          to && (
+            <div key={l.to} className="failure soft">
+              <b>Appel impossible</b>
+              <p>
+                La variable <span className="mono">{l.via}</span> désigne {to.name}, mais{' '}
+                {shares(to)
+                  ? 'ce nom n’existe pas sur leur réseau commun.'
+                  : 'les deux services n’ont aucun réseau commun.'}
+              </p>
+            </div>
+          )
+        )
+      })}
       <Link to="/logs" search={{ service: s.id }} className="btn">
         Voir les logs
       </Link>

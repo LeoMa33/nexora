@@ -41,6 +41,7 @@ type View struct {
 	Secrets       []core.Sealed       `json:"secrets"`
 	Configs       []core.Sealed       `json:"configs"`
 	Links         []core.Link         `json:"links"`
+	Missed        []core.Link         `json:"missed"`
 	Containers    []core.Container    `json:"containers"`
 	// Agents liste les serveurs dont l'agent répond.
 	Agents []string `json:"agents"`
@@ -102,7 +103,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 		Problem:       "Connexion à l'agent en cours.",
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
-		Links: []core.Link{}, Containers: []core.Container{}, Agents: []string{},
+		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
@@ -383,7 +384,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Ready = true
 		v.Orchestrators = []core.Orchestrator{cluster.Orchestrator}
 		v.Nodes, v.Services, v.Networks = cluster.Nodes, cluster.Services, cluster.Networks
-		v.Secrets, v.Configs, v.Links = cluster.Secrets, cluster.Configs, cluster.Links
+		v.Secrets, v.Configs, v.Links, v.Missed = cluster.Secrets, cluster.Configs, cluster.Links, cluster.Missed
 		composed := false
 		v.Volumes, v.Containers, v.Agents = []core.Volume{}, []core.Container{}, []string{}
 		for _, p := range s.peers {
@@ -394,6 +395,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 				v.Services = append(v.Services, p.report.Compose.Services...)
 				v.Networks = append(v.Networks, p.report.Compose.Networks...)
 				v.Links = append(v.Links, p.report.Compose.Links...)
+				v.Missed = append(v.Missed, p.report.Compose.Missed...)
 				composed = composed || len(p.report.Compose.Services) > 0
 			}
 		}
@@ -405,7 +407,13 @@ func (s *Store) collectCluster(ctx context.Context) {
 		}
 		slices.SortFunc(v.Services, func(a, b core.Service) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
 		slices.SortFunc(v.Networks, func(a, b core.Network) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
-		slices.SortFunc(v.Links, func(a, b core.Link) int { return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To)) })
+		// La vue du cluster ignore les conteneurs Compose : un nom qu'elle croit
+		// injoignable peut être celui de l'un d'eux.
+		v.Missed = slices.DeleteFunc(append([]core.Link{}, v.Missed...), func(m core.Link) bool {
+			return slices.ContainsFunc(v.Links, func(l core.Link) bool { return l.From == m.From && l.Via == m.Via })
+		})
+		core.SortLinks(v.Links)
+		core.SortLinks(v.Missed)
 		slices.SortFunc(v.Volumes, func(a, b core.Volume) int {
 			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
 		})

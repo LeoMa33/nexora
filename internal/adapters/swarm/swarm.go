@@ -133,7 +133,7 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	for _, c := range configs.Items {
 		out.Configs = append(out.Configs, core.Sealed{Outdated: []string{}, ID: c.ID, Name: c.Spec.Name, Stack: c.Spec.Labels[labelStack], CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt})
 	}
-	out.Links = core.InferLinks(sources)
+	out.Links, out.Missed = core.InferLinks(sources)
 
 	slices.SortFunc(out.Services, func(a, b core.Service) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(out.Nodes, func(a, b core.Node) int { return cmp.Compare(a.Name, b.Name) })
@@ -295,9 +295,15 @@ func serviceNetworks(s swarm.Service) []string {
 }
 
 func linkSource(s swarm.Service, svc core.Service) core.LinkSource {
-	src := core.LinkSource{ID: s.ID, Names: []string{svc.Name}, Networks: svc.Networks}
+	src := core.LinkSource{ID: s.ID, Stack: s.Spec.Labels[labelStack], Names: map[string][]string{}, Known: []string{svc.Name}}
+	for _, n := range svc.Networks {
+		src.Names[n] = []string{svc.Name}
+	}
 	for _, n := range s.Spec.TaskTemplate.Networks {
-		src.Names = append(src.Names, n.Aliases...)
+		src.Known = append(src.Known, n.Aliases...)
+		if _, ok := src.Names[n.Target]; ok {
+			src.Names[n.Target] = append(src.Names[n.Target], n.Aliases...)
+		}
 	}
 	if c := s.Spec.TaskTemplate.ContainerSpec; c != nil {
 		src.Env = c.Env

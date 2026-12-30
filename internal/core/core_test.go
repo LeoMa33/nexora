@@ -29,11 +29,11 @@ func TestIsSensitive(t *testing.T) {
 }
 
 func TestInferLinks(t *testing.T) {
-	net := []string{"n1"}
+	on := func(net string, names ...string) map[string][]string { return map[string][]string{net: names} }
 	base := []LinkSource{
-		{ID: "web", Names: []string{"nuage_web", "nextcloud"}, Networks: net},
-		{ID: "db", Names: []string{"nuage_db", "db"}, Networks: net, Env: []string{"POSTGRES_USER=nextcloud", "POSTGRES_DB=nextcloud"}},
-		{ID: "loin", Names: []string{"loin"}, Networks: []string{"n2"}},
+		{ID: "web", Names: on("n1", "nuage_web", "nextcloud")},
+		{ID: "db", Names: map[string][]string{"n1": {"nuage_db", "db"}, "n3": {"prive"}}, Env: []string{"POSTGRES_USER=nextcloud", "POSTGRES_DB=nextcloud"}},
+		{ID: "loin", Names: on("n2", "loin")},
 	}
 	cases := map[string]int{
 		"POSTGRES_HOST=db":                          0,
@@ -45,16 +45,39 @@ func TestInferLinks(t *testing.T) {
 	for entry, port := range cases {
 		src := append([]LinkSource{}, base...)
 		src[0].Env = []string{entry}
-		links := InferLinks(src)
+		links, _ := InferLinks(src)
 		if len(links) != 1 || links[0].From != "web" || links[0].To != "db" || links[0].Port != port {
 			t.Errorf("%s : %+v", entry, links)
 		}
 	}
-	for _, entry := range []string{"NAME=db", "HOST=loin", "SELF_URL=http://nextcloud", "OVERWRITEHOST=nuage.exemple.fr"} {
+	for _, entry := range []string{"NAME=db", "HOST=loin", "HOST=prive", "SELF_URL=http://nextcloud", "OVERWRITEHOST=nuage.exemple.fr"} {
 		src := append([]LinkSource{}, base...)
 		src[0].Env = []string{entry}
-		if links := InferLinks(src); len(links) != 0 {
+		if links, _ := InferLinks(src); len(links) != 0 {
 			t.Errorf("%s : lien inattendu %+v", entry, links)
+		}
+	}
+}
+
+func TestMissedLinks(t *testing.T) {
+	src := []LinkSource{
+		{ID: "api", Stack: "a", Known: []string{"api"}, Names: map[string][]string{"n1": {"api"}}},
+		{ID: "a_db", Stack: "a", Known: []string{"db"}, Names: map[string][]string{"n2": {"db"}}},
+		{ID: "b_db", Stack: "b", Known: []string{"db", "autre"}, Names: map[string][]string{"n3": {"db", "autre"}}},
+		{ID: "c_x", Stack: "c", Known: []string{"x"}},
+		{ID: "d_x", Stack: "d", Known: []string{"x"}},
+	}
+	for entry, want := range map[string]string{
+		"DB_HOST=db": "a_db", "DB_HOST=autre": "b_db", "URL=http://x:80": "", "HOSTNAME=autre": "", "SELF_HOST=api": "", "DB_USER=db": "",
+	} {
+		src[0].Env = []string{entry}
+		links, missed := InferLinks(src)
+		got := ""
+		if len(missed) > 0 {
+			got = missed[0].To
+		}
+		if len(links) != 0 || got != want {
+			t.Errorf("%s : %v, %v", entry, links, missed)
 		}
 	}
 }

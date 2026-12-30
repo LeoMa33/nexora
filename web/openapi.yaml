@@ -759,6 +759,10 @@ components:
           items:
             $ref: "#/components/schemas/Link"
           type: array
+        missed:
+          items:
+            $ref: "#/components/schemas/Link"
+          type: array
         networks:
           items:
             $ref: "#/components/schemas/Network"
@@ -805,6 +809,7 @@ components:
         - secrets
         - configs
         - links
+        - missed
         - containers
         - agents
       type: object

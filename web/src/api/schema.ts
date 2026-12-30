@@ -645,6 +645,7 @@ export interface components {
             configs: components["schemas"]["Sealed"][];
             containers: components["schemas"]["Container"][];
             links: components["schemas"]["Link"][];
+            missed: components["schemas"]["Link"][];
             networks: components["schemas"]["Network"][];
             nodes: components["schemas"]["Node"][];
             online: boolean;

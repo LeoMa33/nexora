@@ -37,7 +37,7 @@ func TestLocalPortIsNotOpen(t *testing.T) {
 	if len(s.Env) != 2 || !s.Env[0].Hidden || s.Env[0].Value != "" {
 		t.Fatalf("variables mal lues : %+v", s.Env)
 	}
-	if len(src.Names) != 3 {
+	if len(src.Names["n1"]) != 3 {
 		t.Fatalf("noms joignables : %v", src.Names)
 	}
 
@@ -45,6 +45,17 @@ func TestLocalPortIsNotOpen(t *testing.T) {
 	s, _ = mapCompose("id", "node", []container.InspectResponse{c}, nil, time.Now())
 	if len(s.Ports) != 1 || s.Ports[0].Local {
 		t.Fatalf("un port ouvert partout ne compte qu'une fois : %+v", s.Ports)
+	}
+}
+
+func TestIsolatedContainersShareNothing(t *testing.T) {
+	for name, want := range map[string]int{"none": 0, "bridge": 1, "host": 1} {
+		c := composed(container.State{Running: true})
+		c.NetworkSettings.Networks = map[string]*network.EndpointSettings{name: {NetworkID: "id"}}
+		s, src := mapCompose("id", "node", []container.InspectResponse{c}, nil, time.Now())
+		if len(s.Networks) != want || len(src.Names) != 0 {
+			t.Errorf("%s : réseaux %v, noms %v", name, s.Networks, src.Names)
+		}
 	}
 }
 

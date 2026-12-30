@@ -44,6 +44,7 @@ const view = (services: Service[], links: View['links'] = []): View => ({
   secrets: [],
   configs: [],
   links,
+  missed: [],
   containers: [],
   agents: [],
 })
@@ -81,7 +82,7 @@ describe('layout', () => {
     expect(new Set(l.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(3)
   })
 
-  it('range chaque service dans le plus petit réseau qu’il partage', () => {
+  it('relie tous les services d’un même réseau', () => {
     const v = view([
       service('proxy', 'npm', { ports: [port(443)], networks: ['web', 'b'] }),
       service('az', '', { networks: ['web', 'b'] }),
@@ -101,12 +102,16 @@ describe('layout', () => {
       ingress: false,
       encrypted: false,
     }))
-    const { groups, homes } = groupServices(v, 'networks')
-    expect(Object.fromEntries(homes)).toMatchObject({ az: 'b', ae: 'b', blog: 'web', wiki: 'web', isole: '' })
-    expect(groups.find((g) => g.name === 'web')?.members.length).toBe(5)
-    const l = layout(v, 1.7, homes)
-    expect(l.boxes.map((b) => b.stack).sort()).toEqual(['', 'b', 'web'])
-    expect(l.nodes.find((n) => n.id === 'proxy')?.hub).toBe(true)
+    const { groups } = groupServices(v, 'networks')
+    const l = layout(v, 1.7, groups)
+    // « seul » n'a qu'un membre : il n'y a rien à relier.
+    expect(l.wires.map((w) => [w.name, w.plugs.length])).toEqual([
+      ['web', 5],
+      ['b', 3],
+    ])
+    for (const w of l.wires) expect(w.d).not.toMatch(/NaN|Infinity/)
+    const plugs = l.wires.flatMap((w) => w.plugs.map(String))
+    expect(new Set(plugs).size).toBe(plugs.length)
   })
 
   it('ne superpose jamais deux services ni deux stacks', () => {

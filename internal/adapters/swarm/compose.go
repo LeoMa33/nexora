@@ -43,7 +43,7 @@ func composeID(node string, labels map[string]string) string {
 
 // compose décrit les projets Compose lancés sur ce serveur.
 func (r *Reader) compose(ctx context.Context, node string, manager bool, list []container.Summary) (core.Compose, error) {
-	out := core.Compose{Services: []core.Service{}, Networks: []core.Network{}, Links: []core.Link{}}
+	out := core.Compose{Services: []core.Service{}, Networks: []core.Network{}, Links: []core.Link{}, Missed: []core.Link{}}
 	groups := map[string][]container.InspectResponse{}
 	for _, c := range list {
 		id := composeID(node, c.Labels)
@@ -94,11 +94,10 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 			sources = append(sources, linkSource(s, core.Service{Name: s.Spec.Name, Networks: serviceNetworks(s)}))
 		}
 	}
-	for _, l := range core.InferLinks(sources) {
-		if groups[l.From] != nil || groups[l.To] != nil {
-			out.Links = append(out.Links, l)
-		}
-	}
+	// Les liens entre services Swarm sont déjà dans la vue du cluster.
+	foreign := func(l core.Link) bool { return groups[l.From] == nil && groups[l.To] == nil }
+	links, missed := core.InferLinks(sources)
+	out.Links, out.Missed = slices.DeleteFunc(links, foreign), slices.DeleteFunc(missed, foreign)
 	return out, nil
 }
 
@@ -139,7 +138,7 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
 	}
 	out.Image, out.Digest, _ = strings.Cut(last.Config.Image, "@")
-	src := core.LinkSource{ID: id, Names: []string{out.ShortName}}
+	src := core.LinkSource{ID: id, Stack: out.Stack, Names: map[string][]string{}, Known: []string{out.ShortName}}
 	for _, e := range last.Config.Env {
 		if !slices.Contains(defaults, e) {
 			out.Env = append(out.Env, core.ParseEnv(e))
@@ -156,13 +155,19 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 
 	var states []containerState
 	for _, c := range list {
-		src.Names = append(src.Names, strings.TrimPrefix(c.Name, "/"))
+		src.Known = append(src.Known, strings.TrimPrefix(c.Name, "/"))
 		if c.NetworkSettings != nil {
-			for _, n := range c.NetworkSettings.Networks {
-				if n == nil || n.NetworkID == "" {
+			for name, n := range c.NetworkSettings.Networks {
+				// « none » isole le conteneur : ce n'est pas un réseau partagé.
+				if n == nil || n.NetworkID == "" || name == "none" {
 					continue
 				}
-				src.Names = append(src.Names, n.Aliases...)
+				src.Known = append(src.Known, n.Aliases...)
+				// Docker ne résout aucun nom sur ses réseaux « bridge » et « host ».
+				if name != "bridge" && name != "host" {
+					src.Names[n.NetworkID] = append(src.Names[n.NetworkID], out.ShortName, strings.TrimPrefix(c.Name, "/"))
+					src.Names[n.NetworkID] = append(src.Names[n.NetworkID], n.Aliases...)
+				}
 				if !slices.Contains(out.Networks, n.NetworkID) {
 					out.Networks = append(out.Networks, n.NetworkID)
 				}
@@ -177,7 +182,6 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 		}
 	}
 	slices.Sort(out.Networks)
-	src.Networks = out.Networks
 	slices.SortFunc(out.Ports, func(a, b core.Port) int {
 		return cmp.Or(cmp.Compare(a.Target, b.Target), cmp.Compare(a.Published, b.Published), cmp.Compare(a.Protocol, b.Protocol))
 	})

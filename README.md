@@ -75,7 +75,8 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
 - Les projets Docker Compose des serveurs du Swarm apparaissent sur la carte, avec leurs états et leurs logs. Nexora lui-même s'installe toujours dans Swarm.
 - Un port ouvert sur `127.0.0.1` n'est pas relié à « Extérieur », car seul le serveur peut le joindre.
-- La carte regroupe les services par réseau ou par stack. Un service relié à plusieurs réseaux est rangé dans le plus petit et porte la couleur des autres.
+- La carte range les services par stack. En vue « Réseaux », une ligne de couleur relie les services de chaque réseau et une flèche grise montre qui appelle qui.
+- Une flèche n'apparaît que si les deux services peuvent se joindre. Sinon, la fiche du service signale l'appel impossible et la variable concernée.
 - Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.
 - Les liens de la carte sont déduits des variables d'environnement et des ports publiés. Ils ne mesurent pas le trafic réel.
 

@@ -44,9 +44,10 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
   const shape =
     view.services.map((s) => `${s.id}${s.name}${s.stack}${s.image}${exposed(s).map((p) => p.published)}`).join() +
     view.links.map((l) => l.from + l.to).join()
-  const { groups, homes, colors } = useMemo(() => groupServices(view, by), [view, by])
-  const homeShape = by + [...homes].join()
-  const map = useMemo(() => layout(view, ratio, by === 'networks' ? homes : undefined), [shape, homeShape, ratio])
+  const { groups, colors } = useMemo(() => groupServices(view, by), [view, by])
+  const wired = by === 'networks'
+  const wiring = wired ? groups.map((g) => g.name + g.members.map((s) => s.id)).join() : ''
+  const map = useMemo(() => layout(view, ratio, wired ? groups : []), [shape, wiring, ratio])
   const services = useMemo(() => new Map(view.services.map((s) => [s.id, s])), [view])
 
   const fit = useCallback(() => {
@@ -107,18 +108,18 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
   const member = (id: string) => focused?.members.some((s) => s.id === id) ?? false
   // Un réseau ne montre que ses membres. Une stack montre aussi ce qui l'entoure.
   const inFocus = (id: string) =>
-    !focused ||
-    member(id) ||
-    (by === 'stacks' && map.edges.some((e) => touches(e, id) && (member(e.from) || member(e.to))))
-  // Deux « db » de stacks différentes peuvent se côtoyer dans un même réseau.
-  const title = (s: Service) =>
-    by === 'networks' && view.services.some((x) => x !== s && x.shortName === s.shortName) ? s.name : s.shortName
-  const others = (s: Service) =>
-    by === 'networks' ? groups.filter((g) => g.name !== homes.get(s.id) && g.members.includes(s)) : []
+    !focused || member(id) || (!wired && map.edges.some((e) => touches(e, id) && (member(e.from) || member(e.to))))
+  const joins = (name: string, id: string) => groups.some((g) => g.name === name && g.members.some((s) => s.id === id))
   const target = hover ?? selected
   const near = (e: Edge) => !target || e.id === target || touches(e, target)
+  const wireLit = (name: string) => !target || name === target || joins(name, target)
   const lit = (id: string) =>
-    !target || id === target || map.edges.some((e) => (e.id === target || touches(e, target)) && touches(e, id))
+    !target ||
+    id === target ||
+    joins(target, id) ||
+    map.wires.some((w) => joins(w.name, target) && joins(w.name, id)) ||
+    map.edges.some((e) => (e.id === target || touches(e, target)) && touches(e, id))
+  const isWire = map.wires.find((w) => w.name === hover)
   const isEdge = map.edges.find((e) => e.id === hover)
   const text = Math.min(1.6, Math.max(1, 0.8 / cam.k))
 
@@ -149,39 +150,71 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
           <span>{clusterTitle(view, metrics)}</span>
         </div>
         {map.boxes.map((b) => {
-          const c = colors.get(b.stack) ?? '#C3C8D4'
-          const on = focus === b.stack
+          const c = wired ? '#9CA1AD' : (colors.get(b.stack) ?? '#C3C8D4')
+          const on = !wired && focus === b.stack
           return (
             <div
               key={b.stack || 'sans'}
               className="stack"
               style={{
                 ...place(b),
-                borderColor: on ? c : `${c}${by === 'networks' ? '80' : '26'}`,
-                background: `${c}${on ? '1a' : by === 'networks' ? '0f' : '08'}`,
-                opacity: focused && !on ? 0.35 : 1,
+                borderColor: on ? c : `${c}${wired ? '40' : '26'}`,
+                background: `${c}${on ? '14' : '08'}`,
+                opacity: focused && !on && !wired ? 0.35 : 1,
               }}
             >
               <button
                 type="button"
                 style={{ color: c }}
-                disabled={!b.stack}
+                disabled={!b.stack || wired}
                 aria-pressed={on}
                 onClick={() => onFocus(on ? undefined : b.stack)}
               >
-                {b.stack || (by === 'networks' ? 'Hors réseau' : 'Sans stack')}
+                {b.stack || 'Sans stack'}
               </button>
             </div>
           )
         })}
         <svg width={map.w} height={map.h} aria-hidden="true">
+          {map.wires.map((w) => {
+            const strong = target !== undefined && wireLit(w.name)
+            const on = focus === w.name
+            return (
+              <g key={w.name} opacity={focused && !on ? 0.07 : wireLit(w.name) ? 1 : 0.15}>
+                <path d={w.d} fill="none" stroke="#0F1013" strokeWidth={strong || on ? 8 : 6} />
+                <path
+                  d={w.d}
+                  fill="none"
+                  stroke={colors.get(w.name)}
+                  strokeWidth={strong || on ? 4 : 2.8}
+                  strokeLinecap="round"
+                />
+                {w.plugs.map(([x, y]) => (
+                  <rect key={x + y} x={x - 4} y={y - 3} width="8" height="7" rx="2" fill={colors.get(w.name)} />
+                ))}
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: le même choix existe dans la liste au-dessus de la carte */}
+                <path
+                  className="hit"
+                  d={w.d}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth="9"
+                  onPointerEnter={() => setHover(w.name)}
+                  onPointerLeave={() => setHover(undefined)}
+                  onClick={() => onFocus(on ? undefined : w.name)}
+                />
+              </g>
+            )
+          })}
           {map.edges.map((e) => {
-            const c = colors.get(e.stack) ?? '#ECEEF2'
+            // Les couleurs désignent les réseaux : les appels restent gris.
+            const c = wired ? '#8A909E' : (colors.get(e.stack) ?? '#ECEEF2')
+            const line = wired ? 1.6 : 2.4
             const strong = target !== undefined && near(e)
             return (
               <g key={e.id} opacity={inFocus(e.from) && inFocus(e.to) ? (near(e) ? 1 : 0.18) : 0.07}>
                 <path d={e.d} fill="none" stroke="#0F1013" strokeWidth={strong ? 9 : 7} />
-                <path d={e.d} fill="none" stroke={c} strokeWidth={strong ? 3.6 : 2.4} strokeLinecap="round" />
+                <path d={e.d} fill="none" stroke={c} strokeWidth={strong ? line * 1.5 : line} strokeLinecap="round" />
                 <path d={`M${e.end[0] + 5} ${e.end[1]}l-13 -6.500v13z`} fill={c} />
                 <path
                   className="hit"
@@ -210,29 +243,30 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
               }}
             >
               {s ? (
-                <>
-                  {focused && by === 'networks' && member(s.id) && (
-                    <i className="halo" style={{ color: colors.get(focused.name) }} />
-                  )}
-                  <ServiceNode
-                    service={s}
-                    title={title(s)}
-                    usage={metrics?.services[s.id]}
-                    open={() => onSelect(s.id)}
-                    hover={setHover}
-                  />
-                  <span className="plugs">
-                    {others(s).map((g) => (
-                      <i key={g.name} style={{ background: colors.get(g.name) }} />
-                    ))}
-                  </span>
-                </>
+                <ServiceNode
+                  service={s}
+                  title={s.shortName}
+                  usage={metrics?.services[s.id]}
+                  open={() => onSelect(s.id)}
+                  hover={setHover}
+                />
               ) : (
                 <VisitorNode />
               )}
             </div>
           )
         })}
+        {isWire && (
+          <div className="tip" style={{ left: isWire.mid[0], top: isWire.mid[1] }}>
+            <b>Réseau {isWire.name}</b>
+            <span>
+              {groups
+                .find((g) => g.name === isWire.name)
+                ?.members.map((s) => s.shortName)
+                .join(', ')}
+            </span>
+          </div>
+        )}
         {isEdge && <Tip edge={isEdge} services={services} />}
       </div>
       <div className="zoom">
@@ -253,8 +287,8 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
         </button>
       </div>
       <p className="legend">
-        {by === 'networks'
-          ? 'Un trait de couleur au-dessus d’un service : il est aussi dans ce réseau'
+        {wired
+          ? 'Ligne de couleur : réseau partagé. Flèche grise : un service en appelle un autre.'
           : 'Liens lus dans la configuration des services'}
       </p>
     </div>
