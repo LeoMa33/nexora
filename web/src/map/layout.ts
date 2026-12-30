@@ -1,5 +1,5 @@
 import type { Service, View } from '../api/client'
-import { exposed, type Group, idleMembers, proxyOf } from '../lib/infra'
+import { exposed, type Group, idleMembers, proxyOf, sitesOf } from '../lib/infra'
 import { arrange, FIRST, type Kind, type Placement, place, type Tie } from './place'
 import { route, type Slot, type Want } from './route'
 
@@ -210,7 +210,7 @@ export function layout(
   const { cols, rows, spots, frames: kinds } = placement
 
   const slots: Slot[] = spots.flatMap((s) => s.cells.map((c) => ({ id: c.id, col: s.col + c.col, row: s.row + c.row })))
-  const entries = view.services.filter((s) => exposed(s).length > 0)
+  const entries = view.services.filter((s) => exposed(s).length > 0 || sitesOf(view, s).length > 0)
   const row = placement.hub?.row ?? Math.floor(((kinds[0]?.rows ?? 1) - 1) / 2)
   if (placement.hub) slots.push({ id: placement.hub.id, col: 1, row })
   if (entries.length > 0) slots.push({ id: VISITORS, col: 0, row })
@@ -223,7 +223,7 @@ export function layout(
       port: exposed(s)[0]?.published ?? 0,
       via: '',
       host: '',
-      entries: [],
+      entries: sitesOf(view, s),
       broken: false,
     })),
     ...pairs,

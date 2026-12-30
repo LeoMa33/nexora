@@ -17,6 +17,7 @@ import {
   MODES,
   portLabel,
   published,
+  sitesOf,
   stackColors,
   TOOLS,
 } from '../lib/infra'
@@ -30,6 +31,7 @@ import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
 import { MoveDialog } from './moves'
+import { Scaler, useScaled } from './scaler'
 
 const TASKS: Record<string, string> = {
   running: 'en marche',
@@ -226,7 +228,8 @@ export function ServicePanel({
     edit.allowed && <p className="mute">Lecture des réglages.</p>
   )
   const note = form?.file
-  const scales = (form?.mode === 'replicated' || form?.mode === 'stateful') && !note
+  const scaled = useScaled(s)
+  const scales = (form?.mode === 'replicated' || form?.mode === 'stateful') && !note && !scaled
   // La rubrique peut être sous le bas de la fiche : l'amener à l'écran.
   const reveal = (id: Part) => {
     setOpen(id)
@@ -369,6 +372,7 @@ export function ServicePanel({
           </button>
         )}
       </div>
+      {kube && <Scaler service={s} />}
       <dl>
         {hosts.length > 0 && (
           <>
@@ -438,8 +442,9 @@ export function ServicePanel({
         {part(
           'acces',
           'Accès',
-          [domains.map(entryLabel).join(', '), published(s).map(portLabel).join(', ')].filter(Boolean).join(', ') ||
-            'interne seulement',
+          [domains.map(entryLabel).join(', '), sitesOf(view, s).join(', '), published(s).map(portLabel).join(', ')]
+            .filter(Boolean)
+            .join(', ') || 'interne seulement',
           <>
             {domains.length > 0 && (
               <>

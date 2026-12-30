@@ -143,7 +143,7 @@ func (s *Store) TurnKube(ctx context.Context, a core.KubeAction) (core.KubeAcces
 // addKube pose le cluster à côté de Swarm et de Compose, sans rien mélanger.
 func (s *Store) addKube(v *View) {
 	k, problem := s.readKube()
-	v.Moves = []core.Move{}
+	v.Moves, v.Sites = []core.Move{}, []core.KubeSpot{}
 	if !s.kube.wanted {
 		return
 	}
@@ -153,6 +153,7 @@ func (s *Store) addKube(v *View) {
 		o.Version = k.Version
 		v.Services = append(v.Services, k.Services...)
 		v.Moves = append(v.Moves, k.Moves...)
+		v.Sites = append(v.Sites, k.Sites...)
 		v.Networks = append(v.Networks, k.Networks...)
 		v.Volumes = append(v.Volumes, k.Volumes...)
 		v.Secrets = append(slices.Clone(v.Secrets), k.Secrets...)
@@ -215,4 +216,21 @@ func (s *Store) openable(ctx context.Context, d core.Draft) error {
 		}
 	}
 	return nil
+}
+
+// AskDesk transmet une demande propre à Kubernetes à l'agent qui le tient.
+func (s *Store) AskDesk(ctx context.Context, a core.DeskAsk) (core.DeskSaid, error) {
+	p, err := s.home(core.KindKubernetes)
+	if err != nil {
+		return core.DeskSaid{}, err
+	}
+	return p.AskDesk(ctx, a)
+}
+
+func (s *Store) AskCharts(ctx context.Context, q core.ChartQuery) (core.ChartShelf, error) {
+	p, err := s.gated()
+	if err != nil {
+		return core.ChartShelf{}, err
+	}
+	return p.AskCharts(ctx, q)
 }

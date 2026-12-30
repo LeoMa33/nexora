@@ -14,6 +14,7 @@ import {
   type Network,
   portLabel,
   sharedNetworks,
+  sitesOf,
   spaceOf,
 } from '../lib/infra'
 import { VISITORS } from '../map/layout'
@@ -174,7 +175,13 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
             <dd className="mono">{`${passage.name}:${passage.target}`}</dd>
           </>
         )}
-        {outside && (
+        {outside && sitesOf(view, to).length > 0 && (
+          <>
+            <dt>Domaines de Kubernetes</dt>
+            <dd>{sitesOf(view, to).join(', ')}</dd>
+          </>
+        )}
+        {outside && exposed(to).length > 0 && (
           <>
             <dt>{exposed(to).length > 1 ? 'Ports ouverts' : 'Port ouvert'}</dt>
             <dd>{exposed(to).map(portLabel).join(', ')}</dd>
@@ -341,7 +348,28 @@ export function OutsidePanel({
             )
           )
         })}
-        {routes.length === 0 && <p className="mute">Aucun domaine repéré.</p>}
+        {view.sites
+          .filter((x) => x.open)
+          .map((x) => {
+            const s = view.services.find((y) => y.id === x.service)
+            return (
+              s && (
+                <button
+                  key={x.host + x.service}
+                  type="button"
+                  className="peer"
+                  onClick={() => onLink(`${VISITORS}>${s.id}`)}
+                >
+                  <ServiceLogo service={s} size={30} />
+                  <span>
+                    {x.host}
+                    <small className="mute">{s.name}, par Kubernetes</small>
+                  </span>
+                </button>
+              )
+            )
+          })}
+        {routes.length === 0 && !view.sites.some((x) => x.open) && <p className="mute">Aucun domaine repéré.</p>}
       </section>
     </Frame>
   )

@@ -50,6 +50,35 @@ components:
         - sessions
         - journal
       type: object
+    AccountOrder:
+      additionalProperties: false
+      properties:
+        days:
+          format: int64
+          maximum: 365
+          minimum: 1
+          type: integer
+        name:
+          pattern: ^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$
+          type: string
+        renew:
+          type: boolean
+        right:
+          enum:
+            - view
+            - edit
+            - admin
+          type: string
+        space:
+          pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$
+          type: string
+      required:
+        - name
+        - space
+        - right
+        - days
+        - renew
+      type: object
     AlertsEdit:
       additionalProperties: false
       properties:
@@ -177,6 +206,81 @@ components:
         - label
         - provider
         - expires
+      type: object
+    ChartOffer:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+        versions:
+          items:
+            $ref: "#/components/schemas/ChartVersion"
+          type: array
+      required:
+        - name
+        - description
+        - versions
+      type: object
+    ChartOrder:
+      additionalProperties: false
+      properties:
+        chart:
+          maxLength: 500
+          minLength: 1
+          type: string
+        name:
+          pattern: ^[a-z0-9]([-a-z0-9]{0,51}[a-z0-9])?$
+          type: string
+        repo:
+          maxLength: 500
+          type: string
+        space:
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+          type: string
+        update:
+          type: boolean
+        values:
+          maxLength: 300000
+          type: string
+        version:
+          maxLength: 100
+          type: string
+      required:
+        - name
+        - space
+        - repo
+        - chart
+        - version
+        - values
+        - update
+      type: object
+    ChartShelf:
+      additionalProperties: false
+      properties:
+        charts:
+          items:
+            $ref: "#/components/schemas/ChartOffer"
+          type: array
+        error:
+          type: string
+        values:
+          type: string
+      required:
+        - charts
+        - values
+      type: object
+    ChartVersion:
+      additionalProperties: false
+      properties:
+        app:
+          type: string
+        version:
+          type: string
+      required:
+        - version
+        - app
       type: object
     Choice:
       additionalProperties: false
@@ -658,6 +762,60 @@ components:
         - username
         - createdAt
       type: object
+    EntryOrder:
+      additionalProperties: false
+      properties:
+        cert:
+          maxLength: 253
+          type: string
+        front:
+          maxLength: 253
+          type: string
+        host:
+          maxLength: 253
+          minLength: 1
+          type: string
+        name:
+          maxLength: 253
+          type: string
+        paths:
+          items:
+            $ref: "#/components/schemas/EntryPath"
+          maxItems: 50
+          minItems: 1
+          type: array
+        space:
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+          type: string
+      required:
+        - space
+        - name
+        - host
+        - paths
+        - cert
+        - front
+      type: object
+    EntryPath:
+      additionalProperties: false
+      properties:
+        path:
+          maxLength: 500
+          pattern: ^/
+          type: string
+        port:
+          format: int64
+          maximum: 65535
+          minimum: 1
+          type: integer
+        service:
+          maxLength: 63
+          minLength: 1
+          type: string
+      required:
+        - path
+        - service
+        - port
+      type: object
     EnvVar:
       additionalProperties: false
       properties:
@@ -1036,6 +1194,69 @@ components:
         - action
         - detail
       type: object
+    KubeAccount:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        right:
+          enum:
+            - view
+            - edit
+            - admin
+          type: string
+        space:
+          type: string
+        until:
+          format: date-time
+          type: string
+      required:
+        - name
+        - space
+        - right
+        - until
+      type: object
+    KubeChart:
+      additionalProperties: false
+      properties:
+        chart:
+          type: string
+        name:
+          type: string
+        outside:
+          type: boolean
+        problem:
+          type: string
+        release:
+          format: int64
+          type: integer
+        repo:
+          type: string
+        space:
+          type: string
+        state:
+          enum:
+            - working
+            - ready
+            - failed
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - space
+        - chart
+        - repo
+        - version
+        - state
+        - problem
+        - outside
+        - release
+        - updatedAt
+      type: object
     KubeConfig:
       additionalProperties: false
       properties:
@@ -1045,6 +1266,52 @@ components:
           type: string
       required:
         - text
+      type: object
+    KubeDesk:
+      additionalProperties: false
+      properties:
+        accounts:
+          items:
+            $ref: "#/components/schemas/KubeAccount"
+          type: array
+        certs:
+          items:
+            $ref: "#/components/schemas/KubeThing"
+          type: array
+        charts:
+          items:
+            $ref: "#/components/schemas/KubeChart"
+          type: array
+        entries:
+          items:
+            $ref: "#/components/schemas/KubeEntry"
+          type: array
+        fronts:
+          items:
+            type: string
+          type: array
+        helm:
+          type: boolean
+        metrics:
+          type: boolean
+        scalers:
+          items:
+            $ref: "#/components/schemas/KubeScaler"
+          type: array
+        spaces:
+          items:
+            $ref: "#/components/schemas/KubeSpace"
+          type: array
+      required:
+        - spaces
+        - scalers
+        - charts
+        - entries
+        - accounts
+        - helm
+        - metrics
+        - fronts
+        - certs
       type: object
     KubeDoor:
       additionalProperties: false
@@ -1070,6 +1337,91 @@ components:
         - port
         - target
         - public
+      type: object
+    KubeEdit:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - create
+            - update
+            - none
+          type: string
+        after:
+          type: string
+        before:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        notes:
+          items:
+            type: string
+          type: array
+        risks:
+          items:
+            type: string
+          type: array
+        space:
+          type: string
+      required:
+        - kind
+        - space
+        - name
+        - action
+        - before
+        - after
+        - notes
+        - risks
+      type: object
+    KubeEntry:
+      additionalProperties: false
+      properties:
+        cert:
+          type: string
+        custom:
+          type: boolean
+        front:
+          type: string
+        host:
+          type: string
+        name:
+          type: string
+        paths:
+          items:
+            $ref: "#/components/schemas/EntryPath"
+          type: array
+        space:
+          type: string
+      required:
+        - space
+        - name
+        - host
+        - paths
+        - cert
+        - front
+        - custom
+      type: object
+    KubeKind:
+      additionalProperties: false
+      properties:
+        group:
+          type: string
+        kind:
+          type: string
+        resource:
+          type: string
+        spaced:
+          type: boolean
+        version:
+          type: string
+      required:
+        - group
+        - version
+        - resource
+        - kind
+        - spaced
       type: object
     KubeLink:
       additionalProperties: false
@@ -1139,6 +1491,21 @@ components:
         - cpus
         - memoryBytes
       type: object
+    KubePaper:
+      additionalProperties: false
+      properties:
+        hidden:
+          format: int64
+          type: integer
+        owner:
+          type: string
+        text:
+          type: string
+      required:
+        - text
+        - hidden
+        - owner
+      type: object
     KubePart:
       additionalProperties: false
       properties:
@@ -1161,6 +1528,21 @@ components:
         - state
         - issue
       type: object
+    KubePass:
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+        tunnel:
+          type: boolean
+        until:
+          format: date-time
+          type: string
+      required:
+        - text
+        - until
+        - tunnel
+      type: object
     KubePorts:
       additionalProperties: false
       properties:
@@ -1171,6 +1553,131 @@ components:
       required:
         - balancer
         - traefik
+      type: object
+    KubeQuota:
+      additionalProperties: false
+      properties:
+        cpus:
+          format: double
+          maximum: 4096
+          minimum: 0
+          type: number
+        eachCpus:
+          format: double
+          maximum: 4096
+          minimum: 0
+          type: number
+        eachMemory:
+          format: int64
+          minimum: 0
+          type: integer
+        memoryBytes:
+          format: int64
+          minimum: 0
+          type: integer
+        pods:
+          format: int64
+          maximum: 10000
+          minimum: 0
+          type: integer
+        space:
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+          type: string
+        storageBytes:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - space
+        - cpus
+        - memoryBytes
+        - pods
+        - storageBytes
+        - eachCpus
+        - eachMemory
+      type: object
+    KubeReview:
+      additionalProperties: false
+      properties:
+        edits:
+          items:
+            $ref: "#/components/schemas/KubeEdit"
+          type: array
+        print:
+          type: string
+      required:
+        - edits
+        - print
+      type: object
+    KubeScaler:
+      additionalProperties: false
+      properties:
+        cpu:
+          format: int64
+          type: integer
+        cpuNow:
+          format: int64
+          type: integer
+        custom:
+          type: boolean
+        kind:
+          type: string
+        max:
+          format: int64
+          type: integer
+        memory:
+          format: int64
+          type: integer
+        memoryNow:
+          format: int64
+          type: integer
+        min:
+          format: int64
+          type: integer
+        name:
+          type: string
+        problem:
+          type: string
+        running:
+          format: int64
+          type: integer
+        service:
+          type: string
+        space:
+          type: string
+        target:
+          type: string
+        wanted:
+          format: int64
+          type: integer
+      required:
+        - service
+        - space
+        - name
+        - kind
+        - target
+        - min
+        - max
+        - cpu
+        - memory
+        - cpuNow
+        - memoryNow
+        - running
+        - wanted
+        - problem
+        - custom
+      type: object
+    KubeSheet:
+      additionalProperties: false
+      properties:
+        print:
+          type: string
+        text:
+          maxLength: 500000
+          minLength: 1
+          type: string
+      required:
+        - text
       type: object
     KubeSite:
       additionalProperties: false
@@ -1220,6 +1727,86 @@ components:
         - pods
         - virtual
         - public
+      type: object
+    KubeSpace:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        others:
+          items:
+            type: string
+          type: array
+        pods:
+          format: int64
+          type: integer
+        quota:
+          $ref: "#/components/schemas/KubeQuota"
+        system:
+          type: boolean
+        uses:
+          items:
+            $ref: "#/components/schemas/KubeUsage"
+          type: array
+      required:
+        - name
+        - system
+        - pods
+        - others
+        - uses
+      type: object
+    KubeSpot:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        open:
+          type: boolean
+        service:
+          type: string
+      required:
+        - service
+        - host
+        - open
+      type: object
+    KubeThing:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        name:
+          type: string
+        owner:
+          type: string
+        space:
+          type: string
+      required:
+        - space
+        - name
+        - createdAt
+        - owner
+      type: object
+    KubeUsage:
+      additionalProperties: false
+      properties:
+        limit:
+          format: double
+          type: number
+        used:
+          format: double
+          type: number
+        what:
+          enum:
+            - cpu
+            - memory
+            - pods
+            - storage
+          type: string
+      required:
+        - what
+        - used
+        - limit
       type: object
     Limits:
       additionalProperties: false
@@ -2514,6 +3101,39 @@ components:
         - failed
         - notes
       type: object
+    ScalerOrder:
+      additionalProperties: false
+      properties:
+        cpu:
+          format: int64
+          maximum: 1000
+          minimum: 0
+          type: integer
+        max:
+          format: int64
+          maximum: 500
+          minimum: 1
+          type: integer
+        memory:
+          format: int64
+          maximum: 1000
+          minimum: 0
+          type: integer
+        min:
+          format: int64
+          maximum: 500
+          minimum: 1
+          type: integer
+        service:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+      required:
+        - service
+        - min
+        - max
+        - cpu
+        - memory
+      type: object
     Scan:
       additionalProperties: false
       properties:
@@ -3364,6 +3984,10 @@ components:
           items:
             $ref: "#/components/schemas/Service"
           type: array
+        sites:
+          items:
+            $ref: "#/components/schemas/KubeSpot"
+          type: array
         volumes:
           items:
             $ref: "#/components/schemas/Volume"
@@ -3394,6 +4018,7 @@ components:
         - doors
         - passages
         - moves
+        - sites
         - joined
       type: object
     Volume:
@@ -3869,6 +4494,525 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Restaurer un volume
+  /api/desk:
+    get:
+      operationId: desk
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubeDesk"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Ce qui n'existe que dans Kubernetes
+  /api/desk/accounts:
+    post:
+      operationId: access-add
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountOrder"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubePass"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Donner un accès limité au cluster
+  /api/desk/accounts/{name}:
+    delete:
+      operationId: access-drop
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 63
+            type: string
+        - explode: false
+          in: query
+          name: space
+          schema:
+            maxLength: 63
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Couper un accès au cluster
+  /api/desk/apply:
+    post:
+      operationId: desk-apply
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KubeSheet"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Appliquer une définition après son aperçu
+  /api/desk/charts:
+    put:
+      operationId: chart-save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChartOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Installer ou modifier une application Helm
+  /api/desk/charts/{name}:
+    delete:
+      operationId: chart-drop
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Désinstaller une application Helm
+    get:
+      operationId: chart-values
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubePaper"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Réglages d'une application Helm
+  /api/desk/entries:
+    put:
+      operationId: entry-save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntryOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Répondre à un domaine depuis Kubernetes
+  /api/desk/entries/{space}/{name}:
+    delete:
+      operationId: entry-drop
+      parameters:
+        - in: path
+          name: space
+          required: true
+          schema:
+            maxLength: 63
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Retirer un domaine de Kubernetes
+  /api/desk/kinds:
+    get:
+      operationId: desk-kinds
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/KubeKind"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Types d'objets du cluster
+  /api/desk/objects:
+    get:
+      operationId: desk-list
+      parameters:
+        - explode: false
+          in: query
+          name: group
+          schema:
+            maxLength: 253
+            type: string
+        - explode: false
+          in: query
+          name: version
+          required: true
+          schema:
+            maxLength: 63
+            pattern: ^[a-z0-9]+$
+            type: string
+        - explode: false
+          in: query
+          name: resource
+          required: true
+          schema:
+            maxLength: 253
+            pattern: ^[a-z0-9.-]+$
+            type: string
+        - explode: false
+          in: query
+          name: space
+          schema:
+            maxLength: 63
+            pattern: ^[a-z0-9-]*$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/KubeThing"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Objets d'un type
+  /api/desk/objects/{name}:
+    delete:
+      operationId: desk-drop
+      parameters:
+        - explode: false
+          in: query
+          name: group
+          schema:
+            maxLength: 253
+            type: string
+        - explode: false
+          in: query
+          name: version
+          required: true
+          schema:
+            maxLength: 63
+            pattern: ^[a-z0-9]+$
+            type: string
+        - explode: false
+          in: query
+          name: resource
+          required: true
+          schema:
+            maxLength: 253
+            pattern: ^[a-z0-9.-]+$
+            type: string
+        - explode: false
+          in: query
+          name: space
+          schema:
+            maxLength: 63
+            pattern: ^[a-z0-9-]*$
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer un objet
+    get:
+      operationId: desk-read
+      parameters:
+        - explode: false
+          in: query
+          name: group
+          schema:
+            maxLength: 253
+            type: string
+        - explode: false
+          in: query
+          name: version
+          required: true
+          schema:
+            maxLength: 63
+            pattern: ^[a-z0-9]+$
+            type: string
+        - explode: false
+          in: query
+          name: resource
+          required: true
+          schema:
+            maxLength: 253
+            pattern: ^[a-z0-9.-]+$
+            type: string
+        - explode: false
+          in: query
+          name: space
+          schema:
+            maxLength: 63
+            pattern: ^[a-z0-9-]*$
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubePaper"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Définition d'un objet, sans ses valeurs sensibles
+  /api/desk/quotas:
+    put:
+      operationId: quota-save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KubeQuota"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Plafonner un espace de noms
+  /api/desk/quotas/{space}:
+    delete:
+      operationId: quota-drop
+      parameters:
+        - in: path
+          name: space
+          required: true
+          schema:
+            pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Retirer les plafonds d'un espace de noms
+  /api/desk/review:
+    post:
+      operationId: desk-review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KubeSheet"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubeReview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Ce qu'une définition changerait
+  /api/desk/scalers:
+    put:
+      operationId: scaler-save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScalerOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Régler la montée en charge automatique
+  /api/desk/scalers/{service}:
+    delete:
+      operationId: scaler-drop
+      parameters:
+        - in: path
+          name: service
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Retirer la montée en charge automatique
+  /api/desk/shelf:
+    get:
+      operationId: chart-shelf
+      parameters:
+        - explode: false
+          in: query
+          name: repo
+          required: true
+          schema:
+            maxLength: 500
+            type: string
+        - explode: false
+          in: query
+          name: chart
+          schema:
+            maxLength: 253
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            maxLength: 100
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChartShelf"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Applications d'un dépôt Helm, ou réglages de l'une d'elles
+  /api/desk/spaces/{space}:
+    post:
+      operationId: space-add
+      parameters:
+        - in: path
+          name: space
+          required: true
+          schema:
+            pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer un espace de noms
   /api/doors:
     post:
       operationId: door-open

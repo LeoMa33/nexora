@@ -18,6 +18,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
@@ -57,6 +59,8 @@ type session struct {
 	near    bool
 	nearAt  time.Time
 	conf    *rest.Config
+	dyn     dynamic.Interface
+	disco   discovery.DiscoveryInterface
 
 	npmMu sync.Mutex
 	npm   map[types.UID]seenRoutes // redirections lues dans chaque pod de NPM
@@ -71,7 +75,7 @@ func empty() core.Kube {
 	return core.Kube{
 		Nodes: []core.KubeNode{}, System: []core.KubePart{}, Services: []core.Service{}, Networks: []core.Network{},
 		Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{}, Links: []core.Link{}, Missed: []core.Link{},
-		Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{}, Routes: []core.Route{}, Directory: []core.LinkSource{},
+		Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{}, Sites: []core.KubeSpot{}, Routes: []core.Route{}, Directory: []core.LinkSource{},
 	}
 }
 
@@ -135,8 +139,19 @@ func (r *Reader) LinkKube(ctx context.Context, a core.KubeAccess) error {
 	if err != nil {
 		return err
 	}
+	// Découvrir les types d'objets n'accepte pas de délai par appel : il est ici.
+	timed := rest.CopyConfig(conf)
+	timed.Timeout = callLimit
+	dyn, err := dynamic.NewForConfig(timed)
+	if err != nil {
+		return err
+	}
+	disco, err := discovery.NewDiscoveryClientForConfig(timed)
+	if err != nil {
+		return err
+	}
 	life, stop := context.WithCancel(context.Background())
-	s := &session{conf: conf, npm: map[types.UID]seenRoutes{}, api: api, meta: meta, stop: stop, kick: make(chan struct{}, 1), loads: map[string]load{}, pods: map[string]string{}, samples: map[string]netSample{}}
+	s := &session{conf: conf, dyn: dyn, disco: disco, npm: map[types.UID]seenRoutes{}, api: api, meta: meta, stop: stop, kick: make(chan struct{}, 1), loads: map[string]load{}, pods: map[string]string{}, samples: map[string]netSample{}}
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
 	first, err := s.read(ctx)
@@ -221,6 +236,7 @@ func (s *session) watches() []opener {
 	return []opener{
 		s.api.CoreV1().Pods(all).Watch, s.api.CoreV1().Services(all).Watch, s.api.CoreV1().PersistentVolumeClaims(all).Watch,
 		s.api.AppsV1().Deployments(all).Watch, s.api.AppsV1().StatefulSets(all).Watch, s.api.AppsV1().DaemonSets(all).Watch,
+		s.api.NetworkingV1().Ingresses(all).Watch,
 	}
 }
 

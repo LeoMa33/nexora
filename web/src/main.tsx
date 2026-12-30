@@ -15,6 +15,7 @@ import { Account } from './pages/Account'
 import { Alerts } from './pages/Alerts'
 import { Orchestrators, Servers } from './pages/Cluster'
 import { Domains } from './pages/Domains'
+import { type DeskView, isDeskView, KubeDesk } from './pages/desk'
 import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
 import { Import } from './pages/Import'
@@ -68,6 +69,12 @@ const domains = createRoute({
   component: Domains,
   validateSearch: (s: Record<string, unknown>): { service?: string } => ({ service: text(s.service) }),
 })
+const desk = createRoute({
+  getParentRoute: () => app,
+  path: '/kubernetes',
+  component: KubeDesk,
+  validateSearch: (s: Record<string, unknown>): { vue?: DeskView } => ({ vue: isDeskView(s.vue) ? s.vue : undefined }),
+})
 const importing = createRoute({
   getParentRoute: () => app,
   path: '/import',
@@ -93,6 +100,7 @@ const router = createRouter({
       service,
       importing,
       domains,
+      desk,
       page('/services', Services),
       page('/stacks', Stacks),
       page('/reseaux', Networks),

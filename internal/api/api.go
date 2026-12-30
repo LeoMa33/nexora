@@ -96,6 +96,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.buildRoutes(api)
 	s.shelfRoutes(api)
 	s.kubeRoutes(api)
+	s.deskRoutes(api)
 	s.moveRoutes(api)
 	return api
 }

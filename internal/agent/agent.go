@@ -55,6 +55,7 @@ type Cluster interface {
 	core.Sweeper
 	core.KubeKeeper
 	core.Mover
+	core.Clerk
 	core.Messenger
 }
 
@@ -108,6 +109,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/passages", a.addPassage)
 	mux.HandleFunc("DELETE /v1/passages/{space}/{name}", a.dropPassage)
 	mux.HandleFunc("PUT /v1/kube", a.linkKube)
+	mux.HandleFunc("POST /v1/desk", a.desk)
+	mux.HandleFunc("POST /v1/charts", a.charts)
 	mux.HandleFunc("PUT /v1/kube/ports", a.kubePorts)
 	mux.HandleFunc("DELETE /v1/kube", a.unlinkKube)
 	mux.HandleFunc("POST /v1/kube/{action}", a.turnKube)
@@ -818,4 +821,24 @@ func respond(w http.ResponseWriter, v any, err error) {
 		v = map[string]string{"error": err.Error()}
 	}
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (a *Agent) desk(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.DeskAsk](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.AskDesk(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) charts(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.ChartQuery](w, r, smallOrder, core.ChartWait+10*time.Second)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.AskCharts(ctx, in)
+	respond(w, v, err)
 }

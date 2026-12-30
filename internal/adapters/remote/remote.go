@@ -457,3 +457,11 @@ func (c *Client) SetKubePorts(ctx context.Context, p core.KubePorts) error {
 	_, err := send[struct{}](ctx, c.patient(), http.MethodPut, "/v1/kube/ports", p)
 	return err
 }
+
+func (c *Client) AskDesk(ctx context.Context, a core.DeskAsk) (core.DeskSaid, error) {
+	return send[core.DeskSaid](ctx, c, http.MethodPost, "/v1/desk", a)
+}
+
+func (c *Client) AskCharts(ctx context.Context, q core.ChartQuery) (core.ChartShelf, error) {
+	return send[core.ChartShelf](ctx, c.patient(), http.MethodPost, "/v1/charts", q)
+}

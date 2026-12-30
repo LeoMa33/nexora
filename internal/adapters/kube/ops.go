@@ -56,6 +56,11 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 		return refusalOf(s.patch(ctx, l, map[string]any{"spec": map[string]any{"template": map[string]any{"metadata": map[string]any{
 			"annotations": map[string]string{markRestart: time.Now().Format(time.RFC3339)}}}}}))
 	case core.ActionScale:
+		if h, err := s.scalerFor(ctx, l); err != nil {
+			return refusalOf(err)
+		} else if h != nil && o.Replicas > 0 {
+			return core.Refusal("Kubernetes règle seul le nombre de répliques de ce service. Changez ses bornes, ou retirez la montée en charge automatique.")
+		}
 		return s.scale(ctx, l, o.Replicas)
 	case core.ActionStop:
 		return s.scale(ctx, l, 0)
@@ -163,6 +168,11 @@ func (r *Reader) remove(ctx context.Context, s *session, l load) error {
 	}
 	if err != nil {
 		return err
+	}
+	if h, err := s.scalerFor(ctx, l); err == nil && h != nil {
+		if err := s.api.AutoscalingV2().HorizontalPodAutoscalers(l.ns).Delete(ctx, h.Name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+			return fmt.Errorf("retirer la montée en charge : %w", err)
+		}
 	}
 	for _, x := range services.Items {
 		if !picks(x, l.template.Labels) || shared(loads, l, x) {

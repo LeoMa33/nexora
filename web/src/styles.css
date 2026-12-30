@@ -329,7 +329,7 @@ search {
   min-height: 0;
 }
 
-nav {
+.side {
   width: 226px;
   flex: none;
   display: flex;
@@ -339,12 +339,12 @@ nav {
   border-right: 1px solid var(--line);
   overflow: auto;
 }
-nav > div + div {
+.side > div + div {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--soft);
 }
-nav a {
+.side a {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -355,12 +355,12 @@ nav a {
   font: 500 16px var(--title);
   white-space: nowrap;
 }
-nav a:hover {
+.side a:hover {
   background: var(--raised);
   color: #fff;
   text-decoration: none;
 }
-nav .ic {
+.side .ic {
   width: 28px;
   height: 28px;
   flex: none;
@@ -372,33 +372,33 @@ nav .ic {
     inset 0 1px #ffffff14,
     0 1px 2px #000a;
 }
-nav a.on {
+.side a.on {
   background: #1c1f26;
   color: #fff;
   font-weight: 600;
 }
-nav a.on .ic {
+.side a.on .ic {
   background: linear-gradient(#fff, #c9ced9);
   color: #101114;
   box-shadow:
     inset 0 1px #fff,
     0 2px 5px #000c;
 }
-nav a b {
+.side a b {
   margin-left: auto;
   color: #8a909e;
   font-size: 14px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-nav a b.al {
+.side a b.al {
   background: #3a1a17;
   color: var(--bad);
   border-radius: 9px;
   padding: 0 8px;
   font-weight: 600;
 }
-nav .host {
+.side .host {
   margin-top: auto;
   padding: 11px 12px;
   border: 0;
@@ -410,7 +410,7 @@ nav .host {
   font-size: 14px;
   color: var(--mute);
 }
-nav .host b {
+.side .host b {
   grid-column: 1 / -1;
   min-width: 0;
   overflow: hidden;
@@ -1341,28 +1341,28 @@ dialog footer {
   .frame-body {
     flex-direction: column;
   }
-  nav {
+  .side {
     width: 100%;
     flex-direction: row;
     padding: 6px 8px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  nav > div {
+  .side > div {
     display: flex;
     flex: none;
   }
-  nav > div + div {
+  .side > div + div {
     margin: 0 0 0 6px;
     padding: 0 0 0 6px;
     border-top: 0;
     border-left: 1px solid var(--soft);
   }
-  nav a {
+  .side a {
     height: 42px;
     flex: none;
   }
-  nav .host {
+  .side .host {
     display: none;
   }
   .panel {
@@ -2127,4 +2127,92 @@ dialog .pair {
 .line.env > .combo {
   margin: 0;
   align-self: center;
+}
+
+/* Kubernetes */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs a {
+  padding: 8px 14px;
+  color: var(--mute);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs a:hover {
+  color: var(--ink);
+}
+.tabs a.on {
+  color: var(--ink);
+  border-color: var(--link);
+}
+.fit {
+  justify-self: start;
+  align-self: flex-start;
+}
+dialog.wide {
+  width: min(820px, calc(100vw - 32px));
+}
+.sheet {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.sheet .field {
+  width: 100%;
+}
+.field textarea.paper {
+  min-height: 160px;
+}
+.field textarea.tall {
+  min-height: min(560px, 60dvh);
+}
+.edit {
+  display: grid;
+  gap: 8px;
+}
+.edit + .edit {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.change {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 380px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font:
+    13px / 1.55 "Overpass Mono",
+    monospace;
+}
+.change .more {
+  color: var(--good);
+}
+.change .less {
+  color: var(--bad);
+}
+.gauges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.gauges > span {
+  min-width: 150px;
+}
+.gauges meter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 4px;
+}
+td .row {
+  display: block;
+}
+.line.ways2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
 }

@@ -57,6 +57,8 @@ type View struct {
 	Passages []core.Passage  `json:"passages"`
 	// Moves liste les passages de Swarm vers Kubernetes.
 	Moves []core.Move `json:"moves"`
+	// Sites liste les domaines auxquels Kubernetes répond lui-même.
+	Sites []core.KubeSpot `json:"sites"`
 	// Joined est vrai si Docker et Kubernetes peuvent se joindre.
 	Joined bool `json:"joined"`
 }
@@ -93,6 +95,7 @@ type Peer interface {
 	core.Sweeper
 	core.KubeKeeper
 	core.Mover
+	core.Clerk
 	core.Messenger
 	Close()
 }
@@ -142,7 +145,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
 		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
-		Works: []core.LinkWork{}, Locals: []core.Local{}, Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{},
+		Works: []core.LinkWork{}, Locals: []core.Local{}, Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{}, Sites: []core.KubeSpot{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s

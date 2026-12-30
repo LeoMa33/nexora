@@ -78,7 +78,8 @@ export function InfraMap({
       .map((s) => `${s.id}${s.name}${s.orchestrator}${s.stack}${s.image}${exposed(s).map((p) => p.published)}`)
       .join() +
     [...view.links, ...view.missed, ...view.passages].map((l) => l.from + l.to).join() +
-    view.links.length
+    view.links.length +
+    view.sites.map((x) => x.service + x.host + x.open).join()
   const { groups: nets, colors } = useMemo(() => groupNetworks(view), [view])
   const idle = useMemo(() => new Map(nets.map((g) => [g.name, idleMembers(view, g)])), [view, nets])
   const wiring = nets
@@ -620,7 +621,9 @@ function Tip({ edge, services, network }: { edge: Edge; services: Map<string, Se
       </b>
       <span>
         {outside
-          ? `${ports.length > 1 ? 'ports' : 'port'} ${ports.join(', ')}`
+          ? ports.length > 0
+            ? `${ports.length > 1 ? 'ports' : 'port'} ${ports.join(', ')}`
+            : 'par les domaines de Kubernetes'
           : edge.idle
             ? `possible à l’adresse ${edge.host}:${edge.port}, aucun usage repéré`
             : `${edge.port ? `port ${edge.port}, ` : ''}d’après ${edge.via ? `la variable ${edge.via}` : 'la configuration de NPM'}`}

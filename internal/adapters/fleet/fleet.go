@@ -169,3 +169,7 @@ func (f *Fleet) TurnKube(ctx context.Context, a core.KubeAction) (core.KubeAcces
 	}
 	return f.Reader.TurnKube(ctx, a)
 }
+
+func (f *Fleet) AskDesk(ctx context.Context, a core.DeskAsk) (core.DeskSaid, error) {
+	return f.kube.AskDesk(ctx, a)
+}

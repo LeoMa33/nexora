@@ -26,6 +26,7 @@ const NAV = [
   ],
   [
     ['/orchestrateurs', 'orchestrators', 'Orchestrateurs'],
+    ['/kubernetes', 'kubernetes', 'Kubernetes'],
     ['/serveurs', 'servers', 'Serveurs'],
     ['/registres', 'registries', 'Registres'],
     ['/alertes', 'alerts', 'Alertes'],
@@ -76,32 +77,35 @@ function Nav() {
     '/services': view?.services.length,
     '/stacks': new Set(view?.services.map((s) => s.stack).filter(Boolean)).size,
   }
+  const linked = view?.orchestrators.some((o) => o.kind === 'kubernetes')
   const node = view?.nodes.length === 1 ? view.nodes[0] : undefined
   const use = node && metrics?.nodes[node.id]
   return (
-    <nav aria-label="Navigation principale">
+    <nav className="side" aria-label="Navigation principale">
       {NAV.map((group) => (
         <div key={group[0][0]}>
-          {group.map(([to, icon, label]) => (
-            <Link
-              key={to}
-              to={to}
-              activeOptions={{ exact: true, includeSearch: false }}
-              activeProps={{ className: 'on' }}
-            >
-              <span className="ic">
-                <Icon name={icon} />
-              </span>
-              <span>{label}</span>
-              {to === '/services' && bad > 0 ? (
-                <b className="al" title={`${bad} à vérifier`}>
-                  {bad}
-                </b>
-              ) : count[to] ? (
-                <b>{count[to]}</b>
-              ) : null}
-            </Link>
-          ))}
+          {group
+            .filter(([to]) => to !== '/kubernetes' || linked)
+            .map(([to, icon, label]) => (
+              <Link
+                key={to}
+                to={to}
+                activeOptions={{ exact: true, includeSearch: false }}
+                activeProps={{ className: 'on' }}
+              >
+                <span className="ic">
+                  <Icon name={icon} />
+                </span>
+                <span>{label}</span>
+                {to === '/services' && bad > 0 ? (
+                  <b className="al" title={`${bad} à vérifier`}>
+                    {bad}
+                  </b>
+                ) : count[to] ? (
+                  <b>{count[to]}</b>
+                ) : null}
+              </Link>
+            ))}
         </div>
       ))}
       {node && use && (

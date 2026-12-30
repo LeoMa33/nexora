@@ -419,7 +419,14 @@ func (r *Reader) UpdateService(ctx context.Context, id string, o core.DraftOrder
 		made.run(ctx)
 		return refusalOf(err)
 	}
-	if a.replicas != nil {
+	h, err := s.scalerFor(ctx, l)
+	if err != nil {
+		return refusalOf(err)
+	}
+	// Le nombre de répliques a pu changer depuis l'ouverture de la page : quand
+	// Kubernetes le règle seul, seuls l'arrêt et le redémarrage le touchent.
+	auto := h != nil && d.Replicas > 0 && a.replicas != nil && *a.replicas != nil && **a.replicas > 0
+	if a.replicas != nil && !auto {
 		n := int32(d.Replicas)
 		*a.replicas = &n
 		if n > 0 {

@@ -192,3 +192,7 @@ export const entryLabel = (entry: string) => (entry.startsWith(':') ? `port ${en
 /** Le reverse proxy principal, dessiné à part car il relie tout le reste. */
 export const proxyOf = (view: View): Service | undefined =>
   view.services.filter(isProxy).sort((a, b) => exposed(b).length - exposed(a).length)[0]
+
+/** Les domaines auxquels Kubernetes répond lui-même pour ce service, ouverts à Internet. */
+export const sitesOf = (view: View, s: Service) =>
+  view.sites.filter((x) => x.open && x.service === s.id).map((x) => x.host)

@@ -264,6 +264,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/desk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ce qui n'existe que dans Kubernetes */
+        get: operations["desk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Donner un accès limité au cluster */
+        post: operations["access-add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/accounts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Couper un accès au cluster */
+        delete: operations["access-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Appliquer une définition après son aperçu */
+        post: operations["desk-apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Installer ou modifier une application Helm */
+        put: operations["chart-save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/charts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Réglages d'une application Helm */
+        get: operations["chart-values"];
+        put?: never;
+        post?: never;
+        /** Désinstaller une application Helm */
+        delete: operations["chart-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Répondre à un domaine depuis Kubernetes */
+        put: operations["entry-save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/entries/{space}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retirer un domaine de Kubernetes */
+        delete: operations["entry-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Types d'objets du cluster */
+        get: operations["desk-kinds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Objets d'un type */
+        get: operations["desk-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/objects/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Définition d'un objet, sans ses valeurs sensibles */
+        get: operations["desk-read"];
+        put?: never;
+        post?: never;
+        /** Supprimer un objet */
+        delete: operations["desk-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Plafonner un espace de noms */
+        put: operations["quota-save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/quotas/{space}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retirer les plafonds d'un espace de noms */
+        delete: operations["quota-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ce qu'une définition changerait */
+        post: operations["desk-review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/scalers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Régler la montée en charge automatique */
+        put: operations["scaler-save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/scalers/{service}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retirer la montée en charge automatique */
+        delete: operations["scaler-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Applications d'un dépôt Helm, ou réglages de l'une d'elles */
+        get: operations["chart-shelf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desk/spaces/{space}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Créer un espace de noms */
+        post: operations["space-add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/doors": {
         parameters: {
             query?: never;
@@ -1281,6 +1589,15 @@ export interface components {
             passkeys: components["schemas"]["PasskeyInfo"][];
             sessions: components["schemas"]["OpenSession"][];
         };
+        AccountOrder: {
+            /** Format: int64 */
+            days: number;
+            name: string;
+            renew: boolean;
+            /** @enum {string} */
+            right: "view" | "edit" | "admin";
+            space: string;
+        };
         AlertsEdit: {
             plan: components["schemas"]["Choice"];
             webhook?: string;
@@ -1325,6 +1642,29 @@ export interface components {
             label: string;
             names: string[];
             provider: string;
+        };
+        ChartOffer: {
+            description: string;
+            name: string;
+            versions: components["schemas"]["ChartVersion"][];
+        };
+        ChartOrder: {
+            chart: string;
+            name: string;
+            repo: string;
+            space: string;
+            update: boolean;
+            values: string;
+            version: string;
+        };
+        ChartShelf: {
+            charts: components["schemas"]["ChartOffer"][];
+            error?: string;
+            values: string;
+        };
+        ChartVersion: {
+            app: string;
+            version: string;
         };
         Choice: {
             backup: boolean;
@@ -1483,6 +1823,20 @@ export interface components {
             host: string;
             username: string;
         };
+        EntryOrder: {
+            cert: string;
+            front: string;
+            host: string;
+            name: string;
+            paths: components["schemas"]["EntryPath"][];
+            space: string;
+        };
+        EntryPath: {
+            path: string;
+            /** Format: int64 */
+            port: number;
+            service: string;
+        };
         EnvVar: {
             from?: string;
             hidden: boolean;
@@ -1631,8 +1985,42 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        KubeAccount: {
+            name: string;
+            /** @enum {string} */
+            right: "view" | "edit" | "admin";
+            space: string;
+            /** Format: date-time */
+            until: string;
+        };
+        KubeChart: {
+            chart: string;
+            name: string;
+            outside: boolean;
+            problem: string;
+            /** Format: int64 */
+            release: number;
+            repo: string;
+            space: string;
+            /** @enum {string} */
+            state: "working" | "ready" | "failed";
+            /** Format: date-time */
+            updatedAt: string;
+            version: string;
+        };
         KubeConfig: {
             text: string;
+        };
+        KubeDesk: {
+            accounts: components["schemas"]["KubeAccount"][];
+            certs: components["schemas"]["KubeThing"][];
+            charts: components["schemas"]["KubeChart"][];
+            entries: components["schemas"]["KubeEntry"][];
+            fronts: string[];
+            helm: boolean;
+            metrics: boolean;
+            scalers: components["schemas"]["KubeScaler"][];
+            spaces: components["schemas"]["KubeSpace"][];
         };
         KubeDoor: {
             host: string;
@@ -1643,6 +2031,33 @@ export interface components {
             service: string;
             /** Format: int64 */
             target: number;
+        };
+        KubeEdit: {
+            /** @enum {string} */
+            action: "create" | "update" | "none";
+            after: string;
+            before: string;
+            kind: string;
+            name: string;
+            notes: string[];
+            risks: string[];
+            space: string;
+        };
+        KubeEntry: {
+            cert: string;
+            custom: boolean;
+            front: string;
+            host: string;
+            name: string;
+            paths: components["schemas"]["EntryPath"][];
+            space: string;
+        };
+        KubeKind: {
+            group: string;
+            kind: string;
+            resource: string;
+            spaced: boolean;
+            version: string;
         };
         KubeLink: {
             address: string;
@@ -1668,15 +2083,75 @@ export interface components {
             ready: boolean;
             version: string;
         };
+        KubePaper: {
+            /** Format: int64 */
+            hidden: number;
+            owner: string;
+            text: string;
+        };
         KubePart: {
             issue: string;
             name: string;
             /** @enum {string} */
             state: "ok" | "degraded" | "down" | "stopped" | "updating" | "starting" | "done";
         };
+        KubePass: {
+            text: string;
+            tunnel: boolean;
+            /** Format: date-time */
+            until: string;
+        };
         KubePorts: {
             balancer: boolean;
             traefik: boolean;
+        };
+        KubeQuota: {
+            /** Format: double */
+            cpus: number;
+            /** Format: double */
+            eachCpus: number;
+            /** Format: int64 */
+            eachMemory: number;
+            /** Format: int64 */
+            memoryBytes: number;
+            /** Format: int64 */
+            pods: number;
+            space: string;
+            /** Format: int64 */
+            storageBytes: number;
+        };
+        KubeReview: {
+            edits: components["schemas"]["KubeEdit"][];
+            print: string;
+        };
+        KubeScaler: {
+            /** Format: int64 */
+            cpu: number;
+            /** Format: int64 */
+            cpuNow: number;
+            custom: boolean;
+            kind: string;
+            /** Format: int64 */
+            max: number;
+            /** Format: int64 */
+            memory: number;
+            /** Format: int64 */
+            memoryNow: number;
+            /** Format: int64 */
+            min: number;
+            name: string;
+            problem: string;
+            /** Format: int64 */
+            running: number;
+            service: string;
+            space: string;
+            target: string;
+            /** Format: int64 */
+            wanted: number;
+        };
+        KubeSheet: {
+            print?: string;
+            text: string;
         };
         KubeSite: {
             blocks: string[];
@@ -1695,6 +2170,35 @@ export interface components {
             public: components["schemas"]["KubePorts"];
             virtual: string;
             warnings: string[];
+        };
+        KubeSpace: {
+            name: string;
+            others: string[];
+            /** Format: int64 */
+            pods: number;
+            quota?: components["schemas"]["KubeQuota"];
+            system: boolean;
+            uses: components["schemas"]["KubeUsage"][];
+        };
+        KubeSpot: {
+            host: string;
+            open: boolean;
+            service: string;
+        };
+        KubeThing: {
+            /** Format: date-time */
+            createdAt: string;
+            name: string;
+            owner: string;
+            space: string;
+        };
+        KubeUsage: {
+            /** Format: double */
+            limit: number;
+            /** Format: double */
+            used: number;
+            /** @enum {string} */
+            what: "cpu" | "memory" | "pods" | "storage";
         };
         Limits: {
             /** Format: double */
@@ -2130,6 +2634,17 @@ export interface components {
             failed: components["schemas"]["Fault"][];
             notes: components["schemas"]["Fault"][];
         };
+        ScalerOrder: {
+            /** Format: int64 */
+            cpu: number;
+            /** Format: int64 */
+            max: number;
+            /** Format: int64 */
+            memory: number;
+            /** Format: int64 */
+            min: number;
+            service: string;
+        };
         Scan: {
             /** Format: date-time */
             at: string;
@@ -2411,6 +2926,7 @@ export interface components {
             /** Format: date-time */
             seenAt: string;
             services: components["schemas"]["Service"][];
+            sites: components["schemas"]["KubeSpot"][];
             volumes: components["schemas"]["Volume"][];
             works: components["schemas"]["LinkWork"][];
         };
@@ -3039,6 +3555,630 @@ export interface operations {
                 "application/json": components["schemas"]["BackupRestore"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    desk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubeDesk"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "access-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubePass"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "access-drop": {
+        parameters: {
+            query?: {
+                space?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "desk-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KubeSheet"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "chart-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "chart-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubePaper"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "chart-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "entry-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "entry-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "desk-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubeKind"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "desk-list": {
+        parameters: {
+            query: {
+                group?: string;
+                version: string;
+                resource: string;
+                space?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubeThing"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "desk-read": {
+        parameters: {
+            query: {
+                group?: string;
+                version: string;
+                resource: string;
+                space?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubePaper"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "desk-drop": {
+        parameters: {
+            query: {
+                group?: string;
+                version: string;
+                resource: string;
+                space?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "quota-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KubeQuota"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "quota-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "desk-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KubeSheet"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubeReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "scaler-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScalerOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "scaler-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "chart-shelf": {
+        parameters: {
+            query: {
+                repo: string;
+                chart?: string;
+                version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartShelf"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "space-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

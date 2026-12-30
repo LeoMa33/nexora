@@ -25,6 +25,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/api"
 	"github.com/LeoMa33/nexora/internal/auth"
 	"github.com/LeoMa33/nexora/internal/backup"
+	"github.com/LeoMa33/nexora/internal/charts"
 	"github.com/LeoMa33/nexora/internal/clustercopy"
 	"github.com/LeoMa33/nexora/internal/composefile"
 	"github.com/LeoMa33/nexora/internal/discord"
@@ -125,6 +126,8 @@ func run(ctx context.Context, args []string) error {
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "image":
 		return registry.ServeFacts(ctx, os.Stdin, os.Stdout)
+	case "charts":
+		return charts.Serve(ctx, os.Stdin, os.Stdout)
 	case "registry":
 		return registry.ServeShelf(ctx, os.Stdin, os.Stdout)
 	case "registry-size":

@@ -12,6 +12,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
@@ -84,6 +85,7 @@ type raw struct {
 	states   *appsv1.StatefulSetList
 	daemons  *appsv1.DaemonSetList
 	jobs     *batchv1.JobList
+	entries  *netv1.IngressList
 	version  string
 	routes   map[types.UID][]core.Route // par pod de NPM
 }
@@ -119,6 +121,10 @@ func (s *session) read(ctx context.Context) (result, error) {
 		func() (err error) { in.sets, err = apps.ReplicaSets(all).List(ctx, any); return },
 		func() (err error) { in.states, err = apps.StatefulSets(all).List(ctx, any); return },
 		func() (err error) { in.daemons, err = apps.DaemonSets(all).List(ctx, any); return },
+		func() (err error) {
+			in.entries, err = s.api.NetworkingV1().Ingresses(all).List(ctx, any)
+			return
+		},
 		func() (err error) { in.jobs, err = s.api.BatchV1().Jobs(all).List(ctx, any); return },
 	)
 	if err != nil {
@@ -204,6 +210,7 @@ func assemble(in raw, now time.Time) result {
 			tried[x.To] = m.Trying()
 		}
 	}
+	open := fronted(in.services.Items)
 	sources := []core.LinkSource{}
 	for _, l := range loads {
 		mine := pods[l.uid]
@@ -237,6 +244,7 @@ func assemble(in raw, now time.Time) result {
 				continue
 			}
 			svc.Ports = append(svc.Ports, portsOf(s)...)
+			k.Sites = append(k.Sites, spotsOf(svc.ID, s, in.entries, open)...)
 			k.Doors = append(k.Doors, doorsOf(svc.ID, l, s)...)
 			// Le nom court ne marche que dans le même espace de noms.
 			short, full := address(s)
@@ -283,12 +291,50 @@ func sortAll(k *core.Kube) {
 	slices.SortFunc(k.Doors, func(a, b core.KubeDoor) int {
 		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Port, b.Port))
 	})
+	slices.SortFunc(k.Sites, func(a, b core.KubeSpot) int {
+		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Service, b.Service))
+	})
+	k.Sites = slices.Compact(k.Sites)
 	slices.SortFunc(k.Passages, func(a, b core.Passage) int { return cmp.Compare(a.ID, b.ID) })
 	slices.SortFunc(k.Nodes, func(a, b core.KubeNode) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(k.System, func(a, b core.KubePart) int { return cmp.Compare(a.Name, b.Name) })
 	byName := func(a, b core.Sealed) int { return cmp.Compare(a.Name, b.Name) }
 	slices.SortFunc(k.Secrets, byName)
 	slices.SortFunc(k.Configs, byName)
+}
+
+// fronted dit si un composant du cluster tient un port du web : sans lui, les
+// domaines réglés dans Kubernetes ne reçoivent personne.
+func fronted(services []corev1.Service) bool {
+	return slices.ContainsFunc(services, func(s corev1.Service) bool {
+		return system(s.Namespace) && s.Spec.Type == corev1.ServiceTypeLoadBalancer && len(s.Status.LoadBalancer.Ingress) > 0 &&
+			slices.ContainsFunc(s.Spec.Ports, func(p corev1.ServicePort) bool { return p.Port == 80 || p.Port == 443 })
+	})
+}
+
+// spotsOf liste les domaines qui mènent à une adresse interne.
+func spotsOf(id string, s corev1.Service, all *netv1.IngressList, open bool) []core.KubeSpot {
+	out := []core.KubeSpot{}
+	if all == nil {
+		return out
+	}
+	for _, x := range all.Items {
+		if x.Namespace != s.Namespace {
+			continue
+		}
+		for _, r := range x.Spec.Rules {
+			if r.HTTP == nil || r.Host == "" {
+				continue
+			}
+			spot := core.KubeSpot{Service: id, Host: r.Host, Open: open}
+			if !slices.Contains(out, spot) && slices.ContainsFunc(r.HTTP.Paths, func(p netv1.HTTPIngressPath) bool {
+				return p.Backend.Service != nil && p.Backend.Service.Name == s.Name
+			}) {
+				out = append(out, spot)
+			}
+		}
+	}
+	return out
 }
 
 func sealed(m metav1.ObjectMeta) core.Sealed {

@@ -136,6 +136,7 @@ export function Dialog({
   children,
   actions,
   cancel = 'Annuler',
+  wide,
 }: {
   title: string
   onClose: () => void
@@ -143,6 +144,7 @@ export function Dialog({
   children: ReactNode
   actions: ReactNode
   cancel?: string
+  wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -155,7 +157,7 @@ export function Dialog({
     onSubmit()
   }
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title}>
+    <dialog ref={ref} className={wide ? 'wide' : undefined} onClose={onClose} aria-label={title}>
       <form onSubmit={submit}>
         <header>
           <h2>{title}</h2>

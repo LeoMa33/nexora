@@ -46,11 +46,20 @@ type Kube struct {
 	Doors    []KubeDoor `json:"doors"`
 	Passages []Passage  `json:"passages"`
 	Moves    []Move     `json:"moves"`
+	Sites    []KubeSpot `json:"sites"`
 
 	// Routes sont les redirections des NPM du cluster, et Directory les noms
 	// qu'ils peuvent joindre.
 	Routes    []Route      `json:"routes"`
 	Directory []LinkSource `json:"directory"`
+}
+
+// KubeSpot est un domaine auquel Kubernetes répond lui-même. Open est vrai si
+// ce qui y répond a obtenu un port public.
+type KubeSpot struct {
+	Service string `json:"service"`
+	Host    string `json:"host"`
+	Open    bool   `json:"open"`
 }
 
 type KubeNode struct {

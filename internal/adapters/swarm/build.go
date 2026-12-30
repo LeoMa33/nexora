@@ -609,6 +609,21 @@ func (r *Reader) AskShelf(ctx context.Context, q core.ShelfQuery) (core.ShelfAns
 	return a, nil
 }
 
+// AskCharts lit un dépôt Helm.
+func (r *Reader) AskCharts(ctx context.Context, q core.ChartQuery) (core.ChartShelf, error) {
+	if err := q.Check(); err != nil {
+		return core.ChartShelf{}, err
+	}
+	var a core.ChartShelf
+	if err := r.outside(ctx, "charts", core.ChartWait, q, &a); err != nil {
+		return a, err
+	}
+	if a.Error != "" {
+		return a, core.Refusal(a.Error)
+	}
+	return a, nil
+}
+
 // Post publie des messages sur Discord, et nulle part ailleurs.
 func (r *Reader) Post(ctx context.Context, p core.Post) (core.Posted, error) {
 	if !discord.Valid(p.Webhook) {
