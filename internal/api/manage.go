@@ -267,7 +267,7 @@ func (s *Server) importRoutes(api huma.API) {
 }
 
 func (s *Server) serviceName(id string) string {
-	for _, x := range s.State.View().Services {
+	for _, x := range s.State.View().All() {
 		if x.ID == id {
 			return x.Name
 		}

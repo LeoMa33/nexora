@@ -452,6 +452,9 @@ func (r *Reader) update(ctx context.Context, id string, change func(*swarm.Servi
 		if err != nil || !changed {
 			return err
 		}
+		if err := r.rest(ctx, &s); err != nil {
+			return err
+		}
 		// Une nouvelle image doit être cherchée dans son registre.
 		look := imageOf(before) != imageOf(s.Spec)
 		_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromSpec, QueryRegistry: look})

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { LogLine, View } from '../api/client'
 import { useLive } from '../api/live'
 import { known, plural, time } from '../lib/format'
+import { everyone } from '../lib/infra'
 import { Page } from '../ui/parts'
 
 const route = getRouteApi('/app/logs')
@@ -41,7 +42,7 @@ export function Logs() {
   const view = useLive((s) => s.view)
   const { service } = route.useSearch()
   if (!view) return null
-  const current = view.services.find((s) => s.id === service)
+  const current = everyone(view).find((s) => s.id === service)
   return <Reader view={view} service={current?.id} />
 }
 
@@ -53,10 +54,10 @@ function Reader({ view, service }: { view: View; service: string | undefined }) 
   const [follow, setFollow] = useState(true)
   const list = useRef<HTMLDivElement>(null)
   const tasks = useMemo(
-    () => new Map(view.services.flatMap((s) => s.tasks.map((t) => [t.id, t.slot] as const))),
+    () => new Map(everyone(view).flatMap((s) => s.tasks.map((t) => [t.id, t.slot] as const))),
     [view],
   )
-  const several = (view.services.find((s) => s.id === service)?.desired ?? 1) > 1
+  const several = (everyone(view).find((s) => s.id === service)?.desired ?? 1) > 1
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -79,7 +80,7 @@ function Reader({ view, service }: { view: View; service: string | undefined }) 
           onChange={(e) => navigate({ search: { service: e.target.value || undefined } })}
         >
           <option value="">Choisir un service</option>
-          {view.services.map((s) => (
+          {everyone(view).map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
             </option>

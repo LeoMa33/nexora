@@ -163,6 +163,8 @@ func (r *Reader) remove(ctx context.Context, s *session, l load) error {
 		err = apps.DaemonSets(l.ns).Delete(ctx, l.name, o)
 	case "Job":
 		err = s.api.BatchV1().Jobs(l.ns).Delete(ctx, l.name, o)
+	case "CronJob":
+		err = s.api.BatchV1().CronJobs(l.ns).Delete(ctx, l.name, o)
 	case "Pod":
 		err = s.api.CoreV1().Pods(l.ns).Delete(ctx, l.name, o)
 	}

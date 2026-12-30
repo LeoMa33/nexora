@@ -246,7 +246,7 @@ func dropSoon(p *peer, id string) {
 }
 
 func (s *Store) find(id string) core.Service {
-	list := s.View().Services
+	list := s.View().All()
 	if i := slices.IndexFunc(list, func(x core.Service) bool { return x.ID == id }); i >= 0 {
 		return list[i]
 	}

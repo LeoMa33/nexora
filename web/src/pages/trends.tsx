@@ -5,6 +5,7 @@ import { api, messageOf, type Node, type Service, unwrap } from '../api/client'
 import { useLive } from '../api/live'
 import type { components } from '../api/schema'
 import { ago, bytes, dateTime, percent, plural } from '../lib/format'
+import { everyone } from '../lib/infra'
 import { Chart } from '../ui/Chart'
 import { Failure, ServiceLogo, Table } from '../ui/parts'
 
@@ -209,7 +210,7 @@ const stamp = (e: PastEvent) => (
 export function EventTable({ events, search }: { events: PastEvent[]; search: string }) {
   const view = useLive((s) => s.view)
   const q = search.trim().toLowerCase()
-  const byName = new Map(view?.services.map((s) => [s.name, s]))
+  const byName = new Map((view ? everyone(view) : []).map((s) => [s.name, s]))
   return (
     <Table
       rows={events.filter((e) => `${e.name} ${e.text}`.toLowerCase().includes(q))}

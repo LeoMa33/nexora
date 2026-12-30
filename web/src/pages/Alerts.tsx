@@ -15,6 +15,7 @@ const CHOICES: [Choice, string, string][] = [
   ['update', 'Mise à jour annulée ou suspendue par Swarm', 'Avec la raison donnée par Docker'],
   ['backup', 'Sauvegarde ou restauration en échec', 'Avec les volumes concernés'],
   ['night', 'Sauvegarde de nuit réussie', 'Un message chaque nuit'],
+  ['task', 'Tâche planifiée ou entretien en échec', 'Et les nouvelles failles critiques trouvées la nuit'],
   ['server', 'Serveur ou agent qui ne répond plus', 'Puis un message à son retour'],
   ['disk', 'Disque presque plein', 'À partir de 90 % d’occupation'],
 ]

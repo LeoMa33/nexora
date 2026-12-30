@@ -4,6 +4,7 @@ import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, dateTime, percent, plural } from '../lib/format'
 import {
+  everyone,
   isKube,
   isOwn,
   type Network,
@@ -22,11 +23,14 @@ import { askRemoval, askStack, DropNetwork, NetworkDialog } from './manage'
 import { useMenus } from './menus'
 import { MoveDialog, Moves, NoCluster } from './moves'
 
-export const ServiceLink = ({ service }: { service: Service }) => (
-  <Link to="/" search={{ service: service.id }}>
-    {service.name}
-  </Link>
-)
+export const ServiceLink = ({ service }: { service: Service }) =>
+  service.task ? (
+    <Link to="/taches">{service.name}</Link>
+  ) : (
+    <Link to="/" search={{ service: service.id }}>
+      {service.name}
+    </Link>
+  )
 export const StackName = ({ view, name }: { view: View; name: string }) =>
   name ? (
     <span className="cell">
@@ -370,7 +374,7 @@ export function Networks() {
               n.ingress ? (
                 <Users services={view.services.filter((s) => published(s).some((p) => p.mode === 'ingress'))} />
               ) : (
-                <Users services={view.services.filter((s) => s.networks.includes(n.id))} />
+                <Users services={everyone(view).filter((s) => s.networks.includes(n.id))} />
               ),
           },
           {
@@ -389,7 +393,7 @@ export function Networks() {
                   >
                     Modifier
                   </button>
-                  {!view.services.some((s) => s.networks.includes(n.id)) && (
+                  {!everyone(view).some((s) => s.networks.includes(n.id)) && (
                     <button
                       type="button"
                       className="btn small alert"

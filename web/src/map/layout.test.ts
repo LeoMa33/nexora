@@ -47,6 +47,7 @@ const view = (services: Service[], links: View['links'] = []): View => ({
   problem: '',
   orchestrators: [],
   nodes: [],
+  tasks: [],
   services,
   networks: [],
   volumes: [],

@@ -36,13 +36,15 @@ type View struct {
 	Orchestrators []core.Orchestrator `json:"orchestrators"`
 	Nodes         []core.Node         `json:"nodes"`
 	Services      []core.Service      `json:"services"`
-	Networks      []core.Network      `json:"networks"`
-	Volumes       []core.Volume       `json:"volumes"`
-	Secrets       []core.Sealed       `json:"secrets"`
-	Configs       []core.Sealed       `json:"configs"`
-	Links         []core.Link         `json:"links"`
-	Missed        []core.Link         `json:"missed"`
-	Containers    []core.Container    `json:"containers"`
+	// Tasks liste les travaux qui démarrent, finissent, puis s'arrêtent.
+	Tasks      []core.Service   `json:"tasks"`
+	Networks   []core.Network   `json:"networks"`
+	Volumes    []core.Volume    `json:"volumes"`
+	Secrets    []core.Sealed    `json:"secrets"`
+	Configs    []core.Sealed    `json:"configs"`
+	Links      []core.Link      `json:"links"`
+	Missed     []core.Link      `json:"missed"`
+	Containers []core.Container `json:"containers"`
 	// Absent liste les services disparus que Nexora sait recréer.
 	Absent []core.Absent `json:"absent"`
 	// Agents liste les serveurs dont l'agent répond.
@@ -78,6 +80,7 @@ type Point struct {
 // Peer est un agent joignable.
 type Peer interface {
 	core.ClusterReader
+	core.TaskKeeper
 	core.SecretWriter
 	core.ConfigKeeper
 	core.Operator
@@ -146,7 +149,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 	}
 	s.view = View{
 		Problem:       "Connexion à l'agent en cours.",
-		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
+		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{}, Tasks: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
 		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
 		Works: []core.LinkWork{}, Locals: []core.Local{}, Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{}, Sites: []core.KubeSpot{},
@@ -154,6 +157,10 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
 }
+
+// All réunit les services et les tâches : un volume, un secret ou une image
+// sert autant aux uns qu'aux autres.
+func (v View) All() []core.Service { return slices.Concat(v.Services, v.Tasks) }
 
 func (s *Store) View() View       { s.mu.Lock(); defer s.mu.Unlock(); return s.view }
 func (s *Store) Metrics() Metrics { s.mu.Lock(); defer s.mu.Unlock(); return s.metrics }
@@ -293,7 +300,7 @@ func (s *Store) RunService(ctx context.Context, id string, o core.ServiceOrder) 
 		return p.RunService(ctx, id, o)
 	}
 	view := s.View()
-	if err := droppable(view.Services, id, o.Volumes); err != nil {
+	if err := droppable(view.All(), id, o.Volumes); err != nil {
 		return err
 	}
 	// Une suppression commencée va au bout, même si le navigateur se ferme.
@@ -359,7 +366,7 @@ func (s *Store) DropVolume(ctx context.Context, node, name string) error {
 	if i < 0 {
 		return core.ErrNotFound
 	}
-	for _, x := range view.Services {
+	for _, x := range view.All() {
 		if slices.ContainsFunc(x.Mounts, func(m core.Mount) bool { return m.Type == "volume" && m.Source == name }) {
 			return core.Refusal("Le volume " + name + " sert à " + x.Name + ".")
 		}
@@ -399,6 +406,27 @@ func (s *Store) Draft(ctx context.Context, id string) (core.Draft, error) {
 		return core.Draft{}, err
 	}
 	return m.Draft(ctx, id)
+}
+
+func (s *Store) SaveTask(ctx context.Context, id string, o core.TaskOrder) (core.Created, error) {
+	p, err := s.leader()
+	if o.Kube {
+		p, err = s.gated()
+	}
+	if err != nil {
+		return core.Created{}, err
+	}
+	defer s.refreshSoon()
+	return p.SaveTask(ctx, id, o)
+}
+
+func (s *Store) TurnTask(ctx context.Context, id string, t core.TaskTurn) error {
+	p, err := s.owner(id)
+	if err != nil {
+		return err
+	}
+	defer s.refreshSoon()
+	return p.TurnTask(ctx, id, t)
 }
 
 func (s *Store) CreateService(ctx context.Context, o core.DraftOrder) (core.Created, error) {
@@ -873,6 +901,13 @@ func (s *Store) collectCluster(ctx context.Context) {
 			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
 		})
 		slices.Sort(v.Agents)
+		v.Tasks = []core.Service{}
+		v.Services = slices.DeleteFunc(v.Services, func(x core.Service) bool {
+			if x.Task != nil {
+				v.Tasks = append(v.Tasks, x)
+			}
+			return x.Task != nil
+		})
 	}
 
 	if found != nil {

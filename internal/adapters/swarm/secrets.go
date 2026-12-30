@@ -226,6 +226,9 @@ func (r *Reader) move(ctx context.Context, f family, id string) (bool, error) {
 			return false, nil
 		}
 		r.soften(ctx, &s, false)
+		if err := r.rest(ctx, &s); err != nil {
+			return false, err
+		}
 		_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromSpec})
 		if err == nil {
 			return true, nil

@@ -300,6 +300,8 @@ components:
           type: boolean
         service:
           type: boolean
+        task:
+          type: boolean
         update:
           type: boolean
       required:
@@ -308,8 +310,33 @@ components:
         - backup
         - night
         - server
+        - task
         - disk
         - delay
+      type: object
+    Chore:
+      additionalProperties: false
+      properties:
+        "on":
+          type: boolean
+        schedule:
+          maxLength: 100
+          minLength: 9
+          type: string
+        service:
+          maxLength: 128
+          type: string
+        untagged:
+          type: boolean
+        zone:
+          maxLength: 60
+          type: string
+      required:
+        - "on"
+        - schedule
+        - zone
+        - service
+        - untagged
       type: object
     CleanOrder:
       additionalProperties: false
@@ -860,6 +887,28 @@ components:
         - published
         - protocol
         - mode
+      type: object
+    Duty:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - sweep
+            - scan
+          type: string
+        last:
+          $ref: "#/components/schemas/Passed"
+        next:
+          format: date-time
+          type: string
+        plan:
+          $ref: "#/components/schemas/Chore"
+        running:
+          type: boolean
+      required:
+        - kind
+        - plan
+        - running
       type: object
     EngineOrder:
       additionalProperties: false
@@ -3159,6 +3208,25 @@ components:
         - target
         - name
       type: object
+    Passed:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        end:
+          format: date-time
+          type: string
+        good:
+          type: boolean
+        text:
+          type: string
+      required:
+        - at
+        - end
+        - good
+        - text
+      type: object
     PasskeyInfo:
       additionalProperties: false
       properties:
@@ -3822,6 +3890,8 @@ components:
             - starting
             - done
           type: string
+        task:
+          $ref: "#/components/schemas/Task"
         tasks:
           items:
             $ref: "#/components/schemas/ServiceTask"
@@ -4318,6 +4388,118 @@ components:
         - node
         - name
       type: object
+    Task:
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
+        command:
+          type: string
+        fixed:
+          type: boolean
+        hidden:
+          type: boolean
+        next:
+          format: date-time
+          type: string
+        retries:
+          format: int64
+          type: integer
+        runs:
+          items:
+            $ref: "#/components/schemas/TaskRun"
+          type: array
+        schedule:
+          type: string
+        shell:
+          type: boolean
+        zone:
+          type: string
+      required:
+        - schedule
+        - zone
+        - active
+        - retries
+        - command
+        - hidden
+        - shell
+        - fixed
+        - runs
+      type: object
+    TaskEdit:
+      additionalProperties: false
+      properties:
+        command:
+          maxLength: 4000
+          type: string
+        from:
+          pattern: ^[a-z0-9]{0,64}$
+          type: string
+        image:
+          maxLength: 400
+          minLength: 1
+          type: string
+        keep:
+          type: boolean
+        kube:
+          type: boolean
+        name:
+          maxLength: 63
+          minLength: 1
+          type: string
+        retries:
+          format: int64
+          maximum: 10
+          minimum: 0
+          type: integer
+        schedule:
+          maxLength: 100
+          type: string
+        shell:
+          type: boolean
+        stack:
+          maxLength: 63
+          type: string
+        zone:
+          maxLength: 60
+          type: string
+      required:
+        - name
+        - stack
+        - kube
+        - image
+        - command
+        - shell
+        - schedule
+        - zone
+        - retries
+      type: object
+    TaskRun:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        end:
+          format: date-time
+          type: string
+        id:
+          type: string
+        reason:
+          type: string
+        state:
+          enum:
+            - running
+            - done
+            - failed
+          type: string
+      required:
+        - id
+        - at
+        - end
+        - state
+        - reason
+      type: object
     Track:
       additionalProperties: false
       properties:
@@ -4481,6 +4663,10 @@ components:
           items:
             $ref: "#/components/schemas/KubeSpot"
           type: array
+        tasks:
+          items:
+            $ref: "#/components/schemas/Service"
+          type: array
         volumes:
           items:
             $ref: "#/components/schemas/Volume"
@@ -4497,6 +4683,7 @@ components:
         - orchestrators
         - nodes
         - services
+        - tasks
         - networks
         - volumes
         - secrets
@@ -5645,6 +5832,75 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Donner une adresse fixe à un service Kubernetes
+  /api/duties:
+    get:
+      operationId: duties
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Duty"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Entretien que Nexora fait seul
+  /api/duties/{kind}:
+    put:
+      operationId: duty-set
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - sweep
+              - scan
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Chore"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Régler un entretien
+  /api/duties/{kind}/run:
+    post:
+      operationId: duty-run
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - sweep
+              - scan
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Lancer un entretien tout de suite
   /api/health:
     get:
       operationId: health
@@ -7412,6 +7668,88 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Agir sur le cluster Swarm
+  /api/tasks:
+    post:
+      operationId: task-create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskEdit"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer une tâche
+  /api/tasks/{id}:
+    put:
+      operationId: task-update
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskEdit"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Modifier une tâche
+  /api/tasks/{id}/{turn}:
+    post:
+      operationId: task-turn
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - in: path
+          name: turn
+          required: true
+          schema:
+            enum:
+              - run
+              - pause
+              - resume
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Lancer, suspendre ou reprendre une tâche
   /api/view:
     get:
       operationId: view

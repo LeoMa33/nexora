@@ -116,6 +116,9 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - La clé des copies s'affiche depuis la même page. Gardez-la hors du serveur : sans Nexora et sans elle, les copies sont illisibles.
 - La copie est faite par un conteneur jetable, sans réseau, qui ne voit que le volume et le dossier de sauvegarde. Les dossiers du serveur montés dans un service ne sont pas copiés.
 - Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.
+- La page « Tâches » crée des travaux qui démarrent, finissent et s'arrêtent, à la demande ou à heure fixe. Dans Kubernetes ce sont des CronJob. Swarm n'a pas d'équivalent : c'est l'agent qui lance ces travaux à l'heure, donc un arrêt de l'application n'y change rien, mais un arrêt de l'agent si. Un passage manqué de plus d'une heure n'est pas rattrapé.
+- Nexora peut aussi nettoyer un registre installé ici et chercher les failles des images à heure fixe. Les deux sont inactifs au départ.
+- La page « Historique » garde les événements 90 jours, les mesures 31 jours et vos actions un an.
 - La page Alertes envoie un message sur Discord quand un service tombe en panne et quand il repart, quand Swarm annule une mise à jour, quand une sauvegarde échoue, quand un serveur ne répond plus ou quand son disque se remplit. L'adresse du webhook est chiffrée et n'est plus jamais affichée. Nexora tourne sur le serveur qu'il surveille : si ce serveur s'arrête entièrement, aucune alerte ne part.
 - Les messages partent d'un conteneur jetable dédié : ni le serveur ni l'agent de Nexora n'ont accès à Internet.
 - Créer ou modifier un service passe toujours par un aperçu des changements, puis une confirmation. Nexora ne touche pas aux réglages qu'il n'affiche pas, et refuse d'écraser une modification faite ailleurs entre-temps.

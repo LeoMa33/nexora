@@ -236,7 +236,7 @@ func (s *session) watches() []opener {
 	return []opener{
 		s.api.CoreV1().Pods(all).Watch, s.api.CoreV1().Services(all).Watch, s.api.CoreV1().PersistentVolumeClaims(all).Watch,
 		s.api.AppsV1().Deployments(all).Watch, s.api.AppsV1().StatefulSets(all).Watch, s.api.AppsV1().DaemonSets(all).Watch,
-		s.api.NetworkingV1().Ingresses(all).Watch,
+		s.api.NetworkingV1().Ingresses(all).Watch, s.api.BatchV1().CronJobs(all).Watch, s.api.BatchV1().Jobs(all).Watch,
 	}
 }
 

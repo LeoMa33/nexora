@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ const (
 	kindUpdate = "update" // nouvelle image, nombre de répliques, réglages
 	kindLife   = "life"   // création et suppression
 	kindServer = "server"
+	kindTask   = "task"
 
 	quiet = 2 * time.Minute // ce qui suit un changement en fait partie
 	gone  = 2 * time.Minute // un service absent moins longtemps n'est pas supprimé
@@ -127,6 +127,32 @@ func (m *memory) compare(v state.View, now time.Time) []found {
 		}
 		m.Services[key] = next
 	}
+	for _, s := range v.Tasks {
+		key := ServiceSubject(s)
+		here[key] = true
+		was, known := m.Services[key]
+		next := past{Name: s.Name, State: s.State, Image: s.Image, Crash: was.Crash}
+		if !known {
+			next.Crash = s.CreatedAt
+			if !first {
+				out = append(out, found{at: now, subject: key, name: s.Name, kind: kindLife, tone: "idle", text: "Tâche créée avec l'image " + s.Image})
+			}
+		}
+		// Les réussites restent sur la page des tâches : ici, elles noieraient le reste.
+		failed, reason := 0, ""
+		for _, r := range s.Task.Runs {
+			if r.State != "failed" || !r.End.After(cmp.Or(was.Crash, s.CreatedAt)) {
+				continue
+			}
+			if failed++; r.End.After(next.Crash) {
+				next.Crash, reason = r.End, r.Reason
+			}
+		}
+		if failed > 0 && (known || !first) {
+			out = append(out, found{at: next.Crash, subject: key, name: s.Name, kind: kindTask, tone: "bad", text: "La tâche a échoué. " + core.Explain(reason), count: failed})
+		}
+		m.Services[key] = next
+	}
 	for _, key := range slices.Sorted(maps.Keys(m.Services)) {
 		if here[key] {
 			continue
@@ -171,7 +197,7 @@ func step(was past, known bool, s core.Service, now time.Time) (past, []found) {
 		add(now, kindLife, "idle", "Créé avec l'image "+s.Image)
 	}
 	if crashes > 0 {
-		out = append(out, found{at: next.Crash, kind: kindCrash, tone: "warn", text: Explain(reason), count: crashes})
+		out = append(out, found{at: next.Crash, kind: kindCrash, tone: "warn", text: core.Explain(reason), count: crashes})
 	}
 	if !known {
 		if troubled(s.State) {
@@ -183,7 +209,7 @@ func step(was past, known bool, s core.Service, now time.Time) (past, []found) {
 	changed := false
 	switch {
 	case s.Undone && !was.Undone:
-		add(now, kindUpdate, "warn", "Mise à jour annulée. "+Explain(s.Issue))
+		add(now, kindUpdate, "warn", "Mise à jour annulée. "+core.Explain(s.Issue))
 		changed = true
 	case s.Image != was.Image:
 		add(now, kindUpdate, "good", "Passe de "+was.Image+" à "+s.Image)
@@ -218,7 +244,7 @@ func step(was past, known bool, s core.Service, now time.Time) (past, []found) {
 	}
 	why := ""
 	if crashes == 0 { // sinon l'arrêt noté juste avant le dit déjà
-		why = ". " + Explain(s.Issue)
+		why = ". " + core.Explain(s.Issue)
 	}
 	switch {
 	case s.State == core.StateStopped && was.State != core.StateStopped:
@@ -250,30 +276,6 @@ func replicas(n int) string {
 		return fmt.Sprintf("%d répliques", n)
 	}
 	return "1 réplique"
-}
-
-var exit = regexp.MustCompile(`(?:non-zero exit|exited with code|exit code)\D*(\d+)`)
-
-// Explain dit en clair pourquoi un conteneur s'est arrêté.
-func Explain(reason string) string {
-	m := exit.FindStringSubmatch(reason)
-	if m == nil {
-		return cmp.Or(strings.TrimSpace(reason), "Son conteneur s'est arrêté sans donner de raison")
-	}
-	if strings.Contains(reason, "unhealthy") {
-		return "Arrêté parce que son contrôle de santé échouait"
-	}
-	switch m[1] {
-	case "137":
-		return "Arrêté de force (code 137), souvent faute de mémoire"
-	case "139":
-		return "Son programme a planté (code 139)"
-	case "143":
-		return "Arrêté à la demande du système (code 143)"
-	case "126", "127":
-		return "Sa commande de démarrage est introuvable ou interdite (code " + m[1] + ")"
-	}
-	return "Son programme s'est arrêté en erreur (code " + m[1] + ")"
 }
 
 func length(d time.Duration) string {

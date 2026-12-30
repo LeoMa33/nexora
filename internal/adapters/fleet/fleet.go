@@ -148,6 +148,20 @@ func (f *Fleet) DropVolume(ctx context.Context, name string) error {
 	return f.Reader.DropVolume(ctx, name)
 }
 
+func (f *Fleet) SaveTask(ctx context.Context, id string, o core.TaskOrder) (core.Created, error) {
+	if o.Kube {
+		return f.kube.SaveTask(ctx, id, o)
+	}
+	return f.Reader.SaveTask(ctx, id, o)
+}
+
+func (f *Fleet) TurnTask(ctx context.Context, id string, t core.TaskTurn) error {
+	if f.kube.Has(id) {
+		return f.kube.TurnTask(ctx, id, t)
+	}
+	return f.Reader.TurnTask(ctx, id, t)
+}
+
 func (f *Fleet) LoginNPM(ctx context.Context, id string, l core.NPMLogin) (core.NPMAccess, error) {
 	return f.keeper(id).LoginNPM(ctx, id, l)
 }

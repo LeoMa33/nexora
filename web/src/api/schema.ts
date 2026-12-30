@@ -625,6 +625,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/duties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entretien que Nexora fait seul */
+        get: operations["duties"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duties/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Régler un entretien */
+        put: operations["duty-set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duties/{kind}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lancer un entretien tout de suite */
+        post: operations["duty-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1691,6 +1742,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Créer une tâche */
+        post: operations["task-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifier une tâche */
+        put: operations["task-update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/{turn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lancer, suspendre ou reprendre une tâche */
+        post: operations["task-turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/view": {
         parameters: {
             query?: never;
@@ -1849,7 +1951,15 @@ export interface components {
             night: boolean;
             server: boolean;
             service: boolean;
+            task: boolean;
             update: boolean;
+        };
+        Chore: {
+            on: boolean;
+            schedule: string;
+            service: string;
+            untagged: boolean;
+            zone: string;
         };
         CleanOrder: {
             cache: boolean;
@@ -2031,6 +2141,15 @@ export interface components {
             published: number;
             /** Format: int64 */
             target: number;
+        };
+        Duty: {
+            /** @enum {string} */
+            kind: "sweep" | "scan";
+            last?: components["schemas"]["Passed"];
+            /** Format: date-time */
+            next?: string;
+            plan: components["schemas"]["Chore"];
+            running: boolean;
         };
         EngineOrder: {
             before?: string[];
@@ -2834,6 +2953,14 @@ export interface components {
             target: number;
             to: string;
         };
+        Passed: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            end: string;
+            good: boolean;
+            text: string;
+        };
         PasskeyInfo: {
             /** Format: date-time */
             createdAt: string;
@@ -3058,6 +3185,7 @@ export interface components {
             stack: string;
             /** @enum {string} */
             state: "ok" | "degraded" | "down" | "stopped" | "updating" | "starting" | "done";
+            task?: components["schemas"]["Task"];
             tasks: components["schemas"]["ServiceTask"][];
             undone: boolean;
             /** Format: date-time */
@@ -3219,6 +3347,44 @@ export interface components {
             name: string;
             node: string;
         };
+        Task: {
+            active: boolean;
+            command: string;
+            fixed: boolean;
+            hidden: boolean;
+            /** Format: date-time */
+            next?: string;
+            /** Format: int64 */
+            retries: number;
+            runs: components["schemas"]["TaskRun"][];
+            schedule: string;
+            shell: boolean;
+            zone: string;
+        };
+        TaskEdit: {
+            command: string;
+            from?: string;
+            image: string;
+            keep?: boolean;
+            kube: boolean;
+            name: string;
+            /** Format: int64 */
+            retries: number;
+            schedule: string;
+            shell: boolean;
+            stack: string;
+            zone: string;
+        };
+        TaskRun: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            end: string;
+            id: string;
+            reason: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+        };
         Track: {
             from: string;
             id: string;
@@ -3273,6 +3439,7 @@ export interface components {
             seenAt: string;
             services: components["schemas"]["Service"][];
             sites: components["schemas"]["KubeSpot"][];
+            tasks: components["schemas"]["Service"][];
             volumes: components["schemas"]["Volume"][];
             works: components["schemas"]["LinkWork"][];
         };
@@ -4692,6 +4859,97 @@ export interface operations {
                 "application/json": components["schemas"]["DoorInBody"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    duties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Duty"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "duty-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "sweep" | "scan";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Chore"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "duty-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "sweep" | "scan";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -7035,6 +7293,104 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClusterAnswer"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "task-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "task-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "task-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                turn: "run" | "pause" | "resume";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

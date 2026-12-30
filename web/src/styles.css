@@ -1446,6 +1446,19 @@ button.link {
   color: var(--link);
   text-decoration: underline;
 }
+button.link.quiet {
+  color: inherit;
+  text-decoration: none;
+  text-align: left;
+}
+button.link.quiet:hover {
+  text-decoration: underline;
+}
+small.wrap,
+dialog .check small,
+dialog td small {
+  white-space: normal;
+}
 .caution {
   pointer-events: none;
 }

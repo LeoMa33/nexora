@@ -44,6 +44,7 @@ const maxSecret = 500 << 10
 // Cluster est l'orchestrateur vu par l'agent.
 type Cluster interface {
 	core.ClusterReader
+	core.TaskKeeper
 	core.SecretWriter
 	core.ConfigKeeper
 	core.Operator
@@ -96,6 +97,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/networks/{id}/{way}/{service}", a.attachment)
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
+	mux.HandleFunc("POST /v1/tasks", a.saveTask)
+	mux.HandleFunc("PUT /v1/tasks/{id}", a.saveTask)
+	mux.HandleFunc("POST /v1/tasks/{id}/{turn}", a.turnTask)
 	mux.HandleFunc("POST /v1/volumes", a.newVolume)
 	mux.HandleFunc("DELETE /v1/volumes/{name}", a.dropVolume)
 	mux.HandleFunc("GET /v1/swarm", a.swarm)
@@ -716,6 +720,21 @@ func (a *Agent) newVolume(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		respond(w, struct{}{}, a.reader.CreateVolume(ctx, in))
 	}
+}
+
+func (a *Agent) saveTask(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.TaskOrder](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.SaveTask(ctx, r.PathValue("id"), in)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) turnTask(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer cancel()
+	respond(w, struct{}{}, a.reader.TurnTask(ctx, r.PathValue("id"), core.TaskTurn(r.PathValue("turn"))))
 }
 
 func (a *Agent) dropVolume(w http.ResponseWriter, r *http.Request) {

@@ -323,6 +323,10 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 	if out.Issue = paused; out.Issue == "" && out.State != core.StateOK && out.State != core.StateStopped {
 		out.Issue = reason
 	}
+	if replicas.Job {
+		out.Task = taskOf(s, tasks, now)
+		out.State, out.Issue = out.Task.State(out.Tasks)
+	}
 	return out
 }
 

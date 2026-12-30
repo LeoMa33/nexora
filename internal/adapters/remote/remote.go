@@ -298,6 +298,19 @@ func (c *Client) Draft(ctx context.Context, id string) (core.Draft, error) {
 	return fetch[core.Draft](ctx, c, "/v1/services/"+url.PathEscape(id)+"/draft")
 }
 
+// SaveTask crée une tâche si id est vide.
+func (c *Client) SaveTask(ctx context.Context, id string, o core.TaskOrder) (core.Created, error) {
+	if id == "" {
+		return send[core.Created](ctx, c, http.MethodPost, "/v1/tasks", o)
+	}
+	return send[core.Created](ctx, c, http.MethodPut, "/v1/tasks/"+url.PathEscape(id), o)
+}
+
+func (c *Client) TurnTask(ctx context.Context, id string, t core.TaskTurn) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/"+url.PathEscape(string(t)), nil)
+	return err
+}
+
 func (c *Client) CreateService(ctx context.Context, o core.DraftOrder) (core.Created, error) {
 	return send[core.Created](ctx, c, http.MethodPost, "/v1/services", o)
 }

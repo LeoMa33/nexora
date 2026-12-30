@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { api, messageOf, type Service, unwrap, type View } from '../api/client'
 import { ago, dateTime } from '../lib/format'
+import { everyone } from '../lib/infra'
 import { Combo } from '../ui/Combo'
 import { Dialog, Failure, ServiceLogo } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
@@ -11,7 +12,7 @@ import { Diff } from './objects'
 type Config = View['configs'][number]
 
 export const readersOf = (view: View, config: Config) =>
-  view.services.filter((s) => s.configs.some((f) => f.name === config.name))
+  everyone(view).filter((s) => s.configs.some((f) => f.name === config.name))
 
 /** Modifie un fichier de configuration. Chaque enregistrement crée une version. */
 export function ConfigDialog({ view, config, onClose }: { view: View; config: Config; onClose: () => void }) {
@@ -118,7 +119,7 @@ export function ConfigDialog({ view, config, onClose }: { view: View; config: Co
 
 /** Relance avec la dernière version les services qui lisent encore l'ancienne. */
 export const ApplyConfig = ({ view, config, onClose }: { view: View; config: Config; onClose: () => void }) => {
-  const [users] = useState(() => view.services.filter((s) => config.outdated.includes(s.id)))
+  const [users] = useState(() => everyone(view).filter((s) => config.outdated.includes(s.id)))
   return <Apply config={config} users={users} onClose={onClose} />
 }
 

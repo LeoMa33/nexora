@@ -22,6 +22,7 @@ const NAV = [
   [
     ['/services', 'services', 'Services'],
     ['/stacks', 'stacks', 'Stacks'],
+    ['/taches', 'tasks', 'Tâches'],
     ['/reseaux', 'networks', 'Réseaux'],
     ['/acces', 'access', 'Accès'],
     ['/domaines', 'domains', 'Domaines'],
@@ -82,6 +83,7 @@ function Nav() {
   const bad = view?.services.filter(troubled).length ?? 0
   const count: Record<string, number | undefined> = {
     '/services': view?.services.length,
+    '/taches': view?.tasks.length,
     '/stacks': new Set(view?.services.map((s) => s.stack).filter(Boolean)).size,
   }
   const linked = view?.orchestrators.some((o) => o.kind === 'kubernetes')

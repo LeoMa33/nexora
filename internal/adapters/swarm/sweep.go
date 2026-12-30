@@ -257,6 +257,10 @@ func (r *Reader) collect(ctx context.Context, h shelfHouse, untagged, dry bool) 
 		j.labels = h.labels()
 	}
 	out, problems, code, err := r.job(ctx, j)
+	// Un registre qui n'a jamais reçu d'image n'a pas encore ce dossier.
+	if err == nil && code != 0 && strings.Contains(problems, "Path not found: /docker/registry/v2/repositories") {
+		return "", nil
+	}
 	if err == nil && code != 0 {
 		slog.Error("nettoyer un registre", "code", code, "erreur", problems)
 		err = core.Refusal("Le nettoyeur du registre a échoué : " + lastLine(problems))

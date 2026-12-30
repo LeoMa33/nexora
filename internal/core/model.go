@@ -91,7 +91,9 @@ type Service struct {
 	// Exposes liste les ports annoncés par l'image, si elle est connue ici.
 	Exposes []int `json:"exposes"`
 	// Lost liste les réglages de Nexora que le service n'a plus.
-	Lost      []Lost    `json:"lost"`
+	Lost []Lost `json:"lost"`
+	// Task n'est rempli que pour un travail qui finit.
+	Task      *Task     `json:"task,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

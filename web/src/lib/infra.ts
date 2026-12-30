@@ -49,6 +49,8 @@ function colorsOf(all: Iterable<string>, rank: (name: string) => number = () => 
 const ownName = (name: string) => name === 'nexora' || name.startsWith('nexora_')
 /** Ce qui fait marcher Nexora ne se modifie pas depuis Nexora. */
 export const isOwn = (x: { name: string; stack: string }) => x.stack === 'nexora' || ownName(x.name)
+/** Les services, puis les tâches : tout ce qui se sert d'un volume, d'un secret ou d'un réseau. */
+export const everyone = (view: View) => [...view.services, ...view.tasks]
 export const isKube = (s: Service) => s.orchestrator === 'kubernetes'
 /** Ce qui se relie ou se publie depuis Nexora. */
 export const linkable = (s: Service) => !isOwn(s)

@@ -259,8 +259,8 @@ func (k *Keeper) notice(ctx context.Context, v state.View, now time.Time) error 
 }
 
 func record(ctx context.Context, q *db.Queries, e found) error {
-	if e.kind == kindCrash {
-		last, err := q.LastEvent(ctx, db.LastEventParams{Subject: e.subject, Kind: kindCrash})
+	if e.kind == kindCrash || e.kind == kindTask {
+		last, err := q.LastEvent(ctx, db.LastEventParams{Subject: e.subject, Kind: e.kind})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

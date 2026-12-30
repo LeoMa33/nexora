@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { api, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, dateTime, plural } from '../lib/format'
-import { isDatabase, isKube, isOwn, spaceOf } from '../lib/infra'
+import { everyone, isDatabase, isKube, isOwn, spaceOf } from '../lib/infra'
 import { Combo } from '../ui/Combo'
 import { Dialog, Field, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
@@ -14,7 +14,7 @@ type Secret = View['secrets'][number]
 type Pending = { secret: Secret; only: 'apply' | 'replace' }
 
 const usersOf = (view: View, secret: Secret) =>
-  view.services.filter((s) => s.secrets.some((f) => f.name === secret.name))
+  everyone(view).filter((s) => s.secrets.some((f) => f.name === secret.name))
 
 export function Secrets() {
   const view = useLive((s) => s.view)
@@ -250,7 +250,10 @@ function SecretDialog({ view, secret, only, onClose }: Pending & { view: View; o
   const applying = only === 'apply'
   // Figer la liste à l'ouverture : elle change pendant les relances.
   const [users] = useState(() =>
-    applying ? view.services.filter((s) => secret.outdated.includes(s.id)) : usersOf(view, secret),
+    applying
+      ? everyone(view).filter((s) => secret.outdated.includes(s.id))
+      : // Kubernetes donne la nouvelle valeur au prochain passage d'une tâche.
+        usersOf(view, secret).filter((s) => !(s.task && isKube(s))),
   )
   const [chosen, setChosen] = useState(() => users.map((s) => s.id))
   const [value, setValue] = useState('')

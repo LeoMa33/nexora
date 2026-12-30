@@ -6,6 +6,7 @@ import { plural } from '../lib/format'
 import {
   bridged,
   entryLabel,
+  everyone,
   impactOf,
   isDatabase,
   isKube,
@@ -739,7 +740,9 @@ export function ActionDialog({
   const data = s.mounts.filter((m) => m.type === 'volume' && m.source)
   const volumes = [...new Set(data.map((m) => m.source))]
   const sharers = (v: string) =>
-    view?.services.filter((x) => x.id !== s.id && x.mounts.some((m) => m.type === 'volume' && m.source === v)) ?? []
+    view
+      ? everyone(view).filter((x) => x.id !== s.id && x.mounts.some((m) => m.type === 'volume' && m.source === v))
+      : []
   const own = volumes.filter((v) => sharers(v).length === 0)
   const common = volumes.filter((v) => sharers(v).length > 0)
   const run = useSensitive({

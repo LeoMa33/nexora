@@ -143,7 +143,7 @@ func outdated(changed time.Time, name string, services []core.Service, first map
 	out := []string{}
 	for _, x := range services {
 		at, ok := first[x.ID]
-		if ok && at.Before(changed) && slices.ContainsFunc(read(x), func(f core.FileRef) bool { return f.Name == name }) {
+		if ok && x.Task == nil && at.Before(changed) && slices.ContainsFunc(read(x), func(f core.FileRef) bool { return f.Name == name }) {
 			out = append(out, x.ID)
 		}
 	}

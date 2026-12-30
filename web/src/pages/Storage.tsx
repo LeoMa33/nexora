@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type Schemas, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, dateTime, plural } from '../lib/format'
-import { isKube, isOwn, isProxy, spaceOf } from '../lib/infra'
+import { everyone, isKube, isOwn, isProxy, spaceOf } from '../lib/infra'
 import { Combo } from '../ui/Combo'
 import { Dialog, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
@@ -65,7 +65,7 @@ export function Storage() {
     refresh()
   }
   const claims = view.volumes.filter((v) => v.kube)
-  const binds = view.services.flatMap((s) =>
+  const binds = everyone(view).flatMap((s) =>
     s.mounts.filter((m) => m.type === 'bind').map((m) => ({ ...m, service: s })),
   )
   return (
@@ -345,7 +345,7 @@ function DropVolume({ volume: v, onClose }: { volume: Target & { copies: number 
 }
 
 const usersOf = (view: View, t: Target) =>
-  view.services.filter((s) => s.mounts.some((m) => m.type === 'volume' && m.source === t.name))
+  everyone(view).filter((s) => s.mounts.some((m) => m.type === 'volume' && m.source === t.name))
 
 /** Ce que la nuit copie, comme le serveur en décide. */
 const inNight = (v: Row, report: Report) =>

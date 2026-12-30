@@ -44,7 +44,9 @@ type Choice struct {
 	// Night envoie aussi le bilan d'une nuit réussie.
 	Night  bool `json:"night"`
 	Server bool `json:"server"`
-	Disk   bool `json:"disk"`
+	// Task couvre les tâches planifiées et l'entretien fait par Nexora.
+	Task bool `json:"task"`
+	Disk bool `json:"disk"`
 	// Delay est le nombre de minutes qu'une panne doit durer avant l'alerte.
 	Delay int `json:"delay" minimum:"0" maximum:"60"`
 }
@@ -65,6 +67,7 @@ const (
 	kindService kind = "service"
 	kindUpdate  kind = "update"
 	kindServer  kind = "server"
+	kindTask    kind = "task"
 	kindDisk    kind = "disk"
 )
 
@@ -117,7 +120,7 @@ type Keeper struct {
 }
 
 func (k *Keeper) plan(ctx context.Context) (Choice, error) {
-	p := Choice{Service: true, Update: true, Backup: true, Server: true, Disk: true, Delay: 2}
+	p := Choice{Service: true, Update: true, Backup: true, Server: true, Task: true, Disk: true, Delay: 2}
 	raw, err := k.Store.GetSetting(ctx, keyPlan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
@@ -233,9 +236,25 @@ func (k *Keeper) Backup(ctx context.Context, title, text string, good bool) {
 	if good {
 		tone = core.ToneGood
 	}
+	k.tell(title, text, tone)
+}
+
+// Duty annonce un entretien raté ou une découverte.
+func (k *Keeper) Duty(ctx context.Context, title, text string, good bool) {
+	p, err := k.plan(ctx)
+	if err != nil || good || !p.Task {
+		return
+	}
+	if hook, err := k.webhook(ctx); err != nil || hook == "" {
+		return
+	}
+	k.tell(title, text, core.ToneWarn)
+}
+
+func (k *Keeper) tell(title, text string, tone core.Tone) {
 	k.mu.Lock()
+	defer k.mu.Unlock()
 	k.mem.push(core.Notice{Title: title, Text: text, Tone: tone, At: time.Now()})
-	k.mu.Unlock()
 }
 
 func (m *memory) push(n core.Notice) {
@@ -363,6 +382,15 @@ func look(v state.View, m state.Metrics, open map[string]incident, now time.Time
 				add("update/"+s.ID, trouble{kindUpdate, core.Notice{Title: "Mise à jour de " + s.Name + " annulée", Text: s.Issue, Tone: core.ToneWarn}, ""})
 			}
 		}
+		for _, s := range v.Tasks {
+			key := "task/" + s.ID
+			seen[key] = true
+			// Pendant un nouveau passage, le verdict du précédent tient toujours.
+			runs := slices.DeleteFunc(slices.Clone(s.Task.Runs), func(r core.TaskRun) bool { return r.State == "running" })
+			if len(runs) > 0 && runs[0].State == "failed" {
+				add(key, trouble{kindTask, core.Notice{Title: "La tâche " + s.Name + " a échoué", Text: runs[0].Reason, Tone: core.ToneBad}, "La tâche " + s.Name + " réussit de nouveau"})
+			}
+		}
 		for _, n := range v.Nodes {
 			u, ok := m.Nodes[n.ID]
 			if !ok || u.DiskTotal <= 0 || now.Sub(m.At) > 5*time.Minute {
@@ -406,6 +434,8 @@ func (p Choice) wants(k kind) bool {
 		return p.Update
 	case kindServer:
 		return p.Server
+	case kindTask:
+		return p.Task
 	case kindDisk:
 		return p.Disk
 	}
@@ -422,8 +452,8 @@ func (m *memory) step(p Choice, found map[string]trouble, alive func(string) pre
 		}
 		i.Clear, i.Good = time.Time{}, t.good
 		wait := time.Duration(p.Delay) * time.Minute
-		if t.Kind == kindUpdate {
-			wait = 0 // Swarm a déjà tranché
+		if t.Kind == kindUpdate || t.Kind == kindTask {
+			wait = 0 // c'est déjà un verdict
 		}
 		if !i.Told && p.wants(t.Kind) && now.Sub(i.Since) >= wait {
 			i.Told = true

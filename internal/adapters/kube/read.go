@@ -43,6 +43,7 @@ type load struct {
 	stalled        string // raison donnée quand un déploiement n'avance plus
 	mode           string
 	cut            string // pourquoi une relance coupe, le cas échéant
+	task           *core.Task
 }
 
 func (l load) id() string { return idOf(l.uid) }
@@ -85,6 +86,7 @@ type raw struct {
 	states   *appsv1.StatefulSetList
 	daemons  *appsv1.DaemonSetList
 	jobs     *batchv1.JobList
+	crons    *batchv1.CronJobList
 	entries  *netv1.IngressList
 	version  string
 	routes   map[types.UID][]core.Route // par pod de NPM
@@ -126,6 +128,7 @@ func (s *session) read(ctx context.Context) (result, error) {
 			return
 		},
 		func() (err error) { in.jobs, err = s.api.BatchV1().Jobs(all).List(ctx, any); return },
+		func() (err error) { in.crons, err = s.api.BatchV1().CronJobs(all).List(ctx, any); return },
 	)
 	if err != nil {
 		return result{}, err
@@ -192,6 +195,11 @@ func assemble(in raw, now time.Time) result {
 		if o := metav1.GetControllerOf(&s); o != nil {
 			owner[s.UID] = o.UID
 			history[o.UID] = append(history[o.UID], s)
+		}
+	}
+	for _, j := range in.jobs.Items {
+		if o := metav1.GetControllerOf(&j); o != nil {
+			owner[j.UID] = o.UID
 		}
 	}
 	pods := map[types.UID][]corev1.Pod{}
@@ -415,7 +423,19 @@ func loadsOf(in raw) []load {
 	for _, j := range in.jobs.Items {
 		// Les passages d'une tâche planifiée ne sont pas des services.
 		if metav1.GetControllerOf(&j) == nil {
-			add("Job", j.ObjectMeta, j.Spec.Template, j.Spec.Selector, load{mode: "replicated-job", desired: count(j.Spec.Completions), completed: int(j.Status.Succeeded)})
+			add("Job", j.ObjectMeta, j.Spec.Template, j.Spec.Selector, load{mode: "replicated-job", desired: count(j.Spec.Completions), completed: int(j.Status.Succeeded), task: jobTask(j, in.pods.Items)})
+		}
+	}
+	if in.crons != nil {
+		for _, c := range in.crons.Items {
+			mine := []batchv1.Job{}
+			for _, j := range in.jobs.Items {
+				if o := metav1.GetControllerOf(&j); o != nil && o.UID == c.UID {
+					mine = append(mine, j)
+				}
+			}
+			t := c.Spec.JobTemplate.Spec.Template
+			add("CronJob", c.ObjectMeta, t, &metav1.LabelSelector{MatchLabels: t.Labels}, load{mode: "replicated-job", desired: 1, task: cronTask(c, mine, in.pods.Items, time.Now())})
 		}
 	}
 	for _, p := range in.pods.Items {
@@ -535,6 +555,9 @@ func mapLoad(l load, pods []corev1.Pod, now time.Time) core.Service {
 		out.Relaunch.Mode = core.RelaunchBrief
 	}
 	state(l, pods, now, &out)
+	if out.Task = l.task; out.Task != nil {
+		out.State, out.Issue = out.Task.State(out.Tasks)
+	}
 	return out
 }
 

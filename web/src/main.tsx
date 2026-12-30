@@ -27,6 +27,7 @@ import { Registries } from './pages/Registries'
 import { Secrets } from './pages/Secrets'
 import { Security } from './pages/Security'
 import { Storage } from './pages/Storage'
+import { Tasks } from './pages/Tasks'
 import { Shell } from './Shell'
 import { Page } from './ui/parts'
 
@@ -111,6 +112,7 @@ const router = createRouter({
       page('/historique', History),
       page('/services', Services),
       page('/stacks', Stacks),
+      page('/taches', Tasks),
       page('/reseaux', Networks),
       page('/stockage', Storage),
       page('/secrets', Secrets),

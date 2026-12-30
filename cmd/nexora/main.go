@@ -29,6 +29,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/clustercopy"
 	"github.com/LeoMa33/nexora/internal/composefile"
 	"github.com/LeoMa33/nexora/internal/discord"
+	"github.com/LeoMa33/nexora/internal/duty"
 	"github.com/LeoMa33/nexora/internal/engine"
 	"github.com/LeoMa33/nexora/internal/firewall"
 	"github.com/LeoMa33/nexora/internal/flaws"
@@ -216,6 +217,7 @@ func runAgent(ctx context.Context) error {
 	a := agent.New(all)
 	go a.Run(ctx)
 	go reader.Keep(ctx)
+	go reader.Plan(ctx)
 	reader.Mend(ctx)
 	defer all.Settle()
 	srv := &http.Server{Addr: env("NEXORA_LISTEN", ":7601"), Handler: a.Handler(), TLSConfig: conf, ReadHeaderTimeout: 5 * time.Second}
@@ -262,6 +264,8 @@ func runServer(ctx context.Context) error {
 	go cluster.Run(ctx)
 	past := &history.Keeper{Store: st, Infra: infra}
 	go past.Run(ctx)
+	duties := &duty.Keeper{Store: st, Infra: infra, Scans: scans, Alert: alerts.Duty, Record: accounts.Record}
+	go duties.Loop(ctx)
 
 	var hosts []string
 	for h := range strings.SplitSeq(os.Getenv("NEXORA_HOSTS"), ",") {
@@ -269,7 +273,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: book, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, History: past, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: book, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, History: past, Duties: duties, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}
