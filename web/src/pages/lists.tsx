@@ -3,12 +3,12 @@ import { type ReactNode, useState } from 'react'
 import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, dateTime, percent, plural } from '../lib/format'
-import { isOwn, type Network, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
+import { isOwn, type Network, NO_STACK, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
 import { ActionDialog, DropNetwork, NetworkDialog } from './manage'
 
-const ServiceLink = ({ service }: { service: Service }) => (
+export const ServiceLink = ({ service }: { service: Service }) => (
   <Link to="/" search={{ service: service.id }}>
     {service.name}
   </Link>
@@ -16,14 +16,11 @@ const ServiceLink = ({ service }: { service: Service }) => (
 export const StackName = ({ view, name }: { view: View; name: string }) =>
   name ? (
     <span className="cell">
-      <Dot color={stackColors(view).get(name) ?? ''} /> {name}
+      <Dot color={stackColors(view).get(name) ?? NO_STACK} /> {name}
     </span>
   ) : (
     <span className="mute">aucune</span>
   )
-
-/** Docker nomme par 64 caractères un volume créé sans nom. */
-const anonymous = (name: string) => /^[0-9a-f]{64}$/.test(name)
 
 /** Les services qui utilisent une ressource, sous forme de liens. */
 export function Users({ services }: { services: Service[] }): ReactNode {
@@ -364,65 +361,6 @@ export function Networks() {
         />
       )}
       {dropping && <DropNetwork network={dropping} onClose={() => setDropping(undefined)} />}
-    </Page>
-  )
-}
-
-export function Storage() {
-  const view = useLive((s) => s.view)
-  if (!view) return null
-  const binds = view.services.flatMap((s) =>
-    s.mounts.filter((m) => m.type === 'bind').map((m) => ({ ...m, service: s })),
-  )
-  return (
-    <Page title="Stockage" intro="Les volumes gardent les données quand un service est remplacé.">
-      <Table
-        rows={[...view.volumes].sort((a, b) => Number(anonymous(a.name)) - Number(anonymous(b.name)))}
-        id={(v) => v.nodeId + v.name}
-        empty="Aucun volume sur ces serveurs."
-        columns={[
-          {
-            label: 'Volume',
-            width: '34%',
-            cell: (v) =>
-              anonymous(v.name) ? (
-                <span className="mono mute" title={v.name}>
-                  anonyme {v.name.slice(0, 12)}
-                </span>
-              ) : (
-                <b className="mono">{v.name}</b>
-              ),
-          },
-          { label: 'Stack', cell: (v) => <StackName view={view} name={v.stack} /> },
-          { label: 'Serveur', cell: (v) => view.nodes.find((n) => n.id === v.nodeId)?.name ?? '' },
-          { label: 'Type', cell: (v) => (v.driver === 'local' ? 'disque du serveur' : v.driver) },
-          {
-            label: 'Utilisé par',
-            width: '26%',
-            cell: (v) => (
-              <Users
-                services={view.services.filter((s) => s.mounts.some((m) => m.type === 'volume' && m.source === v.name))}
-              />
-            ),
-          },
-        ]}
-      />
-      {binds.length > 0 && (
-        <section>
-          <h2>Dossiers du serveur</h2>
-          <Table
-            rows={binds}
-            id={(b) => b.service.id + b.target}
-            empty=""
-            columns={[
-              { label: 'Dossier', cell: (b) => <span className="mono">{b.source}</span> },
-              { label: 'Dans le service', cell: (b) => <span className="mono">{b.target}</span> },
-              { label: 'Droits', cell: (b) => (b.readOnly ? 'lecture' : 'lecture et écriture') },
-              { label: 'Service', cell: (b) => <ServiceLink service={b.service} /> },
-            ]}
-          />
-        </section>
-      )}
     </Page>
   )
 }

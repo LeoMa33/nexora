@@ -44,3 +44,8 @@ type Session struct {
 	SeenAt    int64
 	FreshAt   int64
 }
+
+type Setting struct {
+	Name  string
+	Value []byte
+}

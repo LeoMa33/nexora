@@ -17,8 +17,9 @@ import { Login, Setup } from './pages/Gate'
 import { Import } from './pages/Import'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
-import { Networks, Servers, Services, Stacks, Storage } from './pages/lists'
+import { Networks, Servers, Services, Stacks } from './pages/lists'
 import { Secrets } from './pages/Secrets'
+import { Storage } from './pages/Storage'
 import { Shell } from './Shell'
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)

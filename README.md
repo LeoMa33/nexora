@@ -67,7 +67,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 | Service | Rôle | Accès |
 | --- | --- | --- |
-| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les services, les secrets et les domaines de NPM. |
+| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les services, les secrets, les domaines de NPM et les sauvegardes. |
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
 | `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
 
@@ -90,6 +90,11 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - À l'import, un port ouvert seulement sur `127.0.0.1` reste fermé : Swarm l'ouvrirait à tout Internet.
 - Un service Swarm supprimé peut être recréé avec ses derniers réglages depuis la liste des services.
 - Ces réglages sont écrits dans `/var/lib/nexora/save` sur le serveur, avec un fichier à jour par stack Swarm (`stacks/<stack>.yml`) que `docker stack deploy` lit sans Nexora. Les versions précédentes restent dans `stacks/anciens`. Seul root peut lire ces fichiers : ils contiennent les valeurs des variables, mais jamais celles des secrets.
+- La page « Stockage » copie les volumes chaque nuit et à la demande, avec [restic](https://restic.net). Les copies sont chiffrées et n'occupent que la place des changements. Elles vont dans `/var/lib/nexora/save/volumes`, sur le même disque : elles protègent d'une erreur, pas de la perte du serveur.
+- À la fin d'une copie, les services du volume sont mis en pause quelques secondes, 20 au plus, pour que les données soient cohérentes. Nginx Proxy Manager n'est jamais mis en pause.
+- Restaurer un volume arrête ses services, copie d'abord l'état actuel, puis redémarre les services. Si la restauration échoue, le volume revient à son état précédent.
+- La clé des copies s'affiche depuis la même page. Gardez-la hors du serveur : sans Nexora et sans elle, les copies sont illisibles.
+- La copie est faite par un conteneur jetable, sans réseau, qui ne voit que le volume et le dossier de sauvegarde. Les dossiers du serveur montés dans un service ne sont pas copiés.
 - Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.
 - Créer ou modifier un service passe toujours par un aperçu des changements, puis une confirmation. Nexora ne touche pas aux réglages qu'il n'affiche pas, et refuse d'écraser une modification faite ailleurs entre-temps.
 - Pendant la saisie, des conseils signalent les risques courants : base ouverte sur Internet, mot de passe en clair, données hors d'un volume, version non fixée. La plupart se corrigent en un clic.

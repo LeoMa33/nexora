@@ -70,6 +70,7 @@ type Peer interface {
 	core.Keeper
 	core.Importer
 	core.DomainKeeper
+	core.VaultKeeper
 	Close()
 }
 
@@ -149,6 +150,18 @@ func (s *Store) owner(id string) (*peer, error) {
 	}
 	s.mu.Unlock()
 	return s.leader()
+}
+
+// Vault trouve l'agent qui garde les sauvegardes d'un serveur.
+func (s *Store) Vault(node string) (core.VaultKeeper, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.peers {
+		if p.report != nil && p.report.NodeID == node {
+			return p, nil
+		}
+	}
+	return nil, core.Refusal("L'agent de ce serveur ne répond pas.")
 }
 
 func (s *Store) leader() (*peer, error) {

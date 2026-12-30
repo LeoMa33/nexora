@@ -20,12 +20,14 @@ import (
 	"github.com/LeoMa33/nexora/internal/agent"
 	"github.com/LeoMa33/nexora/internal/api"
 	"github.com/LeoMa33/nexora/internal/auth"
+	"github.com/LeoMa33/nexora/internal/backup"
 	"github.com/LeoMa33/nexora/internal/gate"
 	"github.com/LeoMa33/nexora/internal/install"
 	"github.com/LeoMa33/nexora/internal/pki"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store"
+	"github.com/LeoMa33/nexora/internal/vault"
 	"github.com/LeoMa33/nexora/web"
 )
 
@@ -38,7 +40,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, versions
+Rôles lancés par Nexora : server, agent, gate, versions, vault
 `
 
 func main() {
@@ -83,6 +85,8 @@ func run(ctx context.Context, args []string) error {
 		return gate.Run(ctx, *listen, *socket)
 	case "versions":
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
+	case "vault":
+		return vault.Serve(ctx, os.Stdin, os.Stdout)
 	case "health":
 		return health(ctx)
 	case "openapi":
@@ -115,6 +119,8 @@ func runAgent(ctx context.Context) error {
 	a := agent.New(reader)
 	go a.Run(ctx)
 	go reader.Keep(ctx)
+	reader.Mend(ctx)
+	defer reader.Settle()
 	srv := &http.Server{Addr: env("NEXORA_LISTEN", ":7601"), Handler: a.Handler(), TLSConfig: conf, ReadHeaderTimeout: 5 * time.Second}
 	slog.Info("agent prêt", "adresse", srv.Addr, "version", version)
 	return serve(ctx, srv, func() error { return srv.ListenAndServeTLS("", "") })
@@ -148,6 +154,8 @@ func runServer(ctx context.Context) error {
 
 	infra := state.New(lookup(env("NEXORA_AGENTS", "tasks.nexora_agent:7601")), func(addr string) state.Peer { return remote.New(addr, conf) })
 	go infra.Run(ctx)
+	backups := &backup.Keeper{Store: st, Seal: seal, Infra: infra, Record: accounts.Record}
+	go backups.Run(ctx)
 
 	var hosts []string
 	for h := range strings.SplitSeq(os.Getenv("NEXORA_HOSTS"), ",") {
@@ -155,7 +163,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

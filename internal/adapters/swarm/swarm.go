@@ -44,6 +44,7 @@ type Reader struct {
 
 	secrets secretWork
 	memory  *memory
+	vault   vaultWork
 }
 
 func New() (*Reader, error) {

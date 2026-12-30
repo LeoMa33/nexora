@@ -51,6 +51,7 @@ var (
 	_ core.Keeper        = (*Client)(nil)
 	_ core.Importer      = (*Client)(nil)
 	_ core.DomainKeeper  = (*Client)(nil)
+	_ core.VaultKeeper   = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -239,6 +240,22 @@ func (c *Client) SwitchDomain(ctx context.Context, service, token string, id int
 func (c *Client) DropDomain(ctx context.Context, service, token string, id int) error {
 	_, err := send[struct{}](ctx, c, http.MethodPost, npmPath(service, "drop/"+strconv.Itoa(id)), token)
 	return err
+}
+
+func (c *Client) Vault(ctx context.Context, password string) (core.Vault, error) {
+	return send[core.Vault](ctx, c, http.MethodPost, "/v1/vault/list", password)
+}
+
+func (c *Client) Backup(ctx context.Context, o core.VaultOrder) (int64, error) {
+	return send[int64](ctx, c, http.MethodPost, "/v1/vault/backup", o)
+}
+
+func (c *Client) RestoreVolume(ctx context.Context, o core.RestoreVolume) (int64, error) {
+	return send[int64](ctx, c, http.MethodPost, "/v1/vault/restore", o)
+}
+
+func (c *Client) VaultStatus(ctx context.Context) (core.VaultStatus, error) {
+	return fetch[core.VaultStatus](ctx, c, "/v1/vault/status")
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {

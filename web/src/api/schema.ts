@@ -141,6 +141,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** État des sauvegardes */
+        get: operations["backups"];
+        put?: never;
+        /** Sauvegarder maintenant */
+        post: operations["backup-start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Supprimer des sauvegardes */
+        post: operations["backup-drop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reprendre la clé d'une autre installation */
+        put: operations["backup-adopt"];
+        /** Afficher la clé des sauvegardes */
+        post: operations["backup-key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Régler la sauvegarde de nuit */
+        put: operations["backup-plan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restaurer un volume */
+        post: operations["backup-restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -693,6 +780,20 @@ export interface components {
             passkeys: components["schemas"]["PasskeyInfo"][];
             sessions: components["schemas"]["OpenSession"][];
         };
+        BackupDrop: {
+            snapshots: string[];
+            volume: components["schemas"]["Target"];
+        };
+        BackupKey: {
+            key: string;
+        };
+        BackupRestore: {
+            snapshot: string;
+            volume: components["schemas"]["Target"];
+        };
+        BackupStart: {
+            volumes: components["schemas"]["Target"][];
+        };
         Ceremony: {
             id: string;
             options: unknown;
@@ -860,6 +961,11 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        Fault: {
+            name: string;
+            node: string;
+            reason: string;
         };
         FileRef: {
             name: string;
@@ -1035,6 +1141,14 @@ export interface components {
             name: string;
             version: string;
         };
+        Outcome: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "restore" | "drop";
+            problem: string;
+            volume: components["schemas"]["Target"];
+        };
         PasskeyInfo: {
             /** Format: date-time */
             createdAt: string;
@@ -1042,6 +1156,15 @@ export interface components {
             name: string;
             /** Format: date-time */
             usedAt: string;
+        };
+        Plan: {
+            /** Format: int64 */
+            hour: number;
+            /** Format: int64 */
+            keep: number;
+            nightly: boolean;
+            skip: components["schemas"]["Target"][];
+            zone: string;
         };
         Point: {
             /** Format: date-time */
@@ -1093,9 +1216,29 @@ export interface components {
             optional: boolean;
             reason: string;
         };
+        Report: {
+            hasKey: boolean;
+            last?: components["schemas"]["Run"];
+            /** Format: date-time */
+            next?: string;
+            outcome?: components["schemas"]["Outcome"];
+            plan: components["schemas"]["Plan"];
+            shelves: components["schemas"]["Shelf"][];
+            work?: components["schemas"]["Work"];
+        };
         RestoreOrder: {
             keys: string[];
             overlap?: boolean;
+        };
+        Run: {
+            /** Format: date-time */
+            at: string;
+            auto: boolean;
+            done: components["schemas"]["Target"][];
+            /** Format: date-time */
+            end: string;
+            failed: components["schemas"]["Fault"][];
+            notes: components["schemas"]["Fault"][];
         };
         Sealed: {
             /** Format: date-time */
@@ -1186,10 +1329,30 @@ export interface components {
             code: string;
             password: string;
         };
+        Shelf: {
+            node: string;
+            problem: string;
+            /** Format: int64 */
+            size: number;
+            snapshots: components["schemas"]["Snapshot"][];
+        };
+        Snapshot: {
+            /** Format: date-time */
+            at: string;
+            before: boolean;
+            id: string;
+            /** Format: int64 */
+            size: number;
+            volume: string;
+        };
         StackFile: {
             masked: boolean;
             path: string;
             text: string;
+        };
+        Target: {
+            name: string;
+            node: string;
         };
         Usage: {
             /** Format: double */
@@ -1229,6 +1392,14 @@ export interface components {
             name: string;
             nodeId: string;
             stack: string;
+        };
+        Work: {
+            /** @enum {string} */
+            kind: "backup" | "restore" | "drop";
+            /** Format: int64 */
+            percent: number;
+            step: string;
+            volume: components["schemas"]["Target"];
         };
     };
     responses: never;
@@ -1489,6 +1660,219 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    backups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backup-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupStart"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backup-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupDrop"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backup-adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupKey"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backup-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupKey"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backup-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Plan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "backup-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupRestore"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

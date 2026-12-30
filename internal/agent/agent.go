@@ -44,6 +44,7 @@ type Cluster interface {
 	core.Keeper
 	core.Importer
 	core.DomainKeeper
+	core.VaultKeeper
 }
 
 type Agent struct {
@@ -86,6 +87,10 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/npm/{id}/drop/{domain}", a.dropDomain)
 	mux.HandleFunc("POST /v1/npm/{id}/enable/{domain}", a.switchDomain)
 	mux.HandleFunc("POST /v1/npm/{id}/disable/{domain}", a.switchDomain)
+	mux.HandleFunc("POST /v1/vault/list", a.vault)
+	mux.HandleFunc("POST /v1/vault/backup", a.backup)
+	mux.HandleFunc("POST /v1/vault/restore", a.restoreVolume)
+	mux.HandleFunc("GET /v1/vault/status", a.vaultStatus)
 	return mux
 }
 
@@ -438,6 +443,38 @@ func (a *Agent) oneDomain(w http.ResponseWriter, r *http.Request, run func(ctx c
 		return
 	}
 	respond(w, struct{}{}, run(ctx, r.PathValue("id"), token, id))
+}
+
+func (a *Agent) vault(w http.ResponseWriter, r *http.Request) {
+	password, ctx, cancel, ok := order[string](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.Vault(ctx, password)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) backup(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.VaultOrder](w, r, bigOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.Backup(ctx, in)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) restoreVolume(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.RestoreVolume](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.RestoreVolume(ctx, in)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) vaultStatus(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.VaultStatus(r.Context())
+	respond(w, v, err)
 }
 
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.

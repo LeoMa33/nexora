@@ -50,6 +50,54 @@ components:
         - sessions
         - journal
       type: object
+    BackupDrop:
+      additionalProperties: false
+      properties:
+        snapshots:
+          items:
+            type: string
+          maxItems: 1000
+          minItems: 1
+          type: array
+        volume:
+          $ref: "#/components/schemas/Target"
+      required:
+        - volume
+        - snapshots
+      type: object
+    BackupKey:
+      additionalProperties: false
+      properties:
+        key:
+          maxLength: 500
+          minLength: 1
+          type: string
+      required:
+        - key
+      type: object
+    BackupRestore:
+      additionalProperties: false
+      properties:
+        snapshot:
+          pattern: ^[0-9a-f]{64}$
+          type: string
+        volume:
+          $ref: "#/components/schemas/Target"
+      required:
+        - volume
+        - snapshot
+      type: object
+    BackupStart:
+      additionalProperties: false
+      properties:
+        volumes:
+          items:
+            $ref: "#/components/schemas/Target"
+          maxItems: 500
+          type: array
+      required:
+        - volumes
+      type: object
     Ceremony:
       additionalProperties: false
       properties:
@@ -482,6 +530,22 @@ components:
             - https://example.com/errors/example
           format: uri
           type: string
+      type: object
+    Fault:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 255
+          type: string
+        node:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+        reason:
+          type: string
+      required:
+        - reason
+        - node
+        - name
       type: object
     FileRef:
       additionalProperties: false
@@ -1005,6 +1069,27 @@ components:
         - version
         - capabilities
       type: object
+    Outcome:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        kind:
+          enum:
+            - restore
+            - drop
+          type: string
+        problem:
+          type: string
+        volume:
+          $ref: "#/components/schemas/Target"
+      required:
+        - at
+        - kind
+        - volume
+        - problem
+      type: object
     PasskeyInfo:
       additionalProperties: false
       properties:
@@ -1023,6 +1108,36 @@ components:
         - name
         - createdAt
         - usedAt
+      type: object
+    Plan:
+      additionalProperties: false
+      properties:
+        hour:
+          format: int64
+          maximum: 23
+          minimum: 0
+          type: integer
+        keep:
+          format: int64
+          maximum: 365
+          minimum: 1
+          type: integer
+        nightly:
+          type: boolean
+        skip:
+          items:
+            $ref: "#/components/schemas/Target"
+          maxItems: 500
+          type: array
+        zone:
+          maxLength: 64
+          type: string
+      required:
+        - nightly
+        - hour
+        - zone
+        - keep
+        - skip
       type: object
     Point:
       additionalProperties: false
@@ -1172,6 +1287,31 @@ components:
         - reason
         - optional
       type: object
+    Report:
+      additionalProperties: false
+      properties:
+        hasKey:
+          type: boolean
+        last:
+          $ref: "#/components/schemas/Run"
+        next:
+          format: date-time
+          type: string
+        outcome:
+          $ref: "#/components/schemas/Outcome"
+        plan:
+          $ref: "#/components/schemas/Plan"
+        shelves:
+          items:
+            $ref: "#/components/schemas/Shelf"
+          type: array
+        work:
+          $ref: "#/components/schemas/Work"
+      required:
+        - plan
+        - hasKey
+        - shelves
+      type: object
     RestoreOrder:
       additionalProperties: false
       properties:
@@ -1184,6 +1324,37 @@ components:
           type: boolean
       required:
         - keys
+      type: object
+    Run:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        auto:
+          type: boolean
+        done:
+          items:
+            $ref: "#/components/schemas/Target"
+          type: array
+        end:
+          format: date-time
+          type: string
+        failed:
+          items:
+            $ref: "#/components/schemas/Fault"
+          type: array
+        notes:
+          items:
+            $ref: "#/components/schemas/Fault"
+          type: array
+      required:
+        - at
+        - end
+        - auto
+        - done
+        - failed
+        - notes
       type: object
     Sealed:
       additionalProperties: false
@@ -1469,6 +1640,48 @@ components:
         - code
         - password
       type: object
+    Shelf:
+      additionalProperties: false
+      properties:
+        node:
+          type: string
+        problem:
+          type: string
+        size:
+          format: int64
+          type: integer
+        snapshots:
+          items:
+            $ref: "#/components/schemas/Snapshot"
+          type: array
+      required:
+        - node
+        - problem
+        - snapshots
+        - size
+      type: object
+    Snapshot:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        before:
+          type: boolean
+        id:
+          type: string
+        size:
+          format: int64
+          type: integer
+        volume:
+          type: string
+      required:
+        - id
+        - volume
+        - at
+        - size
+        - before
+      type: object
     StackFile:
       additionalProperties: false
       properties:
@@ -1482,6 +1695,19 @@ components:
         - path
         - text
         - masked
+      type: object
+    Target:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 255
+          type: string
+        node:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+      required:
+        - node
+        - name
       type: object
     Usage:
       additionalProperties: false
@@ -1611,6 +1837,28 @@ components:
         - nodeId
         - stack
         - driver
+      type: object
+    Work:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - backup
+            - restore
+            - drop
+          type: string
+        percent:
+          format: int64
+          type: integer
+        step:
+          type: string
+        volume:
+          $ref: "#/components/schemas/Target"
+      required:
+        - kind
+        - volume
+        - step
+        - percent
       type: object
 info:
   title: Nexora
@@ -1791,6 +2039,133 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Fermer une session
+  /api/backups:
+    get:
+      operationId: backups
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: État des sauvegardes
+    post:
+      operationId: backup-start
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupStart"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Sauvegarder maintenant
+  /api/backups/drop:
+    post:
+      operationId: backup-drop
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupDrop"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer des sauvegardes
+  /api/backups/key:
+    post:
+      operationId: backup-key
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupKey"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Afficher la clé des sauvegardes
+    put:
+      operationId: backup-adopt
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupKey"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Reprendre la clé d'une autre installation
+  /api/backups/plan:
+    put:
+      operationId: backup-plan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Plan"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Régler la sauvegarde de nuit
+  /api/backups/restore:
+    post:
+      operationId: backup-restore
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupRestore"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Restaurer un volume
   /api/health:
     get:
       operationId: health

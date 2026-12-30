@@ -17,10 +17,24 @@ COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/nexora ./cmd/nexora \
  && mkdir -p /out/data /out/run
 
+# restic copie et chiffre les volumes. Son empreinte est vérifiée.
+FROM --platform=$BUILDPLATFORM alpine:3.23 AS restic
+ARG TARGETARCH RESTIC=0.20.0
+RUN case "$TARGETARCH" in \
+      amd64) sum=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7 ;; \
+      arm64) sum=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef ;; \
+      *) echo "architecture non prévue : $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && wget -qO /restic.bz2 "https://github.com/restic/restic/releases/download/v$RESTIC/restic_${RESTIC}_linux_$TARGETARCH.bz2" \
+ && echo "$sum  /restic.bz2" | sha256sum -c - \
+ && bunzip2 /restic.bz2 && chmod 0555 /restic \
+ && wget -qO /restic.LICENSE "https://raw.githubusercontent.com/restic/restic/v$RESTIC/LICENSE"
+
 FROM scratch
 LABEL org.opencontainers.image.source="https://github.com/LeoMa33/nexora"
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/nexora /nexora
+COPY --from=restic /restic /restic.LICENSE /
 COPY --from=build --chown=10001:10001 /out/data /var/lib/nexora
 COPY --from=build --chown=10001:10001 /out/run /run/nexora
 ENTRYPOINT ["/nexora"]
