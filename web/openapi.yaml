@@ -920,14 +920,19 @@ components:
           type: array
         failed:
           items:
-            type: string
+            $ref: "#/components/schemas/ServiceFault"
           type: array
         network:
           type: string
+        pending:
+          items:
+            type: string
+          type: array
       required:
         - network
         - done
         - failed
+        - pending
       type: object
     NetworkEdit:
       additionalProperties: false
@@ -1423,6 +1428,8 @@ components:
     Service:
       additionalProperties: false
       properties:
+        closed:
+          type: string
         configs:
           items:
             $ref: "#/components/schemas/FileRef"
@@ -1538,10 +1545,22 @@ components:
         - tasks
         - previous
         - relaunch
+        - closed
         - exposes
         - lost
         - createdAt
         - updatedAt
+      type: object
+    ServiceFault:
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+        service:
+          type: string
+      required:
+        - service
+        - reason
       type: object
     ServiceOrder:
       additionalProperties: false

@@ -68,6 +68,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/secrets/{id}/replace", a.secret)
 	mux.HandleFunc("POST /v1/secrets/{id}/apply", a.secret)
 	mux.HandleFunc("POST /v1/networks", a.network)
+	mux.HandleFunc("GET /v1/networks/{id}/{way}/{service}", a.attachment)
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
 	mux.HandleFunc("GET /v1/services/{id}/draft", a.draft)
@@ -257,6 +258,16 @@ func (a *Agent) network(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.reader.ChangeNetwork(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) attachment(w http.ResponseWriter, r *http.Request) {
+	id, service, way := r.PathValue("id"), r.PathValue("service"), r.PathValue("way")
+	if !validID.MatchString(id) || !validID.MatchString(service) || (way != "in" && way != "out") {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.Attachment(r.Context(), id, service, way == "in")
 	respond(w, v, err)
 }
 

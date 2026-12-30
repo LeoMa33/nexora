@@ -27,6 +27,7 @@ type Change = {
 
 export async function send(view: View, c: Change) {
   const target = view.networks.find((n) => n.id === c.network)
+  const nameOf = (id: string) => view.services.find((s) => s.id === id)?.name ?? id
   const res = await unwrap(
     api.POST('/api/networks', {
       body: {
@@ -39,9 +40,14 @@ export async function send(view: View, c: Change) {
     }),
   )
   if (res.failed.length > 0) {
-    const names = res.failed.map((id) => view.services.find((s) => s.id === id)?.name ?? id)
-    throw new ApiError(502, `Docker n’a pas pu modifier ${names.join(', ')}. Le reste est appliqué.`)
+    const lines = res.failed.map((f) => `${nameOf(f.service)} : ${f.reason}`)
+    throw new ApiError(502, `Le changement n’est fait qu’en partie. ${lines.join(' ')}`)
   }
+  if (res.pending.length > 0)
+    throw new ApiError(
+      504,
+      `Swarm relance encore ${res.pending.map(nameOf).join(', ')} après plus d’une minute. Le changement n’est pas confirmé : suivez l’état du service dans sa fiche.`,
+    )
 }
 
 type Overlap = [string[], (ids: string[]) => void]
@@ -284,20 +290,24 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
   })
   if (!from) return null
   const others = view.services.filter((s) => s.id !== from.id && !isOwn(s))
+  // Docker ne sait relier un tel service à aucun autre : le dire avant de confirmer.
+  const closed = [from, to].find((s) => s?.closed)
   return (
     <Dialog
       title={pair.via !== undefined ? 'Réparer cet appel' : 'Relier deux services'}
       onClose={onClose}
       onSubmit={run.submit}
       actions={
-        <button type="submit" className="btn main" disabled={!to || settled || run.pending}>
+        <button type="submit" className="btn main" disabled={!to || settled || closed !== undefined || run.pending}>
           {run.pending
-            ? 'En cours'
-            : settled
-              ? 'Déjà reliés'
-              : chosen
-                ? `Rejoindre ${chosen.name}`
-                : 'Créer le réseau et relier'}
+            ? 'Vérification du lien'
+            : closed
+              ? 'Lien impossible'
+              : settled
+                ? 'Déjà reliés'
+                : chosen
+                  ? `Rejoindre ${chosen.name}`
+                  : 'Créer le réseau et relier'}
         </button>
       }
     >
@@ -327,7 +337,15 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
           </select>
         )}
       </div>
-      {to && (
+      {closed && (
+        <div className="note" role="alert">
+          <p>
+            <b>Ces deux services ne peuvent pas être reliés.</b> {closed.name} ne peut rejoindre aucun réseau.{' '}
+            {closed.closed} Modifiez ce réglage dans son fichier, puis redéployez-le.
+          </p>
+        </div>
+      )}
+      {to && !closed && (
         <>
           {shared.length > 0 && pair.via === undefined && (
             <p className="mute">

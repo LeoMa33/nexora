@@ -305,6 +305,20 @@ func (r *Reader) remember(ctx context.Context, before, after swarm.ServiceSpec) 
 	r.memory.note(c, facetsOf(before, n), facetsOf(after, n))
 }
 
+// forgetJoin oublie l'entrée dans un réseau que Swarm a annulée de lui-même.
+func (r *Reader) forgetJoin(ctx context.Context, now swarm.ServiceSpec, net network.Network) {
+	c, ok := r.memory.get(recordKey(now.Name, false))
+	x, noted := c.Changes[inNetwork+net.Name]
+	if !ok || !noted || x.Before != nil || x.After == nil {
+		return
+	}
+	var aliases []string
+	_ = json.Unmarshal(x.After, &aliases)
+	joined := cloneSpec(now)
+	joined.TaskTemplate.Networks = append(joined.TaskTemplate.Networks, swarm.NetworkAttachmentConfig{Target: net.ID, Aliases: aliases})
+	r.remember(ctx, joined, now)
+}
+
 // rememberNetwork fait de même pour un service Compose, dont Nexora ne change
 // que les réseaux.
 func (r *Reader) rememberNetwork(list []container.Summary, net string, aliases []string, joined bool) {
@@ -443,7 +457,7 @@ func (r *Reader) restoreCompose(ctx context.Context, list []container.Summary, k
 		x := c.Changes[k]
 		if x.After == nil {
 			if i >= 0 {
-				if err := r.disconnect(ctx, networks.Items[i].ID, list); err != nil {
+				if err := r.disconnect(ctx, networks.Items[i].Network, list); err != nil {
 					return err
 				}
 			}
@@ -454,7 +468,7 @@ func (r *Reader) restoreCompose(ctx context.Context, list []container.Summary, k
 		}
 		var aliases []string
 		_ = json.Unmarshal(x.After, &aliases)
-		if err := r.connect(ctx, networks.Items[i].ID, list, aliases); err != nil {
+		if err := r.connect(ctx, networks.Items[i].Network, list, aliases); err != nil {
 			return err
 		}
 	}

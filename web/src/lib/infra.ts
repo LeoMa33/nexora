@@ -114,6 +114,7 @@ export type Network = View['networks'][number]
 /** Pourquoi un service ne peut pas rejoindre un réseau. Vide s'il le peut. */
 export function joinable(n: Network, s: Service): string {
   if (isOwn(s)) return 'Ce service fait marcher Nexora'
+  if (s.closed) return s.closed
   if (s.orchestrator === 'swarm' && n.scope !== 'swarm') return 'Réseau local, fermé aux services Swarm'
   if (s.orchestrator === 'compose' && n.scope === 'swarm' && !n.attachable) return 'Réservé aux services Swarm'
   return ''

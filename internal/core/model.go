@@ -73,6 +73,8 @@ type Service struct {
 	Previous string `json:"previous"`
 	// Relaunch dit ce que provoque une relance de ce service.
 	Relaunch RelaunchPlan `json:"relaunch"`
+	// Closed explique pourquoi Docker ne peut l'ajouter à aucun réseau, le cas échéant.
+	Closed string `json:"closed"`
 	// Exposes liste les ports annoncés par l'image, si elle est connue ici.
 	Exposes []int `json:"exposes"`
 	// Lost liste les réglages de Nexora que le service n'a plus.
@@ -235,11 +237,33 @@ type NetworkOrder struct {
 	Overlap []string `json:"overlap"`
 }
 
+// NetworkChange est ce qui a été vérifié après coup, pas ce qui a été demandé.
 type NetworkChange struct {
-	Network string   `json:"network"`
-	Done    []string `json:"done"`
-	Failed  []string `json:"failed"`
+	Network string         `json:"network"`
+	Done    []string       `json:"done"`
+	Failed  []ServiceFault `json:"failed"`
+	// Pending liste les services que Swarm relance encore.
+	Pending []string `json:"pending"`
 }
+
+type ServiceFault struct {
+	Service string `json:"service"`
+	Reason  string `json:"reason"`
+}
+
+// Attachment dit où en est un service qui rejoint ou quitte un réseau.
+type Attachment struct {
+	State  AttachmentState `json:"state"`
+	Reason string          `json:"reason"`
+}
+
+type AttachmentState string
+
+const (
+	AttachmentDone    AttachmentState = "done"
+	AttachmentPending AttachmentState = "pending"
+	AttachmentFailed  AttachmentState = "failed"
+)
 
 type ServiceAction string
 

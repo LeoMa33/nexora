@@ -154,6 +154,14 @@ func (c *Client) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 	return send[core.NetworkChange](ctx, c, http.MethodPost, "/v1/networks", o)
 }
 
+func (c *Client) Attachment(ctx context.Context, network, service string, in bool) (core.Attachment, error) {
+	way := "out"
+	if in {
+		way = "in"
+	}
+	return fetch[core.Attachment](ctx, c, "/v1/networks/"+url.PathEscape(network)+"/"+way+"/"+url.PathEscape(service))
+}
+
 func (c *Client) DeleteNetwork(ctx context.Context, id string) error {
 	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/networks/"+url.PathEscape(id), nil)
 	return err

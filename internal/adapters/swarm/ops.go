@@ -2,6 +2,7 @@ package swarm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
@@ -43,7 +45,7 @@ func isOwn(name string, labels map[string]string) bool {
 func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.NetworkChange, error) {
 	r.ops.Lock()
 	defer r.ops.Unlock()
-	out := core.NetworkChange{Network: o.Network, Done: []string{}, Failed: []string{}}
+	out := core.NetworkChange{Network: o.Network, Done: []string{}, Failed: []core.ServiceFault{}, Pending: []string{}}
 	composed, err := r.composeContainers(ctx)
 	if err != nil {
 		return out, err
@@ -71,7 +73,7 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 	try := func(id string, change func() error) {
 		if err := change(); err != nil {
 			slog.Error("changer un service de réseau", "service", id, "réseau", net.Name, "erreur", err)
-			out.Failed = append(out.Failed, id)
+			out.Failed = append(out.Failed, core.ServiceFault{Service: id, Reason: err.Error()})
 			return
 		}
 		out.Done = append(out.Done, id)
@@ -79,7 +81,7 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 	for _, m := range o.Add {
 		try(m.Service, func() error {
 			if list := composed[m.Service]; list != nil {
-				err := r.connect(ctx, net.ID, list, m.Names)
+				err := r.connect(ctx, net, list, m.Names)
 				if err == nil {
 					r.rememberNetwork(list, net.Name, m.Names, true)
 				}
@@ -99,7 +101,7 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 	for _, id := range o.Remove {
 		try(id, func() error {
 			if list := composed[id]; list != nil {
-				err := r.disconnect(ctx, net.ID, list)
+				err := r.disconnect(ctx, net, list)
 				if err == nil {
 					r.rememberNetwork(list, net.Name, nil, false)
 				}
@@ -110,6 +112,7 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 				before := len(t.Networks)
 				t.Networks = slices.DeleteFunc(t.Networks, func(n swarm.NetworkAttachmentConfig) bool { return n.Target == net.ID || n.Target == net.Name })
 				if len(t.Networks) == before {
+					r.forgetJoin(ctx, s.Spec, net)
 					return false, nil
 				}
 				r.soften(ctx, s, slices.Contains(o.Overlap, id))
@@ -184,7 +187,12 @@ func (r *Reader) checkMembers(ctx context.Context, net network.Network, add []co
 		}
 	}
 	for _, m := range add {
-		if composed[m.Service] != nil {
+		if list := composed[m.Service]; list != nil {
+			for _, c := range list {
+				if why := closedMode(c.HostConfig.NetworkMode); why != "" {
+					return core.Refusal(c.Labels[labelComposed] + " ne peut rejoindre aucun réseau. " + why)
+				}
+			}
 			if net.Scope == "swarm" && !net.Attachable {
 				return core.Refusal("Ce réseau n'accepte que des services Swarm. Créez-en un nouveau pour y relier un service Compose.")
 			}
@@ -231,42 +239,191 @@ func (r *Reader) composeContainers(ctx context.Context) (map[string][]container.
 	return out, nil
 }
 
-func on(c container.Summary, net string) bool {
+// on dit si un conteneur est dans un réseau. Arrêté, il ne le désigne que par
+// son nom : Docker ne note l'identifiant qu'au démarrage.
+func on(c container.Summary, net network.Network) bool {
 	if c.NetworkSettings == nil {
 		return false
 	}
-	for _, e := range c.NetworkSettings.Networks {
-		if e != nil && e.NetworkID == net {
+	for name, e := range c.NetworkSettings.Networks {
+		if e != nil && (e.NetworkID == net.ID || (e.NetworkID == "" && name == net.Name)) {
 			return true
 		}
 	}
 	return false
 }
 
-func (r *Reader) connect(ctx context.Context, net string, list []container.Summary, names []string) error {
+// closedMode explique pourquoi un conteneur ne peut rejoindre aucun réseau.
+func closedMode(mode string) string {
+	switch m := container.NetworkMode(mode); {
+	case m.IsHost():
+		return "Il utilise directement le réseau du serveur (network_mode: host)."
+	case m.IsNone():
+		return "Il est coupé de tout réseau (network_mode: none)."
+	case m.IsContainer():
+		return "Il partage le réseau d'un autre conteneur (network_mode)."
+	}
+	return ""
+}
+
+func (r *Reader) connect(ctx context.Context, net network.Network, list []container.Summary, names []string) error {
+	began := time.Now()
 	for _, c := range list {
 		if on(c, net) {
 			continue
 		}
 		aliases := slices.Compact(slices.Sorted(slices.Values(append([]string{c.Labels[labelComposed]}, names...))))
-		_, err := r.docker.NetworkConnect(ctx, net, client.NetworkConnectOptions{Container: c.ID, EndpointConfig: &network.EndpointSettings{Aliases: aliases}})
-		if err != nil {
+		// Swarm met parfois du temps à ouvrir un réseau à un conteneur, et Docker
+		// abandonne ou répond que le réseau n'existe pas. Un nouvel essai suffit.
+		var first error // la plus parlante : les suivantes disent seulement « not found »
+		for try := 1; ; try++ {
+			_, err := r.docker.NetworkConnect(ctx, net.ID, client.NetworkConnectOptions{Container: c.ID, EndpointConfig: &network.EndpointSettings{Aliases: aliases}})
+			if err == nil {
+				break
+			}
+			if there, _ := r.attached(ctx, c.ID, net); there {
+				break
+			}
+			if first == nil {
+				first = errors.New(strings.TrimPrefix(err.Error(), "Error response from daemon: "))
+			}
+			if net.Scope != "swarm" || try == 4 || time.Since(began) > 30*time.Second || ctx.Err() != nil {
+				return first
+			}
+			slog.Warn("nouvel essai pour relier un conteneur", "conteneur", c.ID, "réseau", net.Name, "erreur", err)
+			time.Sleep(time.Duration(try) * time.Second)
+		}
+	}
+	return nil
+}
+
+// attached relit l'état d'un conteneur. Il n'est dans le réseau, s'il tourne,
+// qu'une fois son adresse reçue.
+func (r *Reader) attached(ctx context.Context, id string, net network.Network) (bool, error) {
+	res, err := r.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	if err != nil {
+		return false, err
+	}
+	c := res.Container
+	if c.NetworkSettings == nil || c.State == nil {
+		return false, nil
+	}
+	for name, e := range c.NetworkSettings.Networks {
+		if e != nil && (e.NetworkID == net.ID || (e.NetworkID == "" && name == net.Name)) {
+			return !c.State.Running || e.IPAddress.IsValid() || e.GlobalIPv6Address.IsValid(), nil
+		}
+	}
+	return false, nil
+}
+
+func (r *Reader) disconnect(ctx context.Context, net network.Network, list []container.Summary) error {
+	for _, c := range list {
+		if !on(c, net) {
+			continue
+		}
+		if _, err := r.docker.NetworkDisconnect(ctx, net.ID, client.NetworkDisconnectOptions{Container: c.ID}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *Reader) disconnect(ctx context.Context, net string, list []container.Summary) error {
-	for _, c := range list {
-		if !on(c, net) {
-			continue
+// Attachment regarde les conteneurs et les tâches eux-mêmes : une demande
+// acceptée par Docker peut encore échouer, ou être annulée par Swarm.
+func (r *Reader) Attachment(ctx context.Context, id, service string, in bool) (core.Attachment, error) {
+	done, pending := core.Attachment{State: core.AttachmentDone}, core.Attachment{State: core.AttachmentPending}
+	failed := func(why string) (core.Attachment, error) {
+		return core.Attachment{State: core.AttachmentFailed, Reason: why}, nil
+	}
+	res, err := r.docker.NetworkInspect(ctx, id, client.NetworkInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return failed("Le réseau n'existe plus.")
+	}
+	if err != nil {
+		return pending, err
+	}
+	net := res.Network.Network
+	composed, err := r.composeContainers(ctx)
+	if err != nil {
+		return pending, err
+	}
+	if list := composed[service]; list != nil {
+		for _, c := range list {
+			there, err := r.attached(ctx, c.ID, net)
+			if err != nil {
+				return pending, err
+			}
+			if there != in {
+				return failed("Docker a accepté la demande, mais le conteneur n'a pas changé de réseau.")
+			}
 		}
-		if _, err := r.docker.NetworkDisconnect(ctx, net, client.NetworkDisconnectOptions{Container: c.ID}); err != nil {
-			return err
+		return done, nil
+	}
+	got, err := r.docker.ServiceInspect(ctx, service, client.ServiceInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return failed("Ce service n'existe plus.")
+	}
+	if err != nil {
+		return pending, err
+	}
+	tasks, err := r.docker.TaskList(ctx, client.TaskListOptions{Filters: client.Filters{}.Add("service", service)})
+	if err != nil {
+		return pending, err
+	}
+	return attachment(got.Service, tasks.Items, id, in), nil
+}
+
+func attachment(s swarm.Service, tasks []swarm.Task, net string, in bool) core.Attachment {
+	why := lastFailure(tasks)
+	if slices.Contains(serviceNetworks(s), net) != in {
+		return core.Attachment{State: core.AttachmentFailed, Reason: undone(s, why)}
+	}
+	if u := s.UpdateStatus; u != nil {
+		switch u.State {
+		case swarm.UpdateStatePaused, swarm.UpdateStateRollbackPaused, swarm.UpdateStateRollbackStarted, swarm.UpdateStateRollbackCompleted:
+			return core.Attachment{State: core.AttachmentFailed, Reason: undone(s, why)}
+		case swarm.UpdateStateUpdating:
+			return core.Attachment{State: core.AttachmentPending, Reason: why}
 		}
 	}
-	return nil
+	for _, t := range tasks {
+		if t.DesiredState != swarm.TaskStateRunning {
+			continue
+		}
+		there := slices.ContainsFunc(t.NetworksAttachments, func(a swarm.NetworkAttachment) bool { return a.Network.ID == net })
+		if t.Status.State != swarm.TaskStateRunning || there != in {
+			return core.Attachment{State: core.AttachmentPending, Reason: why}
+		}
+	}
+	return core.Attachment{State: core.AttachmentDone}
+}
+
+// undone raconte une mise à jour que Swarm n'a pas menée au bout. Vide s'il n'y
+// a rien à en dire.
+func undone(s swarm.Service, why string) string {
+	text := "Le changement a été annulé hors de Nexora."
+	if u := s.UpdateStatus; u != nil {
+		switch u.State {
+		case swarm.UpdateStateRollbackStarted, swarm.UpdateStateRollbackCompleted:
+			text = "La nouvelle copie n'a pas tenu : Swarm est revenu à la version précédente."
+		case swarm.UpdateStatePaused, swarm.UpdateStateRollbackPaused:
+			text = "La nouvelle copie n'a pas tenu : Swarm a suspendu la mise à jour."
+		}
+	}
+	if why != "" {
+		text += " Raison donnée par Docker : " + why
+	}
+	return text
+}
+
+func lastFailure(tasks []swarm.Task) string {
+	var last swarm.Task
+	for _, t := range tasks {
+		if t.Status.Err != "" && t.Status.Timestamp.After(last.Status.Timestamp) {
+			last = t
+		}
+	}
+	return last.Status.Err
 }
 
 // update relit le service, applique change et recommence si quelqu'un d'autre

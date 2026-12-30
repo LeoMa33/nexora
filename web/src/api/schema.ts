@@ -1092,8 +1092,9 @@ export interface components {
         };
         NetworkChange: {
             done: string[];
-            failed: string[];
+            failed: components["schemas"]["ServiceFault"][];
             network: string;
+            pending: string[];
         };
         NetworkEdit: {
             add: components["schemas"]["Member"][];
@@ -1261,6 +1262,7 @@ export interface components {
             value: string;
         };
         Service: {
+            closed: string;
             configs: components["schemas"]["FileRef"][];
             constraints: string[];
             /** Format: date-time */
@@ -1294,6 +1296,10 @@ export interface components {
             tasks: components["schemas"]["ServiceTask"][];
             /** Format: date-time */
             updatedAt: string;
+        };
+        ServiceFault: {
+            reason: string;
+            service: string;
         };
         ServiceOrder: {
             /** @enum {string} */

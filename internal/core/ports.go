@@ -33,6 +33,9 @@ type SecretWriter interface {
 // Operator modifie les services et les réseaux.
 type Operator interface {
 	ChangeNetwork(ctx context.Context, order NetworkOrder) (NetworkChange, error)
+	// Attachment vérifie qu'un service est bien dans un réseau, ou qu'il l'a
+	// quitté si in est faux.
+	Attachment(ctx context.Context, network, service string, in bool) (Attachment, error)
 	DeleteNetwork(ctx context.Context, id string) error
 	RunService(ctx context.Context, id string, order ServiceOrder) error
 }

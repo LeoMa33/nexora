@@ -60,10 +60,19 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 		return out, nil
 	}
 
+	networks, err := r.docker.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return out, fmt.Errorf("lire les réseaux : %w", err)
+	}
+	byName := map[string]string{}
+	for _, n := range networks.Items {
+		byName[n.Name] = n.ID
+	}
+
 	var sources []core.LinkSource
 	used := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
-		svc, src := mapCompose(id, node, groups[id], r.imageEnv(ctx, groups[id][0].Image), time.Now())
+		svc, src := mapCompose(id, node, groups[id], r.imageEnv(ctx, groups[id][0].Image), byName, time.Now())
 		svc.Exposes = append([]int{}, r.image(ctx, groups[id][0].Image).ports...)
 		if c, ok := r.memory.get(recordKey(svc.Name, true)); ok {
 			now := func() facets {
@@ -88,10 +97,6 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 
 	out.Directory = slices.Clone(sources)
 
-	networks, err := r.docker.NetworkList(ctx, client.NetworkListOptions{})
-	if err != nil {
-		return out, fmt.Errorf("lire les réseaux : %w", err)
-	}
 	for _, n := range networks.Items {
 		// Un réseau de Swarm est déjà décrit par la vue du cluster.
 		if used[n.ID] && n.Scope != "swarm" {
@@ -157,7 +162,7 @@ func (r *Reader) image(ctx context.Context, image string) imageInfo {
 // celles du projet.
 func (r *Reader) imageEnv(ctx context.Context, image string) []string { return r.image(ctx, image).env }
 
-func mapCompose(id, node string, list []container.InspectResponse, defaults []string, now time.Time) (core.Service, core.LinkSource) {
+func mapCompose(id, node string, list []container.InspectResponse, defaults []string, netIDs map[string]string, now time.Time) (core.Service, core.LinkSource) {
 	slices.SortFunc(list, func(a, b container.InspectResponse) int {
 		return cmp.Or(cmp.Compare(number(a), number(b)), cmp.Compare(a.Name, b.Name))
 	})
@@ -186,6 +191,7 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 	slices.SortFunc(out.Mounts, func(a, b core.Mount) int { return cmp.Compare(a.Target, b.Target) })
 	if h := last.HostConfig; h != nil {
 		out.Limits = core.Limits{CPUs: float64(h.NanoCPUs) / 1e9, MemoryBytes: h.Memory}
+		out.Closed = closedMode(string(h.NetworkMode))
 	}
 
 	var states []containerState
@@ -194,17 +200,22 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 		if c.NetworkSettings != nil {
 			for name, n := range c.NetworkSettings.Networks {
 				// « none » isole le conteneur : ce n'est pas un réseau partagé.
-				if n == nil || n.NetworkID == "" || name == "none" {
+				if n == nil || name == "none" {
+					continue
+				}
+				// Un conteneur arrêté ne désigne ses réseaux que par leur nom.
+				id := cmp.Or(n.NetworkID, netIDs[name])
+				if id == "" {
 					continue
 				}
 				src.Known = append(src.Known, n.Aliases...)
 				// Docker ne résout aucun nom sur ses réseaux « bridge » et « host ».
 				if name != "bridge" && name != "host" {
-					src.Names[n.NetworkID] = append(src.Names[n.NetworkID], out.ShortName, strings.TrimPrefix(c.Name, "/"))
-					src.Names[n.NetworkID] = append(src.Names[n.NetworkID], n.Aliases...)
+					src.Names[id] = append(src.Names[id], out.ShortName, strings.TrimPrefix(c.Name, "/"))
+					src.Names[id] = append(src.Names[id], n.Aliases...)
 				}
-				if !slices.Contains(out.Networks, n.NetworkID) {
-					out.Networks = append(out.Networks, n.NetworkID)
+				if !slices.Contains(out.Networks, id) {
+					out.Networks = append(out.Networks, id)
 				}
 			}
 		}

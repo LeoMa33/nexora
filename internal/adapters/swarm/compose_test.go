@@ -27,7 +27,7 @@ func TestLocalPortIsNotOpen(t *testing.T) {
 	c := composed(container.State{Running: true})
 	port := network.MustParsePort("9000/tcp")
 	c.NetworkSettings.Ports = network.PortMap{port: {{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: "9000"}}}
-	s, src := mapCompose("id", "node", []container.InspectResponse{c}, []string{"PATH=/bin"}, time.Now())
+	s, src := mapCompose("id", "node", []container.InspectResponse{c}, []string{"PATH=/bin"}, nil, time.Now())
 	if len(s.Ports) != 1 || !s.Ports[0].Local || s.Ports[0].Address != "127.0.0.1" {
 		t.Fatalf("port local mal lu : %+v", s.Ports)
 	}
@@ -42,7 +42,7 @@ func TestLocalPortIsNotOpen(t *testing.T) {
 	}
 
 	c.NetworkSettings.Ports = network.PortMap{port: {{HostIP: netip.MustParseAddr("0.0.0.0"), HostPort: "9000"}, {HostIP: netip.MustParseAddr("::"), HostPort: "9000"}}}
-	s, _ = mapCompose("id", "node", []container.InspectResponse{c}, nil, time.Now())
+	s, _ = mapCompose("id", "node", []container.InspectResponse{c}, nil, nil, time.Now())
 	if len(s.Ports) != 1 || s.Ports[0].Local {
 		t.Fatalf("un port ouvert partout ne compte qu'une fois : %+v", s.Ports)
 	}
@@ -52,7 +52,7 @@ func TestIsolatedContainersShareNothing(t *testing.T) {
 	for name, want := range map[string]int{"none": 0, "bridge": 1, "host": 1} {
 		c := composed(container.State{Running: true})
 		c.NetworkSettings.Networks = map[string]*network.EndpointSettings{name: {NetworkID: "id"}}
-		s, src := mapCompose("id", "node", []container.InspectResponse{c}, nil, time.Now())
+		s, src := mapCompose("id", "node", []container.InspectResponse{c}, nil, nil, time.Now())
 		if len(s.Networks) != want || len(src.Names) != 0 {
 			t.Errorf("%s : réseaux %v, noms %v", name, s.Networks, src.Names)
 		}
@@ -72,7 +72,7 @@ func TestContainerStates(t *testing.T) {
 		"boucle":         {container.State{Running: true, Restarting: true, ExitCode: 1}, core.StateDown},
 		"santé en échec": {container.State{Running: true, StartedAt: recent, Health: &container.Health{Status: container.Unhealthy}}, core.StateDegraded},
 	} {
-		s, _ := mapCompose("id", "n", []container.InspectResponse{composed(c.state)}, nil, time.Now())
+		s, _ := mapCompose("id", "n", []container.InspectResponse{composed(c.state)}, nil, nil, time.Now())
 		if s.State != c.want {
 			t.Errorf("%s : attendu %s, reçu %s", name, c.want, s.State)
 		}

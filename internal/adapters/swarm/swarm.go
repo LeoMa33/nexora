@@ -121,6 +121,11 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 		svc := mapService(s, byService[s.ID], ingress, time.Now())
 		svc.Relaunch = relaunchOf(s.Spec, r.imageHealth(ctx, s.Spec))
 		svc.Exposes = append([]int{}, r.image(ctx, s.Spec.TaskTemplate.ContainerSpec.Image).ports...)
+		for _, n := range networks.Items {
+			if n.Scope != "swarm" && slices.Contains(svc.Networks, n.ID) {
+				svc.Closed = closedMode(n.Name)
+			}
+		}
 		out.Services = append(out.Services, svc)
 		sources = append(sources, linkSource(s, svc))
 	}
@@ -256,6 +261,9 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 		replicas.Updating = u.State == swarm.UpdateStateUpdating || u.State == swarm.UpdateStateRollbackStarted
 		if u.State == swarm.UpdateStatePaused || u.State == swarm.UpdateStateRollbackPaused {
 			paused = u.Message
+		}
+		if u.State == swarm.UpdateStateRollbackCompleted {
+			paused = undone(s, lastFailure(tasks))
 		}
 	}
 
