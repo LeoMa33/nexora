@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,7 @@ const (
 	labelLocal       = "nexora.local.port"
 	labelLocalTarget = "nexora.local.target"
 	labelLocalFor    = "nexora.local.service"
+	labelLocalAt     = "nexora.local.at" // adresse, pour un relais ouvert à Kubernetes
 	localPrefix      = ownStack + "_local_"
 	localContainer   = "nexora-local-"
 	localVolume      = ownStack + "_local"
@@ -36,16 +38,20 @@ const (
 var _ core.LocalKeeper = (*Reader)(nil)
 
 func localLabels(service string, o core.LocalOrder) map[string]string {
-	return map[string]string{
+	out := map[string]string{
 		labelStack: ownStack, labelLocalFor: service,
 		labelLocal: strconv.Itoa(o.Port), labelLocalTarget: strconv.Itoa(o.Target),
 	}
+	if o.At != "" {
+		out[labelLocalAt] = o.At
+	}
+	return out
 }
 
 func localOf(labels map[string]string) (core.Local, bool) {
 	port, err := strconv.Atoi(labels[labelLocal])
 	target, _ := strconv.Atoi(labels[labelLocalTarget])
-	return core.Local{Port: port, Target: target, Service: labels[labelLocalFor], State: core.LocalStarting}, err == nil
+	return core.Local{Port: port, Target: target, Service: labels[labelLocalFor], Kube: labels[labelLocalAt] != "", State: core.LocalStarting}, err == nil
 }
 
 // OpenLocal pose un relais dans un réseau du service. Pour Swarm, le relais
@@ -187,6 +193,9 @@ func (r *Reader) openSwarmLocal(ctx context.Context, name, net string, o core.Lo
 	// L'adresse de chaque réplique : le relais passe à la suivante si l'une se tait.
 	target := joinPort("tasks."+name, o.Target)
 	args := []string{"--dir=" + gate.LocalDir, "--port=" + strconv.Itoa(o.Port), "--target=" + target}
+	if o.At != "" {
+		args = append(args, "--at="+o.At)
+	}
 	labels, stop := localLabels(name, o), 3*time.Second
 	one := uint64(1)
 	delay := 3 * time.Second
@@ -264,6 +273,10 @@ func (r *Reader) runComposeLocal(ctx context.Context, service, into, host string
 	} else if err != nil {
 		return err
 	}
+	address, err := netip.ParseAddr(cmp.Or(o.At, "127.0.0.1"))
+	if err != nil {
+		return err
+	}
 	labels := localLabels(service, o)
 	labels[labelLocal+".network"], labels[labelLocal+".host"] = into, host
 	port, err := network.ParsePort(strconv.Itoa(o.Port) + "/tcp")
@@ -279,7 +292,7 @@ func (r *Reader) runComposeLocal(ctx context.Context, service, into, host string
 		},
 		HostConfig: &container.HostConfig{
 			NetworkMode: localBridge, ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"},
-			PortBindings:  network.PortMap{port: {{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: strconv.Itoa(o.Port)}}},
+			PortBindings:  network.PortMap{port: {{HostIP: address, HostPort: strconv.Itoa(o.Port)}}},
 			RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyUnlessStopped},
 			Resources:     container.Resources{Memory: 64 << 20, PidsLimit: &pids},
 			LogConfig:     container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "1m", "max-file": "2"}},
@@ -403,7 +416,7 @@ func (r *Reader) renewLocals(ctx context.Context) {
 			continue
 		}
 		if _, err = r.docker.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true}); err == nil {
-			err = r.runComposeLocal(ctx, l.Service, c.Labels[labelLocal+".network"], c.Labels[labelLocal+".host"], core.LocalOrder{Target: l.Target, Port: l.Port})
+			err = r.runComposeLocal(ctx, l.Service, c.Labels[labelLocal+".network"], c.Labels[labelLocal+".host"], core.LocalOrder{Target: l.Target, Port: l.Port, At: c.Labels[labelLocalAt]})
 		}
 		if err != nil {
 			slog.Error("remettre un accès local", "port", l.Port, "erreur", err)

@@ -82,7 +82,8 @@ func (k *Keeper) List(ctx context.Context) ([]Status, error) {
 	defer k.mu.Unlock()
 	out := []Status{}
 	for _, s := range k.Infra.View().Services {
-		if s.Image == "" {
+		// Kubernetes garde ses images à part, hors de portée de Docker.
+		if s.Image == "" || s.Orchestrator == core.KindKubernetes {
 			continue
 		}
 		n := name(s)
@@ -109,7 +110,7 @@ func (k *Keeper) List(ctx context.Context) ([]Status, error) {
 // Ask met des images en file. Seules celles des services sont acceptées.
 func (k *Keeper) Ask(images []string) error {
 	wake := k.signal()
-	services := k.Infra.View().Services
+	services := slices.DeleteFunc(slices.Clone(k.Infra.View().Services), func(s core.Service) bool { return s.Orchestrator == core.KindKubernetes })
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	added := false

@@ -52,4 +52,5 @@ COPY --from=compose /docker-compose /docker-compose.LICENSE /
 COPY --from=build --chown=10001:10001 /out/data /var/lib/nexora
 COPY --from=build --chown=10001:10001 /out/run /run/nexora
 COPY --from=build --chown=10001:10001 /out/run /run/nexora-local
+COPY --from=build --chown=10001:10001 /out/run /run/nexora-sortie
 ENTRYPOINT ["/nexora"]

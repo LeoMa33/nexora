@@ -10,8 +10,10 @@ import {
   entryLabel,
   groupNetworks,
   idleMembers,
+  isKube,
   isNPM,
   isOwn,
+  linkable,
   MODES,
   portLabel,
   published,
@@ -43,6 +45,13 @@ const TASKS: Record<string, string> = {
   allocated: 'créée',
   remove: 'retirée',
   orphaned: 'perdue',
+}
+
+/** Les façons dont Kubernetes ouvre un port. */
+const PORTS: Record<string, string> = {
+  cluster: 'dans le cluster seulement',
+  node: 'tous les serveurs (NodePort)',
+  balancer: 'répartiteur de charge',
 }
 
 type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'orch'
@@ -155,6 +164,7 @@ export function ServicePanel({
   const [open, setOpen] = useState<Part>()
   const [review, setReview] = useState(false)
   const [rolling, setRolling] = useState(false)
+  const kube = isKube(s)
   const edit = useEditing(s, view)
   const { form, start, set } = edit
   const history = useQuery({
@@ -175,7 +185,8 @@ export function ServicePanel({
       .map((g) => g.name),
   )
   const domains = view.links.filter((l) => l.to === s.id).flatMap((l) => l.entries)
-  const nodeName = (id: string) => view.nodes.find((n) => n.id === id)?.name ?? 'serveur inconnu'
+  const nodeName = (id: string) =>
+    view.nodes.find((n) => n.id === id)?.name ?? (kube ? id || 'aucun serveur' : 'serveur inconnu')
   const list = (items: View['links'], other: 'from' | 'to') =>
     items.length === 0 ? (
       <span className="mute">Aucun service</span>
@@ -262,17 +273,21 @@ export function ServicePanel({
                   <>NPM redirige {l.entries.map(entryLabel).join(', ')} vers</>
                 )}{' '}
                 {to.name}, mais{' '}
-                {shares(to)
-                  ? 'ce nom n’existe pas sur leur réseau commun.'
-                  : 'les deux services n’ont aucun réseau commun.'}
+                {kube || isKube(to)
+                  ? 'ce nom ou ce port n’existe pas dans le cluster.'
+                  : shares(to)
+                    ? 'ce nom n’existe pas sur leur réseau commun.'
+                    : 'les deux services n’ont aucun réseau commun.'}
               </p>
-              <button
-                type="button"
-                className="btn small"
-                onClick={() => onLink({ from: l.from, to: l.to, host: l.host, via: l.via })}
-              >
-                Réparer
-              </button>
+              {!kube && !isKube(to) && (
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() => onLink({ from: l.from, to: l.to, host: l.host, via: l.via })}
+                >
+                  Réparer
+                </button>
+              )}
             </div>
           )
         )
@@ -296,7 +311,7 @@ export function ServicePanel({
         onLink={() => onLink({ from: s.id })}
         onUpdate={edit.allowed ? () => reveal('ver') : undefined}
       >
-        {!isNPM(s) && view.services.some(isNPM) && (
+        {!isNPM(s) && !kube && view.services.some(isNPM) && (
           <Link to="/domaines" search={{ service: s.id }} className="btn small">
             Publier
           </Link>
@@ -357,12 +372,14 @@ export function ServicePanel({
             <dd>{hosts.join(', ')}</dd>
           </>
         )}
-        <dt>{s.orchestrator === 'compose' ? 'Projet' : 'Stack'}</dt>
+        <dt>{kube ? 'Espace de noms' : s.orchestrator === 'compose' ? 'Projet' : 'Stack'}</dt>
         <dd>
           {s.stack ? (
             <>
               <Dot color={stackColors(view).get(s.stack) ?? ''} /> {s.stack}
             </>
+          ) : kube ? (
+            'default'
           ) : (
             'aucune'
           )}
@@ -449,7 +466,8 @@ export function ServicePanel({
                       {p.published || 'aucun'} vers {p.target}
                     </span>
                     <span className="mute">
-                      {p.protocol}, {p.local ? 'serveur seul' : p.mode === 'host' ? 'direct' : 'tous les serveurs'}
+                      {p.protocol},{' '}
+                      {PORTS[p.mode] ?? (p.local ? 'serveur seul' : p.mode === 'host' ? 'direct' : 'tous les serveurs')}
                     </span>
                   </p>
                 ))}
@@ -459,7 +477,7 @@ export function ServicePanel({
                 {file}
               </>
             )}
-            <LocalPart view={view} service={s} />
+            {!kube && <LocalPart view={view} service={s} />}
           </>,
         )}
         {part(
@@ -521,7 +539,7 @@ export function ServicePanel({
                 )}
               </>
             )}
-            <ServiceFlaws service={s} />
+            {!kube && <ServiceFlaws service={s} />}
             {s.releases.length > 0 && <h3>Historique</h3>}
             {s.releases.map((r, i) => {
               const exact = r.digest ? `${r.image}@${r.digest}` : r.image
@@ -614,7 +632,7 @@ export function ServicePanel({
                 {unused.has(n) && <span className="warn">aucun usage repéré</span>}
               </p>
             ))}
-            {!isOwn(s) && (
+            {linkable(s) && (
               <button type="button" className="btn small" onClick={() => onLink({ from: s.id })}>
                 Relier à un autre service
               </button>
@@ -625,7 +643,11 @@ export function ServicePanel({
         {part(
           'orch',
           TOOLS[s.orchestrator].name,
-          s.constraints.length ? plural(s.constraints.length, 'contrainte') : 'répliques et placement',
+          s.constraints.length
+            ? plural(s.constraints.length, 'contrainte')
+            : kube
+              ? 'pods et placement'
+              : 'répliques et placement',
           <>
             {start && !note && (
               <dl>

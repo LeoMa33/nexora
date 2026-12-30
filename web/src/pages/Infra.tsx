@@ -29,7 +29,12 @@ export function Infra() {
   const bad = view.services.filter(troubled)
   const network = view.networks.find((n) => n.name === wanted)
   const { groups, colors } = groupNetworks(view)
-  const stacks = stacksOf(view)
+  // Une même stack peut exister dans deux orchestrateurs : la carte les montre ensemble.
+  const pieces = stacksOf(view)
+  const stacks = [...new Set(pieces.map((s) => s.name))].map((name) => ({
+    name,
+    services: pieces.filter((s) => s.name === name).flatMap((s) => s.services),
+  }))
   const setStack = (name?: string) => navigate({ search: (s) => ({ ...s, stack: name, network: undefined }) })
   const open = (id?: string) => navigate({ search: (s) => ({ ...s, service: id, link: undefined }) })
   const openNetwork = (name?: string) =>
@@ -77,7 +82,12 @@ export function Infra() {
             ]}
           />
           {network && (
-            <button type="button" className="btn small" disabled={isOwn(network)} onClick={() => setEditing({})}>
+            <button
+              type="button"
+              className="btn small"
+              disabled={isOwn(network) || network.driver === 'kubernetes'}
+              onClick={() => setEditing({})}
+            >
               Modifier le réseau
             </button>
           )}
@@ -96,13 +106,13 @@ export function Infra() {
             )}
             {outside > 0 && (
               <span className="mute push" title={view.containers.map((c) => c.name).join(', ')}>
-                {plural(outside, 'conteneur')} hors de Swarm et de Compose
+                {plural(outside, 'conteneur')} hors de tout orchestrateur
               </span>
             )}
           </div>
         )}
         {view.services.length === 0 ? (
-          <p className="empty">{view.ready ? 'Aucun service ne tourne dans ce Swarm.' : view.problem}</p>
+          <p className="empty">{view.ready ? 'Aucun service ne tourne.' : view.problem}</p>
         ) : (
           <InfraMap
             view={view}

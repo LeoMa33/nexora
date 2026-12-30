@@ -3,7 +3,7 @@ import { type ReactNode, useId, useState } from 'react'
 import { api, messageOf, type Service, unwrap, type View } from '../api/client'
 import type { components } from '../api/schema'
 import { plural } from '../lib/format'
-import { calmNetwork, covers, exposed, isDatabase, isNPM, isOwn } from '../lib/infra'
+import { calmNetwork, covers, exposed, isDatabase, isKube, isNPM, linkable, portsOf } from '../lib/infra'
 import { Dialog, Failure, Field } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { Effects, freeName, send } from './manage'
@@ -225,9 +225,9 @@ function DomainForm({
   // Une destination inchangée garde l'adresse que NPM utilise déjà.
   const kept = domain !== undefined && target === origin
   const s = view.services.find((x) => x.id === target)
-  const services = view.services.filter((x) => !isOwn(x) && !isNPM(x))
+  const services = view.services.filter((x) => linkable(x) && !isNPM(x))
 
-  const ports = s ? [...new Set([...s.ports.map((p) => p.target), ...s.exposes])] : []
+  const ports = portsOf(s)
   const port = typed ?? String(ports[0] ?? '')
   const way = scheme ?? (/^(443|8443|9443)$/.test(port) ? 'https' : 'http')
   const names = splitNames(text)
@@ -239,7 +239,10 @@ function DomainForm({
   const certificate = choice ?? best?.id ?? NEW
   const picked = state.certificates.find((c) => c.id === certificate)
 
-  const shared = kept || s?.networks.some((n) => npm.networks.includes(n))
+  // Kubernetes se joint par une adresse fixe du serveur, sans réseau commun.
+  const cluster = s !== undefined && !kept && isKube(s)
+  const door = view.doors.find((d) => d.service === s?.id && [d.port, d.target].includes(Number(port)))
+  const shared = kept || cluster || s?.networks.some((n) => npm.networks.includes(n))
   const calm = s && !shared ? calmNetwork(view, npm, s) : undefined
   const fresh = s && !shared && !calm ? freeName(view, `${s.shortName}_${npm.shortName}`) : undefined
   const joining = s && calm ? [s] : s && fresh ? [s, npm] : []
@@ -300,7 +303,7 @@ function DomainForm({
       onClose={onClose}
       onSubmit={run.submit}
       actions={
-        <button type="submit" className="btn main" disabled={(!s && !kept) || run.pending}>
+        <button type="submit" className="btn main" disabled={(!s && !kept) || (cluster && !view.joined) || run.pending}>
           {run.pending
             ? certificate === NEW
               ? 'Certificat en cours'
@@ -466,6 +469,15 @@ function DomainForm({
             ce port.
           </p>
         </div>
+      )}
+      {cluster && (
+        <p className={view.joined ? undefined : 'note'}>
+          {!view.joined
+            ? 'Ce cluster Kubernetes ne tourne pas sur le même serveur que NPM, qui ne peut pas le joindre.'
+            : door
+              ? `${npm.shortName} joindra ${s.name} à l’adresse fixe ${door.host}:${door.port}, sans ouvrir de port à Internet. Aucun des deux n’est relancé.`
+              : `${s.name} n’a pas d’adresse fixe sur ce port. Nexora lui en crée une dans Kubernetes, sans ouvrir de port à Internet.`}
+        </p>
       )}
       {joining.length > 0 && (
         <>

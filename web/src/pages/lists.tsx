@@ -3,7 +3,17 @@ import { type ReactNode, useState } from 'react'
 import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, dateTime, percent, plural } from '../lib/format'
-import { isOwn, type Network, NO_STACK, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
+import {
+  isOwn,
+  type Network,
+  NO_STACK,
+  portLabel,
+  published,
+  stackColors,
+  stacksOf,
+  TOOLS,
+  troubled,
+} from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
 import { askRemoval, DropNetwork, NetworkDialog } from './manage'
@@ -169,7 +179,7 @@ export function Services() {
       {gone && <AbsentDialog {...gone} onClose={() => setGone(undefined)} />}
       {view.containers.length > 0 && (
         <section>
-          <h2>Conteneurs hors de Swarm et de Compose</h2>
+          <h2>Conteneurs hors de tout orchestrateur</h2>
           <Table
             rows={view.containers}
             id={(c) => c.nodeId + c.name}
@@ -196,7 +206,7 @@ export function Stacks() {
   return (
     <Page
       title="Stacks"
-      intro="Une stack, ou un projet Compose, regroupe les services déployés ensemble."
+      intro="Une stack, un projet Compose ou un espace de noms Kubernetes regroupe les services déployés ensemble."
       aside={
         <Link to="/import" search={{}} className="btn main">
           Importer un fichier Compose
@@ -206,10 +216,11 @@ export function Stacks() {
       {stacks.length === 0 && <p className="empty">Aucune stack ni projet Compose.</p>}
       <div className="cards">
         {stacks.map((s) => {
+          const kube = s.kind === 'kubernetes'
           const bad = s.services.filter(troubled).length
           const lost = s.services.filter((x) => x.lost.length > 0)
           return (
-            <section key={s.name}>
+            <section key={s.kind + s.name}>
               <header>
                 <h2 style={{ color: colors.get(s.name) }}>{s.name}</h2>
                 <Link to="/" search={{ stack: s.name }}>
@@ -231,7 +242,9 @@ export function Stacks() {
                 </div>
               ))}
               <p className="mute small">
-                {plural(s.networks.length, 'réseau', 'réseaux')}, {plural(s.volumes.length, 'volume')}
+                <span className={`chip ${s.kind}`}>{TOOLS[s.kind].short}</span>{' '}
+                {!kube && `${plural(s.networks.length, 'réseau', 'réseaux')}, `}
+                {plural(s.volumes.length, 'volume')}
               </p>
               <span className="acts">
                 {lost.length > 0 && (
@@ -239,7 +252,7 @@ export function Stacks() {
                     Remettre les réglages Nexora
                   </button>
                 )}
-                {s.name !== 'nexora' && s.services[0]?.orchestrator === 'swarm' && (
+                {s.name !== 'nexora' && s.kind === 'swarm' && (
                   <>
                     <Link to="/service" search={{ stack: s.name }} className="btn small">
                       Ajouter un service
@@ -281,7 +294,7 @@ export function Networks() {
       <Table
         rows={view.networks}
         id={(n) => n.id}
-        empty="Aucun réseau dans ce Swarm."
+        empty="Aucun réseau."
         columns={[
           {
             label: 'Réseau',
@@ -309,7 +322,14 @@ export function Networks() {
           {
             label: 'Chiffré entre serveurs',
             width: '14%',
-            cell: (n) => (n.scope !== 'swarm' ? 'réseau d’un seul serveur' : n.encrypted ? 'oui' : 'non'),
+            cell: (n) =>
+              n.driver === 'kubernetes'
+                ? 'non'
+                : n.scope !== 'swarm'
+                  ? 'réseau d’un seul serveur'
+                  : n.encrypted
+                    ? 'oui'
+                    : 'non',
           },
           {
             label: 'Services',
@@ -324,8 +344,8 @@ export function Networks() {
             label: 'Actions',
             width: '110px',
             cell: (n) =>
-              n.ingress || isOwn(n) ? (
-                <span className="mute">protégé</span>
+              n.ingress || isOwn(n) || n.driver === 'kubernetes' ? (
+                <span className="mute">{n.driver === 'kubernetes' ? 'géré par Kubernetes' : 'protégé'}</span>
               ) : (
                 <span className="acts">
                   <button

@@ -36,6 +36,7 @@ const (
 	volData     = "nexora_donnees"
 	volSocket   = "nexora_acces"
 	volLocal    = "nexora_local"
+	volOut      = "nexora_sortie"
 	localPrefix = "nexora_local_" // relais ouverts depuis Nexora
 	secretKey   = "nexora_cle"
 	secretAgent = "nexora_tls_agent"
@@ -404,10 +405,10 @@ func specs(o Options, node, netID string, secrets map[string]string) []swarm.Ser
 	agent := build("nexora_agent", swarm.ContainerSpec{
 		Args: []string{"agent"}, User: "0:0",
 		Env:    []string{"NEXORA_TLS=/run/secrets/tls", "NEXORA_LISTEN=:" + strconv.Itoa(AgentPort)},
-		Mounts: []mount.Mount{{Type: mount.TypeBind, Source: "/var/run/docker.sock", Target: "/var/run/docker.sock", ReadOnly: true}},
+		Mounts: []mount.Mount{{Type: mount.TypeBind, Source: "/var/run/docker.sock", Target: "/var/run/docker.sock", ReadOnly: true}, volume(volOut, gate.OutDir)},
 		Secrets: []*swarm.SecretReference{{SecretID: secrets[secretAgent], SecretName: secretAgent,
 			File: &swarm.SecretReferenceFileTarget{Name: "tls", UID: "0", GID: "0", Mode: 0o400}}},
-	}, mib(192), "node.platform.os==linux", netID)
+	}, mib(256), "node.platform.os==linux", netID)
 	agent.Mode = swarm.ServiceMode{Global: &swarm.GlobalService{}}
 
 	server := build("nexora_serveur", swarm.ContainerSpec{
@@ -423,9 +424,9 @@ func specs(o Options, node, netID string, secrets map[string]string) []swarm.Ser
 	server.Mode = swarm.ServiceMode{Replicated: &swarm.ReplicatedService{Replicas: &one}}
 
 	gate := build("nexora_acces", swarm.ContainerSpec{
-		Args:   []string{"gate", "--listen=127.0.0.1:" + strconv.Itoa(o.Port), "--socket=" + Socket, "--local=" + gate.LocalDir},
+		Args:   []string{"gate", "--listen=127.0.0.1:" + strconv.Itoa(o.Port), "--socket=" + Socket, "--local=" + gate.LocalDir, "--out=" + gate.OutDir},
 		User:   runAs,
-		Mounts: []mount.Mount{volume(volSocket, "/run/nexora"), volume(volLocal, gate.LocalDir)},
+		Mounts: []mount.Mount{volume(volSocket, "/run/nexora"), volume(volLocal, gate.LocalDir), volume(volOut, gate.OutDir)},
 	}, mib(64), "node.id=="+node, "host")
 	gate.Mode = swarm.ServiceMode{Replicated: &swarm.ReplicatedService{Replicas: &one}}
 

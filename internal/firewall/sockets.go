@@ -172,3 +172,12 @@ func openPorts(own []netip.Addr) []core.OpenPort {
 	})
 	return out
 }
+
+// Listening liste les ports où quelque chose écoute, même sur une adresse locale.
+func Listening() []int {
+	out := []int{}
+	for _, l := range listeners() {
+		out = append(out, l.port)
+	}
+	return out
+}

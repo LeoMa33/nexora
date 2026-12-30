@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LeoMa33/nexora/internal/adapters/fleet"
+	"github.com/LeoMa33/nexora/internal/adapters/kube"
 	"github.com/LeoMa33/nexora/internal/adapters/remote"
 	"github.com/LeoMa33/nexora/internal/adapters/swarm"
 	"github.com/LeoMa33/nexora/internal/agent"
@@ -30,6 +32,8 @@ import (
 	"github.com/LeoMa33/nexora/internal/flaws"
 	"github.com/LeoMa33/nexora/internal/gate"
 	"github.com/LeoMa33/nexora/internal/install"
+	"github.com/LeoMa33/nexora/internal/k3s"
+	"github.com/LeoMa33/nexora/internal/kubelink"
 	"github.com/LeoMa33/nexora/internal/pki"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
@@ -48,7 +52,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, registry-size, registry-drop, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall
+Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, registry-size, registry-drop, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall, k3s, k3s-fetch
 `
 
 func main() {
@@ -88,24 +92,33 @@ func run(ctx context.Context, args []string) error {
 		listen := flags.String("listen", "127.0.0.1:7600", "adresse locale")
 		socket := flags.String("socket", install.Socket, "fichier socket de Nexora")
 		local := flags.String("local", "", "dossier des accès locaux")
+		out := flags.String("out", "", "dossier du passage vers Kubernetes")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
 		if *local != "" {
 			go gate.Local(ctx, *local)
 		}
+		if *out != "" {
+			go func() {
+				if err := gate.Out(ctx, *out); err != nil {
+					slog.Error("passage vers Kubernetes", "erreur", err)
+				}
+			}()
+		}
 		return gate.Run(ctx, *listen, *socket)
 	case "relay", "relay-check":
 		dir := flags.String("dir", "", "dossier des accès locaux")
 		port := flags.Int("port", 0, "port ouvert sur le serveur")
+		at := flags.String("at", "", "adresse privée du serveur où l'ouvrir, au lieu de 127.0.0.1")
 		target := flags.String("target", "", "service à joindre")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
 		if args[0] == "relay" {
-			return gate.Relay(ctx, *dir, *port, *target)
+			return gate.Relay(ctx, *dir, gate.Door{At: *at, Port: *port}, *target)
 		}
-		return gate.Check(ctx, *dir, *port, *target)
+		return gate.Check(ctx, *dir, gate.Door{At: *at, Port: *port}, *target)
 	case "versions":
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "registry":
@@ -137,6 +150,13 @@ func run(ctx context.Context, args []string) error {
 			return errors.New("indiquez une commande")
 		}
 		return firewall.Serve(args[1], os.Stdin, os.Stdout)
+	case "k3s-fetch":
+		return k3s.Fetch(ctx, k3s.Inside)
+	case "k3s":
+		if len(args) != 2 {
+			return errors.New("indiquez une action")
+		}
+		return k3s.Serve(ctx, args[1], os.Stdin, os.Stdout)
 	case "tidy":
 		if len(args) != 3 {
 			return errors.New("indiquez la stack et le service")
@@ -171,7 +191,7 @@ func runAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a := agent.New(reader)
+	a := agent.New(fleet.New(reader, kube.New(env("NEXORA_OUT", gate.OutDir))))
 	go a.Run(ctx)
 	go reader.Keep(ctx)
 	reader.Mend(ctx)
@@ -215,6 +235,8 @@ func runServer(ctx context.Context) error {
 	go backups.Run(ctx)
 	scans := &flaws.Keeper{Store: st, Infra: infra}
 	go scans.Run(ctx)
+	cluster := &kubelink.Keeper{Store: st, Seal: seal, Infra: infra}
+	go cluster.Run(ctx)
 
 	var hosts []string
 	for h := range strings.SplitSeq(os.Getenv("NEXORA_HOSTS"), ",") {
@@ -222,7 +244,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Flaws: scans, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

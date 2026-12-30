@@ -168,6 +168,7 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	}
 	out.Links, out.Missed = core.InferLinks(sources)
 	out.Directory = sources
+	out.Calls = core.AddressCalls(sources)
 
 	slices.SortFunc(out.Services, func(a, b core.Service) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(out.Nodes, func(a, b core.Node) int { return cmp.Compare(a.Name, b.Name) })

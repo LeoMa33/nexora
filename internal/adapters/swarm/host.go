@@ -29,6 +29,10 @@ func (r *Reader) Firewall(ctx context.Context) (core.Firewall, error) {
 func (r *Reader) TurnFirewall(ctx context.Context, a core.FirewallAction, o core.FirewallOrder) error {
 	r.ops.Lock()
 	defer r.ops.Unlock()
+	return r.turnFirewall(ctx, a, o)
+}
+
+func (r *Reader) turnFirewall(ctx context.Context, a core.FirewallAction, o core.FirewallOrder) error {
 	switch a {
 	case core.FirewallOn:
 		image, err := r.ownImage(ctx)

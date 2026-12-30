@@ -33,8 +33,8 @@ export function Secrets() {
         <h2>Secrets</h2>
         <Table
           rows={view.secrets}
-          id={(x) => x.name}
-          empty="Aucun secret dans ce Swarm."
+          id={(x) => x.id}
+          empty="Aucun secret."
           columns={[
             {
               label: 'Nom',
@@ -56,7 +56,9 @@ export function Secrets() {
               label: 'Action',
               width: '110px',
               cell: (x) =>
-                isOwn(x) ? (
+                x.kube ? (
+                  <span className="mute">dans Kubernetes</span>
+                ) : isOwn(x) ? (
                   <span className="mute">protégé</span>
                 ) : (
                   <button
@@ -77,7 +79,7 @@ export function Secrets() {
         <Table
           rows={view.configs}
           id={(x) => x.id}
-          empty="Aucun fichier de configuration dans ce Swarm."
+          empty="Aucun fichier de configuration."
           columns={[
             { label: 'Nom', width: '34%', cell: (x) => <b className="mono">{x.name}</b> },
             { label: 'Stack', cell: (x) => <StackName view={view} name={x.stack} /> },

@@ -430,6 +430,21 @@ components:
         - name
         - enabled
       type: object
+    DoorInBody:
+      additionalProperties: false
+      properties:
+        port:
+          format: int64
+          maximum: 65535
+          minimum: 1
+          type: integer
+        service:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+      required:
+        - service
+        - port
+      type: object
     Draft:
       additionalProperties: false
       properties:
@@ -974,6 +989,191 @@ components:
         - action
         - detail
       type: object
+    KubeConfig:
+      additionalProperties: false
+      properties:
+        text:
+          maxLength: 100000
+          minLength: 1
+          type: string
+      required:
+        - text
+      type: object
+    KubeDoor:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        name:
+          type: string
+        port:
+          format: int64
+          type: integer
+        public:
+          type: boolean
+        service:
+          type: string
+        target:
+          format: int64
+          type: integer
+      required:
+        - service
+        - name
+        - host
+        - port
+        - target
+        - public
+      type: object
+    KubeLink:
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+        linked:
+          type: boolean
+        nodes:
+          items:
+            $ref: "#/components/schemas/KubeNode"
+          type: array
+        offer:
+          type: string
+        online:
+          type: boolean
+        ours:
+          type: boolean
+        problem:
+          type: string
+        seenAt:
+          format: date-time
+          type: string
+        system:
+          items:
+            $ref: "#/components/schemas/KubePart"
+          type: array
+        version:
+          type: string
+      required:
+        - linked
+        - ours
+        - address
+        - online
+        - problem
+        - seenAt
+        - version
+        - offer
+        - nodes
+        - system
+      type: object
+    KubeNode:
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+        control:
+          type: boolean
+        cpus:
+          format: int64
+          type: integer
+        memoryBytes:
+          format: int64
+          type: integer
+        name:
+          type: string
+        ready:
+          type: boolean
+        version:
+          type: string
+      required:
+        - name
+        - ready
+        - control
+        - address
+        - version
+        - cpus
+        - memoryBytes
+      type: object
+    KubePart:
+      additionalProperties: false
+      properties:
+        issue:
+          type: string
+        name:
+          type: string
+        state:
+          enum:
+            - ok
+            - degraded
+            - down
+            - stopped
+            - updating
+            - starting
+            - done
+          type: string
+      required:
+        - name
+        - state
+        - issue
+      type: object
+    KubePorts:
+      additionalProperties: false
+      properties:
+        balancer:
+          type: boolean
+        traefik:
+          type: boolean
+      required:
+        - balancer
+        - traefik
+      type: object
+    KubeSite:
+      additionalProperties: false
+      properties:
+        blocks:
+          items:
+            type: string
+          type: array
+        cpus:
+          format: int64
+          type: integer
+        disk:
+          format: int64
+          type: integer
+        free:
+          format: int64
+          type: integer
+        installed:
+          type: string
+        memory:
+          format: int64
+          type: integer
+        offer:
+          type: string
+        ours:
+          type: boolean
+        pods:
+          type: string
+        public:
+          $ref: "#/components/schemas/KubePorts"
+        virtual:
+          type: string
+        warnings:
+          items:
+            type: string
+          type: array
+      required:
+        - installed
+        - ours
+        - offer
+        - memory
+        - free
+        - disk
+        - cpus
+        - blocks
+        - warnings
+        - pods
+        - virtual
+        - public
+      type: object
     Limits:
       additionalProperties: false
       properties:
@@ -1066,6 +1266,8 @@ components:
       properties:
         compose:
           type: boolean
+        kube:
+          type: boolean
         nodeId:
           type: string
         port:
@@ -1090,6 +1292,7 @@ components:
         - service
         - compose
         - nodeId
+        - kube
         - state
         - problem
       type: object
@@ -1468,6 +1671,8 @@ components:
           type: string
         name:
           type: string
+        problem:
+          type: string
         version:
           type: string
       required:
@@ -1475,6 +1680,7 @@ components:
         - name
         - version
         - capabilities
+        - problem
       type: object
     Outcome:
       additionalProperties: false
@@ -1496,6 +1702,73 @@ components:
         - kind
         - volume
         - problem
+      type: object
+    Passage:
+      additionalProperties: false
+      properties:
+        compose:
+          type: boolean
+        from:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        port:
+          format: int64
+          type: integer
+        problem:
+          type: string
+        service:
+          type: string
+        space:
+          type: string
+        state:
+          enum:
+            - ok
+            - starting
+            - failed
+          type: string
+        target:
+          format: int64
+          type: integer
+        to:
+          type: string
+      required:
+        - id
+        - space
+        - name
+        - from
+        - to
+        - service
+        - compose
+        - target
+        - port
+        - state
+        - problem
+      type: object
+    PassageOrder:
+      additionalProperties: false
+      properties:
+        from:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+        name:
+          maxLength: 63
+          type: string
+        target:
+          format: int64
+          maximum: 65535
+          minimum: 1
+          type: integer
+        to:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+      required:
+        - from
+        - to
+        - target
+        - name
       type: object
     PasskeyInfo:
       additionalProperties: false
@@ -1881,6 +2154,8 @@ components:
           type: string
         id:
           type: string
+        kube:
+          type: boolean
         name:
           type: string
         outdated:
@@ -1902,6 +2177,7 @@ components:
         - stack
         - createdAt
         - updatedAt
+        - kube
       type: object
     SecretChange:
       additionalProperties: false
@@ -2566,6 +2842,12 @@ components:
           items:
             $ref: "#/components/schemas/Container"
           type: array
+        doors:
+          items:
+            $ref: "#/components/schemas/KubeDoor"
+          type: array
+        joined:
+          type: boolean
         links:
           items:
             $ref: "#/components/schemas/Link"
@@ -2591,6 +2873,10 @@ components:
         orchestrators:
           items:
             $ref: "#/components/schemas/Orchestrator"
+          type: array
+        passages:
+          items:
+            $ref: "#/components/schemas/Passage"
           type: array
         problem:
           type: string
@@ -2634,12 +2920,17 @@ components:
         - agents
         - works
         - locals
+        - doors
+        - passages
+        - joined
       type: object
     Volume:
       additionalProperties: false
       properties:
         driver:
           type: string
+        kube:
+          type: boolean
         name:
           type: string
         nodeId:
@@ -2651,6 +2942,7 @@ components:
         - nodeId
         - stack
         - driver
+        - kube
       type: object
     Waste:
       additionalProperties: false
@@ -3105,6 +3397,25 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Restaurer un volume
+  /api/doors:
+    post:
+      operationId: door-open
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DoorInBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Donner une adresse fixe à un service Kubernetes
   /api/health:
     get:
       operationId: health
@@ -3190,6 +3501,113 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Aperçu de l'import d'un fichier Compose, sans rien modifier
+  /api/kubernetes:
+    delete:
+      operationId: kube-unlink
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Délier le cluster, qui continue de tourner
+    get:
+      operationId: kube
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubeLink"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Cluster Kubernetes relié
+    put:
+      operationId: kube-link
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KubeConfig"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Relier un cluster par son kubeconfig
+  /api/kubernetes/ports:
+    put:
+      operationId: kube-ports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KubePorts"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Ports publics que Kubernetes peut prendre
+  /api/kubernetes/site:
+    get:
+      operationId: kube-site
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KubeSite"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Ce que le serveur permet pour Kubernetes
+  /api/kubernetes/{action}:
+    post:
+      operationId: kube-turn
+      parameters:
+        - in: path
+          name: action
+          required: true
+          schema:
+            enum:
+              - install
+              - adopt
+              - upgrade
+              - remove
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Installer, relier, mettre à jour ou retirer K3s
   /api/locals:
     post:
       operationId: local-open
@@ -3789,6 +4207,51 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Connecter Nexora à NPM
+  /api/passages:
+    post:
+      operationId: passage-open
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PassageOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Donner à un service Docker un nom dans Kubernetes
+  /api/passages/{space}/{name}:
+    delete:
+      operationId: passage-drop
+      parameters:
+        - in: path
+          name: space
+          required: true
+          schema:
+            maxLength: 63
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 63
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Retirer un passage
   /api/registries:
     get:
       operationId: registries

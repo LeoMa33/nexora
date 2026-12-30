@@ -156,6 +156,10 @@ small {
   color: #8fe3f0;
   background: #0f2a30;
 }
+.chip.kubernetes {
+  color: #a9bcff;
+  background: #1a2140;
+}
 
 .btn {
   height: 36px;
@@ -572,6 +576,12 @@ button.name {
 }
 .name.compose b {
   color: #8fe3f0;
+}
+.frame.kubernetes {
+  border-color: #2c3866;
+}
+.name.kubernetes b {
+  color: #a9bcff;
 }
 .stack {
   position: absolute;

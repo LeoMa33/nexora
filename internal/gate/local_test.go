@@ -57,9 +57,9 @@ func TestLocal(t *testing.T) {
 	go Local(gate, dir)
 	relay, stopRelay := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- Relay(relay, dir, port, target.Addr().String()) }()
+	go func() { done <- Relay(relay, dir, Door{Port: port}, target.Addr().String()) }()
 
-	until(t, "le port ne s'ouvre pas", func() bool { return Check(t.Context(), dir, port, target.Addr().String()) == nil })
+	until(t, "le port ne s'ouvre pas", func() bool { return Check(t.Context(), dir, Door{Port: port}, target.Addr().String()) == nil })
 	c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		t.Fatal(err)
@@ -91,15 +91,15 @@ func TestLocalBusyPort(t *testing.T) {
 	}
 	port, dir := taken.Addr().(*net.TCPAddr).Port, t.TempDir()
 	go Local(t.Context(), dir)
-	go func() { _ = Relay(t.Context(), dir, port, "127.0.0.1:1") }()
+	go func() { _ = Relay(t.Context(), dir, Door{Port: port}, "127.0.0.1:1") }()
 	until(t, "le port pris n'est pas signalé", func() bool {
-		err := Check(t.Context(), dir, port, "127.0.0.1:1")
+		err := Check(t.Context(), dir, Door{Port: port}, "127.0.0.1:1")
 		return err != nil && strings.Contains(err.Error(), "déjà pris")
 	})
 	// Le port libéré, l'accès s'ouvre sans rien refaire.
 	taken.Close()
 	until(t, "le port libéré ne s'ouvre pas", func() bool {
-		err := Check(t.Context(), dir, port, "127.0.0.1:1")
+		err := Check(t.Context(), dir, Door{Port: port}, "127.0.0.1:1")
 		return err != nil && strings.Contains(err.Error(), "n'écoute pas")
 	})
 }

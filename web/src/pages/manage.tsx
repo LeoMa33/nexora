@@ -4,18 +4,22 @@ import { ApiError, api, type LinkWork, type Service, unwrap, type View } from '.
 import { useLive } from '../api/live'
 import { plural } from '../lib/format'
 import {
+  bridged,
   entryLabel,
   impactOf,
   isDatabase,
+  isKube,
   isOwn,
   isProxy,
   joinable,
+  linkable,
   type Network,
   namesOn,
   sharedNetworks,
 } from '../lib/infra'
 import { Dialog, Field, ServiceLogo } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { BridgeDialog } from './bridge'
 
 type Change = {
   network?: string
@@ -327,7 +331,8 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
     onDone: onClose,
   })
   if (!from) return null
-  const others = view.services.filter((s) => s.id !== from.id && !isOwn(s))
+  if (to && bridged(from, to)) return <BridgeDialog view={view} from={from} to={to} onClose={onClose} />
+  const others = view.services.filter((s) => s.id !== from.id && linkable(s))
   // Docker ne sait relier un tel service à aucun autre : le dire avant de confirmer.
   const closed = [from, to].find((s) => s?.closed)
   return (
@@ -620,8 +625,11 @@ export function ServiceActions({
 }) {
   const [action, setAction] = useState<Action>()
   if (isOwn(s)) return null
-  const swarm = s.orchestrator === 'swarm'
-  const sized = swarm && s.mode === 'replicated'
+  const kube = isKube(s)
+  const sized = s.mode === 'replicated' || s.mode === 'stateful'
+  const compose = s.orchestrator === 'compose'
+  // Un pod seul ou une tâche de Kubernetes ne se relance pas.
+  const fixed = kube && !sized && s.mode !== 'global'
   const off = s.desired === 0 || s.state === 'stopped'
   const button = (a: Action, label: string) => (
     <button
@@ -634,8 +642,9 @@ export function ServiceActions({
   )
   return (
     <div className="acts">
-      {(sized || !swarm) && off ? button('start', 'Démarrer') : button('restart', 'Redémarrer')}
-      {(sized || !swarm) && !off && button('stop', 'Arrêter')}
+      {!fixed && ((sized || compose) && off ? button('start', 'Démarrer') : button('restart', 'Redémarrer'))}
+      {(sized || compose) && !off && button('stop', 'Arrêter')}
+      {kube && sized && button('scale', 'Répliques')}
       {onUpdate && (
         <button type="button" className="btn small" onClick={onUpdate}>
           Mettre à jour
@@ -667,6 +676,7 @@ export function ActionDialog({
   const view = useLive((l) => l.view)
   const overlap = useState<string[]>([])
   const swarm = s.orchestrator === 'swarm'
+  const kube = isKube(s)
   const data = s.mounts.filter((m) => m.type === 'volume' && m.source)
   const volumes = [...new Set(data.map((m) => m.source))]
   const sharers = (v: string) =>
@@ -693,7 +703,16 @@ export function ActionDialog({
     restart: {
       title: `Redémarrer ${s.name}`,
       label: 'Redémarrer',
-      body: swarm ? (
+      body: kube ? (
+        <>
+          <p>
+            {s.relaunch.mode === 'cut'
+              ? `Le service sera coupé un court instant. ${s.relaunch.reason}`
+              : 'Kubernetes lance de nouveaux pods avant d’arrêter les anciens.'}
+          </p>
+          <p className="mute">Ses données sont gardées.</p>
+        </>
+      ) : swarm ? (
         <>
           <RelaunchNote services={[s]} overlap={overlap} />
           <p className="mute">Ses données sont gardées.</p>
@@ -742,8 +761,8 @@ export function ActionDialog({
       body: (
         <>
           <p>
-            Swarm remet les réglages d’avant la dernière modification : image, variables, réseaux et répliques. Les
-            données des volumes ne changent pas.
+            {kube ? 'Kubernetes' : 'Swarm'} remet les réglages d’avant la dernière modification : image, variables,
+            réseaux et répliques. Les données des volumes ne changent pas.
           </p>
           <p>
             Image remise : <span className="mono">{s.previous}</span>
@@ -760,34 +779,39 @@ export function ActionDialog({
         <>
           <p>
             Le service s’arrête et disparaît.
-            {s.stack &&
+            {kube &&
+              ' Les adresses qui ne menaient qu’à lui sont retirées aussi. Ses volumes, ses secrets et sa configuration restent dans Kubernetes.'}
+            {!kube &&
+              s.stack &&
               ` Votre propre fichier ${swarm ? 'de stack' : 'Compose'} n’est pas modifié : un redéploiement le recréerait.`}
           </p>
-          <fieldset className="checks ways">
-            <legend>Supprimer aussi</legend>
-            <label className="check">
-              <input type="checkbox" checked={purge} onChange={(e) => setPurge(e.target.checked)} />
-              <span>
-                Sa configuration
-                <small className="mute">
-                  {swarm
-                    ? purge
-                      ? 'Les réglages gardés sur le serveur sont effacés, anciennes versions comprises. Nexora ne pourra plus recréer ce service.'
-                      : 'Sinon Nexora la garde sur le serveur, pour recréer ce service depuis la liste des services.'
-                    : 'Les changements de réseau que Nexora a retenus pour ce service.'}
-                </small>
-              </span>
-            </label>
-            {own.length > 0 && (
+          {!kube && (
+            <fieldset className="checks ways">
+              <legend>Supprimer aussi</legend>
               <label className="check">
-                <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
+                <input type="checkbox" checked={purge} onChange={(e) => setPurge(e.target.checked)} />
                 <span>
-                  {own.length > 1 ? 'Ses volumes' : 'Son volume'} et {own.length > 1 ? 'leurs' : 'ses'} données
-                  <small className="mute">{own.join(', ')}</small>
+                  Sa configuration
+                  <small className="mute">
+                    {swarm
+                      ? purge
+                        ? 'Les réglages gardés sur le serveur sont effacés, anciennes versions comprises. Nexora ne pourra plus recréer ce service.'
+                        : 'Sinon Nexora la garde sur le serveur, pour recréer ce service depuis la liste des services.'
+                      : 'Les changements de réseau que Nexora a retenus pour ce service.'}
+                  </small>
                 </span>
               </label>
-            )}
-          </fieldset>
+              {own.length > 0 && (
+                <label className="check">
+                  <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
+                  <span>
+                    {own.length > 1 ? 'Ses volumes' : 'Son volume'} et {own.length > 1 ? 'leurs' : 'ses'} données
+                    <small className="mute">{own.join(', ')}</small>
+                  </span>
+                </label>
+              )}
+            </fieldset>
+          )}
           {wipe && (
             <p className="note">
               Ces données seront perdues, sauf si une sauvegarde existe. Les copies déjà faites restent dans la page

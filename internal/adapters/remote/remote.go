@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/LeoMa33/nexora/internal/core"
@@ -53,11 +54,13 @@ var (
 	_ core.DomainKeeper   = (*Client)(nil)
 	_ core.VaultKeeper    = (*Client)(nil)
 	_ core.LocalKeeper    = (*Client)(nil)
+	_ core.Bridger        = (*Client)(nil)
 	_ core.ClusterKeeper  = (*Client)(nil)
 	_ core.Cleaner        = (*Client)(nil)
 	_ core.ShelfKeeper    = (*Client)(nil)
 	_ core.Scanner        = (*Client)(nil)
 	_ core.Sweeper        = (*Client)(nil)
+	_ core.KubeKeeper     = (*Client)(nil)
 	_ core.FirewallKeeper = (*Client)(nil)
 )
 
@@ -183,6 +186,25 @@ func (c *Client) OpenLocal(ctx context.Context, o core.LocalOrder) error {
 	return err
 }
 
+func (c *Client) OpenRelay(ctx context.Context, o core.RelayOrder) (core.Relay, error) {
+	return send[core.Relay](ctx, c, http.MethodPost, "/v1/relays", o)
+}
+
+func (c *Client) AddDoor(ctx context.Context, o core.DoorOrder) (core.KubeDoor, error) {
+	return send[core.KubeDoor](ctx, c, http.MethodPost, "/v1/doors", o)
+}
+
+func (c *Client) AddPassage(ctx context.Context, p core.PassageSpec) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/passages", p)
+	return err
+}
+
+func (c *Client) DropPassage(ctx context.Context, id string) error {
+	space, name, _ := strings.Cut(id, "/")
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/passages/"+url.PathEscape(space)+"/"+url.PathEscape(name), nil)
+	return err
+}
+
 func (c *Client) CloseLocal(ctx context.Context, port int) error {
 	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/locals/"+strconv.Itoa(port), nil)
 	return err
@@ -268,6 +290,26 @@ func (c *Client) Scan(ctx context.Context, o core.ScanOrder) (core.Scan, error) 
 
 func (c *Client) SweepRegistry(ctx context.Context, id string, o core.SweepOrder) (core.Sweep, error) {
 	return send[core.Sweep](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/sweep", o)
+}
+
+func (c *Client) patient() *Client { return &Client{addr: c.addr, http: c.slow} }
+
+func (c *Client) LinkKube(ctx context.Context, a core.KubeAccess) error {
+	_, err := send[struct{}](ctx, c, http.MethodPut, "/v1/kube", a)
+	return err
+}
+
+func (c *Client) UnlinkKube(ctx context.Context) error {
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/kube", struct{}{})
+	return err
+}
+
+func (c *Client) KubeSite(ctx context.Context) (core.KubeSite, error) {
+	return fetch[core.KubeSite](ctx, c, "/v1/kube/site")
+}
+
+func (c *Client) TurnKube(ctx context.Context, a core.KubeAction) (core.KubeAccess, error) {
+	return send[core.KubeAccess](ctx, c.patient(), http.MethodPost, "/v1/kube/"+string(a), struct{}{})
 }
 
 func (c *Client) EndScans(ctx context.Context) error {
@@ -389,4 +431,9 @@ func (c *Client) Watch(ctx context.Context, changed func()) error {
 		}
 	}
 	return errors.New("flux de l'agent interrompu")
+}
+
+func (c *Client) SetKubePorts(ctx context.Context, p core.KubePorts) error {
+	_, err := send[struct{}](ctx, c.patient(), http.MethodPut, "/v1/kube/ports", p)
+	return err
 }

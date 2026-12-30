@@ -14,6 +14,8 @@ export const MODES: Record<string, string> = {
   global: 'Un par serveur',
   'replicated-job': 'Tâche unique',
   'global-job': 'Tâche unique par serveur',
+  stateful: 'Répliques à identité fixe',
+  pod: 'Pod seul',
 }
 export const troubled = (s: Service) => s.state === 'down' || s.state === 'degraded'
 
@@ -47,6 +49,17 @@ function colorsOf(all: Iterable<string>, rank: (name: string) => number = () => 
 const ownName = (name: string) => name === 'nexora' || name.startsWith('nexora_')
 /** Ce qui fait marcher Nexora ne se modifie pas depuis Nexora. */
 export const isOwn = (x: { name: string; stack: string }) => x.stack === 'nexora' || ownName(x.name)
+export const isKube = (s: Service) => s.orchestrator === 'kubernetes'
+/** Ce qui se relie ou se publie depuis Nexora. */
+export const linkable = (s: Service) => !isOwn(s)
+/** Un appel entre Docker et Kubernetes, ou dans Kubernetes : aucun réseau n'est à régler. */
+export const bridged = (a: Service, b: Service) => isKube(a) || isKube(b)
+/** L'espace de noms d'un service Kubernetes. */
+export const spaceOf = (s: Service) => s.name.split('/')[0] ?? ''
+/** Les ports où un service écoute dans son conteneur, d'après ses réglages puis son image. */
+export const portsOf = (s?: Service) => [
+  ...new Set([...(s?.ports ?? []).map((p) => p.target), ...(s?.exposes ?? [])].filter(Boolean)),
+]
 export const isDatabase = (s: Service) => /postgres|mariadb|mysql|mongo|timescale|pgvector/.test(s.image)
 export const stackColors = (view: View) => colorsOf(view.services.map((s) => s.stack))
 
@@ -75,19 +88,32 @@ export const impactOf = (s: Service, overlap: string[] = []): Impact =>
       ? 'brief'
       : s.relaunch.mode
 
-export type Stack = { name: string; services: Service[]; networks: string[]; volumes: string[] }
+export type Stack = {
+  name: string
+  kind: Service['orchestrator']
+  services: Service[]
+  networks: string[]
+  volumes: string[]
+}
 
 export function stacksOf(view: View): Stack[] {
-  const byName = new Map<string, Service[]>()
-  for (const s of view.services) if (s.stack) byName.set(s.stack, [...(byName.get(s.stack) ?? []), s])
-  return [...byName]
+  // Une stack et un espace de noms de Kubernetes peuvent porter le même nom.
+  const groups = new Map<string, Service[]>()
+  for (const s of view.services)
+    if (s.stack) groups.set(`${s.stack}/${s.orchestrator}`, [...(groups.get(`${s.stack}/${s.orchestrator}`) ?? []), s])
+  return [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, services]) => ({
-      name,
-      services,
-      networks: view.networks.filter((n) => n.stack === name).map((n) => n.name),
-      volumes: view.volumes.filter((v) => v.stack === name).map((v) => v.name),
-    }))
+    .map(([, services]) => {
+      const { stack: name, orchestrator: kind } = services[0] as Service
+      const inside = (x: { stack: string }) => x.stack === name
+      return {
+        name,
+        kind,
+        services,
+        networks: view.networks.filter((n) => inside(n) && kind !== 'kubernetes').map((n) => n.name),
+        volumes: view.volumes.filter((v) => inside(v) && v.kube === (kind === 'kubernetes')).map((v) => v.name),
+      }
+    })
 }
 
 export type Group = { name: string; members: Service[] }
@@ -106,6 +132,8 @@ export function groupNetworks(view: View): { groups: Group[]; colors: Map<string
 
 /** Les membres d'un réseau dont ni les variables ni NPM ne montrent d'usage. */
 export function idleMembers(view: View, group: Group): Service[] {
+  // Dans Kubernetes, tout le monde peut joindre tout le monde : le dessiner n'apprendrait rien.
+  if (group.members.some(isKube)) return []
   const ids = new Set(group.members.map((s) => s.id))
   const used = new Set(view.links.filter((l) => ids.has(l.from) && ids.has(l.to)).flatMap((l) => [l.from, l.to]))
   return ids.size < 2 ? [] : group.members.filter((s) => !used.has(s.id))
@@ -115,6 +143,7 @@ export type Network = View['networks'][number]
 export function joinable(n: Network, s: Service): string {
   if (isOwn(s)) return 'Ce service fait marcher Nexora'
   if (s.closed) return s.closed
+  if (isKube(s) || n.driver === 'kubernetes') return 'Le réseau de Kubernetes est à part de ceux de Docker'
   if (s.orchestrator === 'swarm' && n.scope !== 'swarm') return 'Réseau local, fermé aux services Swarm'
   if (s.orchestrator === 'compose' && n.scope === 'swarm' && !n.attachable) return 'Réservé aux services Swarm'
   return ''
@@ -127,6 +156,7 @@ export const sharedNetworks = (view: View, a: Service, b: Service): Network[] =>
 /** Le réseau qu'un appel emprunte : le moins peuplé, qui est le plus souvent celui créé pour lui. */
 export function routeOf(view: View, from: Service, to: Service, prefer?: string): Network | undefined {
   const crowd = (n: Network) => view.services.filter((s) => s.networks.includes(n.id)).length
+  if (bridged(from, to)) return view.networks.find((n) => n.driver === 'kubernetes')
   const shared = sharedNetworks(view, from, to)
   return shared.find((n) => n.name === prefer) ?? shared.sort((a, b) => crowd(a) - crowd(b))[0]
 }

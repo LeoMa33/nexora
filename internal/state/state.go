@@ -51,6 +51,12 @@ type View struct {
 	Works []core.LinkWork `json:"works"`
 	// Locals liste les services ouverts sur 127.0.0.1 du serveur.
 	Locals []core.Local `json:"locals"`
+	// Doors liste les adresses fixes des services Kubernetes, et Passages les
+	// services de Docker qui ont un nom dans Kubernetes.
+	Doors    []core.KubeDoor `json:"doors"`
+	Passages []core.Passage  `json:"passages"`
+	// Joined est vrai si Docker et Kubernetes peuvent se joindre.
+	Joined bool `json:"joined"`
 }
 
 // Metrics est la consommation la plus récente.
@@ -76,12 +82,14 @@ type Peer interface {
 	core.DomainKeeper
 	core.VaultKeeper
 	core.LocalKeeper
+	core.Bridger
 	core.FirewallKeeper
 	core.ClusterKeeper
 	core.Cleaner
 	core.ShelfKeeper
 	core.Scanner
 	core.Sweeper
+	core.KubeKeeper
 	core.Messenger
 	Close()
 }
@@ -107,7 +115,9 @@ type Store struct {
 	lastView []byte
 	kick     chan struct{}
 
+	kube      kube
 	directory []core.LinkSource
+	relays    []core.Local      // ouverts à Kubernetes
 	npm       map[string]string // accès temporaire à chaque NPM, jamais écrit sur disque
 }
 
@@ -127,7 +137,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
 		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
-		Works: []core.LinkWork{}, Locals: []core.Local{},
+		Works: []core.LinkWork{}, Locals: []core.Local{}, Doors: []core.KubeDoor{}, Passages: []core.Passage{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
@@ -154,14 +164,23 @@ func (s *Store) Logs(ctx context.Context, id string, opts core.LogOptions, emit 
 // owner trouve l'agent qui connaît un service. Un projet Compose n'existe que
 // sur son serveur, un service Swarm se lit depuis un manager.
 func (s *Store) owner(id string) (*peer, error) {
+	same := func(x core.Service) bool { return x.ID == id }
 	s.mu.Lock()
 	for _, p := range s.peers {
-		if p.report != nil && slices.ContainsFunc(p.report.Compose.Services, func(x core.Service) bool { return x.ID == id }) {
+		if p.report != nil && slices.ContainsFunc(p.report.Compose.Services, same) {
+			s.mu.Unlock()
+			return p, nil
+		}
+		if p.report != nil && p.report.Kube != nil && p.report.Kube.Linked && slices.ContainsFunc(p.report.Kube.Services, same) {
 			s.mu.Unlock()
 			return p, nil
 		}
 	}
+	lost := s.kube.last != nil && slices.ContainsFunc(s.kube.last.Services, same)
 	s.mu.Unlock()
+	if lost {
+		return nil, core.Refusal("Le cluster Kubernetes ne répond pas. Rien n'a été modifié.")
+	}
 	return s.leader()
 }
 
@@ -598,7 +617,7 @@ func (s *Store) collectReports(ctx context.Context) (changed bool) {
 		if r == nil || peers[i].report == nil {
 			changed = changed || r != peers[i].report
 		} else {
-			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose) || !reflect.DeepEqual(r.Locals, peers[i].report.Locals) || !reflect.DeepEqual(r.Routes, peers[i].report.Routes)
+			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose) || !reflect.DeepEqual(r.Locals, peers[i].report.Locals) || !reflect.DeepEqual(r.Routes, peers[i].report.Routes) || moved(r.Kube, peers[i].report.Kube)
 		}
 		peers[i].report = r
 		if r == nil {
@@ -669,6 +688,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Absent = cluster.Absent
 		v.Secrets, v.Configs, v.Links, v.Missed = cluster.Secrets, cluster.Configs, cluster.Links, cluster.Missed
 		composed, directory, routes := false, slices.Clone(cluster.Directory), []core.Route{}
+		calls := slices.Clone(cluster.Calls)
 		v.Volumes, v.Containers, v.Agents = []core.Volume{}, []core.Container{}, []string{}
 		for _, p := range s.peers {
 			if p.report != nil {
@@ -681,16 +701,20 @@ func (s *Store) collectCluster(ctx context.Context) {
 				v.Missed = append(v.Missed, p.report.Compose.Missed...)
 				directory = append(directory, p.report.Compose.Directory...)
 				routes = append(routes, p.report.Routes...)
+				calls = append(calls, p.report.Compose.Calls...)
 				composed = composed || len(p.report.Compose.Services) > 0
 			}
 		}
-		s.directory = directory
 		v.Locals = slices.Clone(cluster.Locals)
 		for _, p := range s.peers {
 			if p.report != nil {
 				v.Locals = mergeLocals(v.Locals, p.report.Locals)
 			}
 		}
+		s.relays = slices.Clone(v.Locals)
+		isRelay := func(l core.Local) bool { return l.Kube }
+		s.relays = slices.DeleteFunc(s.relays, func(l core.Local) bool { return !isRelay(l) })
+		v.Locals = slices.DeleteFunc(v.Locals, isRelay)
 		v.Services = withLocals(v.Services, v.Locals)
 		if composed {
 			v.Orchestrators = append(v.Orchestrators, core.Orchestrator{
@@ -698,6 +722,8 @@ func (s *Store) collectCluster(ctx context.Context) {
 				Capabilities: []core.Capability{core.CapLogs, core.CapMetrics, core.CapStacks, core.CapNetworks, core.CapVolumes},
 			})
 		}
+		s.addKube(&v)
+		s.directory = s.bridge(&v, directory, calls)
 		slices.SortFunc(v.Services, func(a, b core.Service) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
 		slices.SortFunc(v.Networks, func(a, b core.Network) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
 		// La vue du cluster ignore les conteneurs Compose : un nom qu'elle croit
@@ -705,7 +731,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Missed = slices.DeleteFunc(append([]core.Link{}, v.Missed...), func(m core.Link) bool {
 			return slices.ContainsFunc(v.Links, func(l core.Link) bool { return l.From == m.From && l.Via == m.Via })
 		})
-		v.Links, v.Missed = core.AddRoutes(v.Links, v.Missed, routes, directory, v.Services)
+		v.Links, v.Missed = core.AddRoutes(v.Links, v.Missed, routes, s.directory, v.Services)
 		core.SortLinks(v.Links)
 		core.SortLinks(v.Missed)
 		slices.SortFunc(v.Volumes, func(a, b core.Volume) int {

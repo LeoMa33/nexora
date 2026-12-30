@@ -33,10 +33,12 @@ function useBackups() {
 function rowsOf(view: View, report: Report | undefined): Row[] {
   const copies = (t: Target) =>
     report?.shelves.find((s) => s.node === t.node)?.snapshots.filter((x) => x.volume === t.name) ?? []
-  const present = view.volumes.map((v): Row => {
-    const t = { node: v.nodeId, name: v.name }
-    return { ...t, stack: v.stack, driver: v.driver, gone: false, copies: copies(t) }
-  })
+  const present = view.volumes
+    .filter((v) => !v.kube)
+    .map((v): Row => {
+      const t = { node: v.nodeId, name: v.name }
+      return { ...t, stack: v.stack, driver: v.driver, gone: false, copies: copies(t) }
+    })
   const lost = (report?.shelves ?? []).flatMap((s) =>
     [...new Set(s.snapshots.map((x) => x.volume))]
       .map((name) => ({ node: s.node, name }))
@@ -59,6 +61,7 @@ export function Storage() {
     setOpen(undefined)
     refresh()
   }
+  const claims = view.volumes.filter((v) => v.kube)
   const binds = view.services.flatMap((s) =>
     s.mounts.filter((m) => m.type === 'bind').map((m) => ({ ...m, service: s })),
   )
@@ -119,6 +122,23 @@ export function Storage() {
           ]}
         />
       </section>
+      {claims.length > 0 && (
+        <section>
+          <h2>Volumes de Kubernetes</h2>
+          <p className="mute">Les sauvegardes de Nexora ne les couvrent pas encore.</p>
+          <Table
+            rows={claims}
+            id={(v) => v.name}
+            empty=""
+            columns={[
+              { label: 'Volume', width: '32%', cell: (v) => <b className="mono">{v.name}</b> },
+              { label: 'Espace de noms', cell: (v) => <StackName view={view} name={v.stack} /> },
+              { label: 'Classe', cell: (v) => <span className="mono">{v.driver}</span> },
+              { label: 'Utilisé par', cell: (v) => <Users services={usersOf(view, { node: '', name: v.name })} /> },
+            ]}
+          />
+        </section>
+      )}
       {binds.length > 0 && (
         <section>
           <h2>Dossiers du serveur</h2>

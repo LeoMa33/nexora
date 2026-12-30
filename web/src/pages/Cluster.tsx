@@ -9,6 +9,7 @@ import { isOwn, TOOLS } from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Copy, Dialog, Failure, Page } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { Kubernetes } from './kube'
 
 type Node = View['nodes'][number]
 type Swarm = components['schemas']['Swarm']
@@ -82,6 +83,7 @@ export function Orchestrators() {
               </div>
             )}
           </section>
+          <Kubernetes view={view} />
           {projects > 0 && (
             <section>
               <header>

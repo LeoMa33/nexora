@@ -45,6 +45,11 @@ func pass(in net.Conn, network, target string) {
 		return
 	}
 	defer out.Close()
+	join(in, out)
+}
+
+// join relie deux connexions jusqu'à ce que les deux se taisent.
+func join(in, out net.Conn) {
 	var wg sync.WaitGroup
 	wg.Go(func() { _, _ = io.Copy(out, in); finish(out) })
 	_, _ = io.Copy(in, out)

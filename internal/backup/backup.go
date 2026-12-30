@@ -357,7 +357,7 @@ func (p Plan) chosen(v state.View) []Target {
 	out := []Target{}
 	for _, x := range v.Volumes {
 		it := Target{x.NodeID, x.Name}
-		if x.Driver == "local" && !anonymous.MatchString(x.Name) && !core.Reserved(x.Name) && !core.Reserved(x.Stack) && !slices.Contains(p.Skip, it) {
+		if x.Driver == "local" && !x.Kube && !anonymous.MatchString(x.Name) && !core.Reserved(x.Name) && !core.Reserved(x.Stack) && !slices.Contains(p.Skip, it) {
 			out = append(out, it)
 		}
 	}

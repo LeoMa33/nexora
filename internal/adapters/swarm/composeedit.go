@@ -104,6 +104,7 @@ type job struct {
 	memory  int64
 	env     []string
 	labels  map[string]string
+	host    bool // agit sur le serveur lui-même : réservé à K3s
 }
 
 func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code int64, err error) {
@@ -132,6 +133,10 @@ func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code in
 	maps.Copy(conf.Labels, j.labels)
 	if j.entry != "" {
 		conf.Entrypoint = []string{j.entry}
+	}
+	if j.host {
+		host.Privileged, host.PidMode, host.NetworkMode = true, "host", "host"
+		host.CapDrop, host.CapAdd, host.SecurityOpt = nil, nil, nil
 	}
 	if j.docker {
 		conf.Env = []string{"HOME=/run/nexora", "DOCKER_CONFIG=/run/nexora"}

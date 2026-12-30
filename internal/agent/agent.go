@@ -46,12 +46,14 @@ type Cluster interface {
 	core.DomainKeeper
 	core.VaultKeeper
 	core.LocalKeeper
+	core.Bridger
 	core.FirewallKeeper
 	core.ClusterKeeper
 	core.Cleaner
 	core.ShelfKeeper
 	core.Scanner
 	core.Sweeper
+	core.KubeKeeper
 	core.Messenger
 }
 
@@ -99,6 +101,15 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/registry", a.shelf)
 	mux.HandleFunc("POST /v1/scan", a.scan)
 	mux.HandleFunc("POST /v1/services/{id}/sweep", a.sweep)
+	mux.HandleFunc("GET /v1/kube/site", a.kubeSite)
+	mux.HandleFunc("POST /v1/relays", a.openRelay)
+	mux.HandleFunc("POST /v1/doors", a.addDoor)
+	mux.HandleFunc("POST /v1/passages", a.addPassage)
+	mux.HandleFunc("DELETE /v1/passages/{space}/{name}", a.dropPassage)
+	mux.HandleFunc("PUT /v1/kube", a.linkKube)
+	mux.HandleFunc("PUT /v1/kube/ports", a.kubePorts)
+	mux.HandleFunc("DELETE /v1/kube", a.unlinkKube)
+	mux.HandleFunc("POST /v1/kube/{action}", a.turnKube)
 	mux.HandleFunc("DELETE /v1/scan", a.endScans)
 	mux.HandleFunc("POST /v1/services/{id}/restore", a.restore)
 	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
@@ -368,6 +379,49 @@ func (a *Agent) openLocal(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *Agent) openRelay(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.RelayOrder](w, r, smallOrder)
+	defer cancel()
+	switch {
+	case !ok:
+	case !validID.MatchString(in.Service) || in.Target < 1 || in.Target > 65535:
+		respond(w, nil, core.ErrNotFound)
+	default:
+		v, err := a.reader.OpenRelay(ctx, in)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) addDoor(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.DoorOrder](w, r, smallOrder)
+	defer cancel()
+	switch {
+	case !ok:
+	case in.Port < 1 || in.Port > 65535:
+		respond(w, nil, core.Refusal("Le port est un nombre entre 1 et 65535."))
+	default:
+		v, err := a.reader.AddDoor(ctx, in)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) addPassage(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.PassageSpec](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	err := in.Order.Check()
+	if err == nil {
+		err = a.reader.AddPassage(ctx, in)
+	}
+	respond(w, struct{}{}, err)
+}
+
+func (a *Agent) dropPassage(w http.ResponseWriter, r *http.Request) {
+	respond(w, struct{}{}, a.reader.DropPassage(context.WithoutCancel(r.Context()), r.PathValue("space")+"/"+r.PathValue("name")))
+}
+
 func (a *Agent) closeLocal(w http.ResponseWriter, r *http.Request) {
 	port, err := strconv.Atoi(r.PathValue("port"))
 	if err != nil {
@@ -497,6 +551,41 @@ func (a *Agent) sweep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.reader.SweepRegistry(ctx, id, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) kubePorts(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.KubePorts](w, r, smallOrder, core.KubeWait)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.SetKubePorts(ctx, in))
+	}
+}
+
+func (a *Agent) kubeSite(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.KubeSite(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) linkKube(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.KubeAccess](w, r, bigOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.LinkKube(ctx, in))
+	}
+}
+
+func (a *Agent) unlinkKube(w http.ResponseWriter, r *http.Request) {
+	respond(w, struct{}{}, a.reader.UnlinkKube(r.Context()))
+}
+
+func (a *Agent) turnKube(w http.ResponseWriter, r *http.Request) {
+	_, ctx, cancel, ok := patient[struct{}](w, r, smallOrder, core.KubeWait)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.TurnKube(ctx, core.KubeAction(r.PathValue("action")))
 	respond(w, v, err)
 }
 

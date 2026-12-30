@@ -23,6 +23,8 @@ export type Edge = {
   entries: string[]
   /** L'appel est configuré, mais aucun réseau commun ne le permet. */
   broken: boolean
+  /** Le passage est ouvert, mais aucun appel n'y est repéré. */
+  idle?: boolean
   stack: string
   d: string
   end: [number, number]
@@ -53,7 +55,16 @@ export type Layout = {
 
 export const VISITORS = 'visiteurs'
 
-type Pair = { from: string; to: string; port: number; via: string; host: string; entries: string[]; broken: boolean }
+type Pair = {
+  from: string
+  to: string
+  port: number
+  via: string
+  host: string
+  entries: string[]
+  broken: boolean
+  idle?: boolean
+}
 
 /** Trace une ligne à angles droits, avec des coins arrondis. */
 export function rounded(points: [number, number][]): string {
@@ -145,6 +156,18 @@ export function layout(
     ...view.missed
       .filter((m) => !view.links.some((l) => l.from === m.from && l.to === m.to))
       .map((l) => ({ ...l, broken: true })),
+    ...view.passages
+      .filter((p) => p.to && ![...view.links, ...view.missed].some((l) => l.from === p.from && l.to === p.to))
+      .map((p) => ({
+        from: p.from,
+        to: p.to,
+        port: p.target,
+        via: '',
+        host: p.name,
+        entries: [],
+        broken: false,
+        idle: true,
+      })),
   ]
   const proxy = proxyOf(view)
   // Le proxy sort de sa stack seulement s'il y est seul, sinon elle serait coupée en deux.
@@ -261,7 +284,7 @@ export function layout(
         d: rounded(l.points),
         end,
         dir: l.dir,
-        mid: p.broken ? middle(l.points, signs) : middle(l.points),
+        mid: p.broken || p.idle ? middle(l.points, signs) : middle(l.points),
       },
     ]
   })

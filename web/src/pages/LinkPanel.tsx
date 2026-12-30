@@ -2,19 +2,24 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import type { Service, View } from '../api/client'
 import {
+  bridged,
   entryLabel,
   exposed,
   groupNetworks,
   idleMembers,
+  isKube,
   isNPM,
   isOwn,
+  linkable,
   type Network,
   portLabel,
   sharedNetworks,
+  spaceOf,
 } from '../lib/infra'
 import { VISITORS } from '../map/layout'
 import { Icon } from '../ui/Icon'
 import { ServiceLogo } from '../ui/parts'
+import { DropPassage } from './bridge'
 import { CutDialog, type Pair } from './manage'
 import { DropDomain, daysLeft, npmFor, PublishDialog, useNPM } from './publish'
 
@@ -67,6 +72,10 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
   const link = view.links.find((l) => linkId(l) === id)
   const missed = link ? undefined : view.missed.find((l) => linkId(l) === id)
   const call = link ?? missed
+  const passage = view.passages.find(
+    (p) => p.to === b && a !== VISITORS && from && isKube(from) && p.space === spaceOf(from),
+  )
+  const [closing, setClosing] = useState(false)
   const outside = a === VISITORS
 
   const point = (s: Service) => (
@@ -74,14 +83,15 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
       <ServiceLogo service={s} size={44} /> <b>{s.name}</b>
     </button>
   )
-  if (!to || (!outside && (!from || !call)))
+  if (!to || (!outside && (!from || (!call && !passage))))
     return (
       <Frame label="Lien" title={<h2>Lien</h2>} onClose={onClose}>
         <p className="mute">Ce lien n’existe plus.</p>
       </Frame>
     )
   const shared = from ? sharedNetworks(view, from, to) : []
-  const locked = isOwn(to) || (from !== undefined && isOwn(from))
+  const cross = from !== undefined && bridged(from, to)
+  const locked = !linkable(to) || (from !== undefined && !linkable(from))
   const publisher = npmFor(view, to)
   const entries = call?.entries ?? []
   const editable = (s: Service) => s.orchestrator === 'swarm' && !isOwn(s)
@@ -91,7 +101,7 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
       <div className="route">
         {from ? point(from) : <b className="peer">Extérieur</b>}
         <span className={missed ? 'bad' : 'mute'}>
-          {missed ? 'ne peut pas appeler' : outside ? 'peut joindre' : 'appelle'}
+          {missed ? 'ne peut pas appeler' : outside || !call ? 'peut joindre' : 'appelle'}
         </span>
         {point(to)}
       </div>
@@ -99,11 +109,13 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
         <div className="failure soft">
           <b>Appel impossible</b>
           <p>
-            {shared.length > 0
-              ? 'Le nom utilisé n’existe pas sur leur réseau commun.'
-              : 'Les deux services n’ont aucun réseau commun.'}
+            {cross
+              ? 'Ce nom ou ce port n’existe pas dans le cluster Kubernetes.'
+              : shared.length > 0
+                ? 'Le nom utilisé n’existe pas sur leur réseau commun.'
+                : 'Les deux services n’ont aucun réseau commun.'}
           </p>
-          {!locked && (
+          {!locked && !cross && (
             <button
               type="button"
               className="btn small"
@@ -136,8 +148,30 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
                 </dd>
               </>
             )}
-            <dt>{shared.length > 1 ? 'Réseaux communs' : 'Réseau commun'}</dt>
-            <dd>{shared.map((n) => n.name).join(', ') || 'aucun'}</dd>
+            {!cross && (
+              <>
+                <dt>{shared.length > 1 ? 'Réseaux communs' : 'Réseau commun'}</dt>
+                <dd>{shared.map((n) => n.name).join(', ') || 'aucun'}</dd>
+              </>
+            )}
+          </>
+        )}
+        {cross && (
+          <>
+            <dt>Chemin</dt>
+            <dd>
+              {passage
+                ? 'un relais de Nexora sur ce serveur'
+                : from && isKube(from)
+                  ? 'le réseau de Kubernetes'
+                  : 'l’adresse fixe du service'}
+            </dd>
+          </>
+        )}
+        {passage && (
+          <>
+            <dt>Nom dans Kubernetes</dt>
+            <dd className="mono">{`${passage.name}:${passage.target}`}</dd>
           </>
         )}
         {outside && (
@@ -147,6 +181,13 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
           </>
         )}
       </dl>
+      {passage && passage.state !== 'ok' && <p className="failure">{passage.problem || 'Le relais démarre.'}</p>}
+      {passage && !call && (
+        <p className="mute">
+          Aucune variable repérée n’appelle cette adresse. Écrivez-la dans les réglages de {from?.shortName}, ou retirez
+          le passage.
+        </p>
+      )}
       {entries.length > 0 && (
         <section className="entries">
           <h3>Domaines</h3>
@@ -208,7 +249,7 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
             Ajouter un domaine
           </button>
         )}
-        {outside && publisher && !isNPM(to) && !isOwn(to) && (
+        {outside && publisher && !isNPM(to) && linkable(to) && (
           <button type="button" className="btn small" onClick={() => setPublishing(true)}>
             Publier sur un domaine
           </button>
@@ -223,7 +264,12 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
             Modifier la variable
           </Link>
         )}
-        {from && !locked && shared.length > 0 && (
+        {passage && (
+          <button type="button" className="btn small alert" onClick={() => setClosing(true)}>
+            Retirer le passage
+          </button>
+        )}
+        {from && !locked && !cross && shared.length > 0 && (
           <button type="button" className="btn small alert" onClick={() => setCutting(true)}>
             Couper le lien
           </button>
@@ -234,6 +280,7 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
       )}
       {editing && npm && <PublishDialog view={view} npm={npm} name={editing} onClose={() => setEditing(undefined)} />}
       {dropping && npm && <DropDomain npm={npm} name={dropping} onClose={() => setDropping(undefined)} />}
+      {closing && passage && <DropPassage passage={passage} onClose={() => setClosing(false)} />}
       {cutting && from && call && (
         <CutDialog view={view} from={from} to={to} via={call.via} entries={entries} onClose={() => setCutting(false)} />
       )}

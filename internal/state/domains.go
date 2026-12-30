@@ -123,6 +123,18 @@ func (s *Store) SaveDomain(ctx context.Context, id, target string, o core.Domain
 		return core.ErrNotFound
 	}
 	full := view.Services[i].Name
+	if view.Services[i].Orchestrator == core.KindKubernetes {
+		door, err := s.kubeDoor(ctx, id, target, o.Port)
+		if err != nil {
+			return err
+		}
+		p, err := s.host(id)
+		if err != nil {
+			return err
+		}
+		o.Host, o.Port = door.Host, door.Port
+		return s.expired(id, p.SaveDomain(ctx, id, o))
+	}
 	// Le service vient peut-être d'entrer dans le réseau de NPM, ou NPM de
 	// redémarrer pour rejoindre le sien.
 	for end := time.Now().Add(joinWait); ; {

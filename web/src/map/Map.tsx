@@ -6,7 +6,7 @@ import {
   exposed,
   groupNetworks,
   idleMembers,
-  isOwn,
+  linkable,
   portLabel,
   routeOf,
   STATES,
@@ -77,7 +77,7 @@ export function InfraMap({
     view.services
       .map((s) => `${s.id}${s.name}${s.orchestrator}${s.stack}${s.image}${exposed(s).map((p) => p.published)}`)
       .join() +
-    [...view.links, ...view.missed].map((l) => l.from + l.to).join() +
+    [...view.links, ...view.missed, ...view.passages].map((l) => l.from + l.to).join() +
     view.links.length
   const { groups: nets, colors } = useMemo(() => groupNetworks(view), [view])
   const idle = useMemo(() => new Map(nets.map((g) => [g.name, idleMembers(view, g)])), [view, nets])
@@ -168,7 +168,7 @@ export function InfraMap({
     const y = (e.clientY - r.top - cam.y) / cam.k
     const over = map.nodes.find((n) => {
       const s = services.get(n.id)
-      return (n.id === VISITORS || (s && !isOwn(s))) && n.id !== from && Math.hypot(n.x - x, n.y - y) < 60
+      return (n.id === VISITORS || (s && linkable(s))) && n.id !== from && Math.hypot(n.x - x, n.y - y) < 60
     })?.id
     setDraw({ from, x, y, over })
   }
@@ -195,7 +195,7 @@ export function InfraMap({
   const routes = useMemo(() => {
     const at = (id: string) => view.services.find((s) => s.id === id)
     return new Map(
-      view.links.map((l) => {
+      [...view.links, ...view.passages].map((l) => {
         const [from, to] = [at(l.from), at(l.to)]
         return [`${l.from}>${l.to}`, from && to && routeOf(view, from, to, network)?.name]
       }),
@@ -307,7 +307,8 @@ export function InfraMap({
                   fill="none"
                   stroke={c}
                   strokeWidth={strong ? line * 1.5 : line}
-                  strokeDasharray={e.broken && !running ? '11 7' : undefined}
+                  strokeDasharray={running ? undefined : e.broken ? '11 7' : e.idle ? '0.1 7' : undefined}
+                  strokeLinecap={e.idle ? 'round' : undefined}
                   className={running ? 'flow' : undefined}
                 />
                 <path d={`M${e.end[0] + 5 * e.dir} ${e.end[1]}l${-13 * e.dir} -6.500v13z`} fill={c} />
@@ -354,12 +355,12 @@ export function InfraMap({
             </g>
           ))}
           {map.edges
-            .filter((e) => e.broken && !workOf(e))
+            .filter((e) => (e.broken || e.idle) && !workOf(e))
             .map((e) => (
               <g
                 key={e.id}
-                className="caution broken"
-                transform={`translate(${e.mid[0]} ${e.mid[1]}) scale(${text * 1.5})`}
+                className={e.broken ? 'caution broken' : 'caution'}
+                transform={`translate(${e.mid[0]} ${e.mid[1]}) scale(${e.broken ? text * 1.5 : text})`}
                 opacity={seen(e) ? (near(e) ? 1 : 0.18) : 0.07}
               >
                 <path d="M0 -8.500L9 7H-9z" />
@@ -387,7 +388,7 @@ export function InfraMap({
               aria-pressed={on}
               onClick={() => onStack(on ? undefined : b.stack)}
             >
-              {b.stack || 'Sans stack'}
+              {b.stack || (b.kind === 'kubernetes' ? 'Espace par défaut' : 'Sans stack')}
             </button>
           )
         })}
@@ -413,7 +414,7 @@ export function InfraMap({
                     open={() => onSelect(s.id)}
                     hover={setHover}
                   />
-                  {!isOwn(s) &&
+                  {linkable(s) &&
                     grip(
                       s.id,
                       'Tirez vers un service pour les relier, ou vers l’extérieur pour le publier',
@@ -620,9 +621,13 @@ function Tip({ edge, services, network }: { edge: Edge; services: Map<string, Se
       <span>
         {outside
           ? `${ports.length > 1 ? 'ports' : 'port'} ${ports.join(', ')}`
-          : `${edge.port ? `port ${edge.port}, ` : ''}d’après ${edge.via ? `la variable ${edge.via}` : 'la configuration de NPM'}`}
+          : edge.idle
+            ? `possible à l’adresse ${edge.host}:${edge.port}, aucun usage repéré`
+            : `${edge.port ? `port ${edge.port}, ` : ''}d’après ${edge.via ? `la variable ${edge.via}` : 'la configuration de NPM'}`}
       </span>
-      {network && !outside && <span>Passe par le réseau {network}</span>}
+      {network && !outside && !(services.get(edge.from)?.orchestrator !== to?.orchestrator) && (
+        <span>Passe par le réseau {network}</span>
+      )}
       {edge.broken && <span className="bad">Appel impossible : ces deux services ne peuvent pas se joindre</span>}
       {edge.entries.length > 0 && <span>{edge.entries.map(entryLabel).join(', ')}</span>}
       <span>Cliquez pour voir ou modifier</span>

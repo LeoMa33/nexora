@@ -264,6 +264,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/doors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Donner une adresse fixe à un service Kubernetes */
+        post: operations["door-open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -326,6 +343,76 @@ export interface paths {
         put?: never;
         /** Aperçu de l'import d'un fichier Compose, sans rien modifier */
         post: operations["import-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kubernetes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cluster Kubernetes relié */
+        get: operations["kube"];
+        /** Relier un cluster par son kubeconfig */
+        put: operations["kube-link"];
+        post?: never;
+        /** Délier le cluster, qui continue de tourner */
+        delete: operations["kube-unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kubernetes/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Ports publics que Kubernetes peut prendre */
+        put: operations["kube-ports"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kubernetes/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ce que le serveur permet pour Kubernetes */
+        get: operations["kube-site"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kubernetes/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Installer, relier, mettre à jour ou retirer K3s */
+        post: operations["kube-turn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -656,6 +743,40 @@ export interface paths {
         post: operations["npm-login"];
         /** Oublier l'accès à NPM */
         delete: operations["npm-logout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/passages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Donner à un service Docker un nom dans Kubernetes */
+        post: operations["passage-open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/passages/{space}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Retirer un passage */
+        delete: operations["passage-drop"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1244,6 +1365,11 @@ export interface components {
             enabled: boolean;
             name: string;
         };
+        DoorInBody: {
+            /** Format: int64 */
+            port: number;
+            service: string;
+        };
         Draft: {
             autoRollback: boolean;
             command: string[];
@@ -1439,6 +1565,71 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        KubeConfig: {
+            text: string;
+        };
+        KubeDoor: {
+            host: string;
+            name: string;
+            /** Format: int64 */
+            port: number;
+            public: boolean;
+            service: string;
+            /** Format: int64 */
+            target: number;
+        };
+        KubeLink: {
+            address: string;
+            linked: boolean;
+            nodes: components["schemas"]["KubeNode"][];
+            offer: string;
+            online: boolean;
+            ours: boolean;
+            problem: string;
+            /** Format: date-time */
+            seenAt: string;
+            system: components["schemas"]["KubePart"][];
+            version: string;
+        };
+        KubeNode: {
+            address: string;
+            control: boolean;
+            /** Format: int64 */
+            cpus: number;
+            /** Format: int64 */
+            memoryBytes: number;
+            name: string;
+            ready: boolean;
+            version: string;
+        };
+        KubePart: {
+            issue: string;
+            name: string;
+            /** @enum {string} */
+            state: "ok" | "degraded" | "down" | "stopped" | "updating" | "starting" | "done";
+        };
+        KubePorts: {
+            balancer: boolean;
+            traefik: boolean;
+        };
+        KubeSite: {
+            blocks: string[];
+            /** Format: int64 */
+            cpus: number;
+            /** Format: int64 */
+            disk: number;
+            /** Format: int64 */
+            free: number;
+            installed: string;
+            /** Format: int64 */
+            memory: number;
+            offer: string;
+            ours: boolean;
+            pods: string;
+            public: components["schemas"]["KubePorts"];
+            virtual: string;
+            warnings: string[];
+        };
         Limits: {
             /** Format: double */
             cpus: number;
@@ -1470,6 +1661,7 @@ export interface components {
         };
         Local: {
             compose: boolean;
+            kube: boolean;
             nodeId: string;
             /** Format: int64 */
             port: number;
@@ -1605,6 +1797,7 @@ export interface components {
             /** @enum {string} */
             kind: "swarm" | "compose" | "kubernetes";
             name: string;
+            problem: string;
             version: string;
         };
         Outcome: {
@@ -1614,6 +1807,29 @@ export interface components {
             kind: "restore" | "drop";
             problem: string;
             volume: components["schemas"]["Target"];
+        };
+        Passage: {
+            compose: boolean;
+            from: string;
+            id: string;
+            name: string;
+            /** Format: int64 */
+            port: number;
+            problem: string;
+            service: string;
+            space: string;
+            /** @enum {string} */
+            state: "ok" | "starting" | "failed";
+            /** Format: int64 */
+            target: number;
+            to: string;
+        };
+        PassageOrder: {
+            from: string;
+            name: string;
+            /** Format: int64 */
+            target: number;
+            to: string;
         };
         PasskeyInfo: {
             /** Format: date-time */
@@ -1749,6 +1965,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            kube: boolean;
             name: string;
             outdated: string[];
             reverts: boolean;
@@ -1970,6 +2187,8 @@ export interface components {
             agents: string[];
             configs: components["schemas"]["Sealed"][];
             containers: components["schemas"]["Container"][];
+            doors: components["schemas"]["KubeDoor"][];
+            joined: boolean;
             links: components["schemas"]["Link"][];
             locals: components["schemas"]["Local"][];
             missed: components["schemas"]["Link"][];
@@ -1977,6 +2196,7 @@ export interface components {
             nodes: components["schemas"]["Node"][];
             online: boolean;
             orchestrators: components["schemas"]["Orchestrator"][];
+            passages: components["schemas"]["Passage"][];
             problem: string;
             ready: boolean;
             secrets: components["schemas"]["Sealed"][];
@@ -1988,6 +2208,7 @@ export interface components {
         };
         Volume: {
             driver: string;
+            kube: boolean;
             name: string;
             nodeId: string;
             stack: string;
@@ -2629,6 +2850,37 @@ export interface operations {
             };
         };
     };
+    "door-open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoorInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -2741,6 +2993,182 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImportPlan"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    kube: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubeLink"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "kube-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KubeConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "kube-unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "kube-ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KubePorts"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "kube-site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubeSite"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "kube-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: "install" | "adopt" | "upgrade" | "remove";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -3516,6 +3944,67 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "passage-open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassageOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "passage-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+                name: string;
             };
             cookie?: never;
         };

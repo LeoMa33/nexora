@@ -79,6 +79,10 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - La page « Accès » ouvre un service sur votre PC sans l'exposer à Internet, et donne la commande SSH à lancer. Le service n'est pas relancé.
 - La page « Accès » liste aussi les ports joignables depuis Internet. Avec le pare-feu, vous fermez un port en un clic, y compris celui d'un projet Compose. Nexora n'écrit que dans sa propre table nftables. Le port de SSH ne se ferme jamais, et un changement qui vous couperait de Nexora s'annule seul après 30 secondes. Après un redémarrage du serveur, les règles reviennent avec Docker, en quelques secondes. Un `docker compose down` peut refuser de retirer un réseau tant qu'un accès local y est branché : fermez d'abord l'accès.
 - La page « Orchestrateurs » donne la commande pour ajouter un serveur, renouvelle les jetons et copie l'état de Swarm dans `/var/lib/nexora/save/swarm`, chaque nuit avec les sauvegardes. Elle affiche les commandes pour remettre une copie si Swarm ne démarre plus.
+- La page « Orchestrateurs » installe aussi Kubernetes sur le serveur, avec K3s, ou relie un cluster existant par son kubeconfig. Avant d'installer, elle vérifie la mémoire, le disque, les ports et choisit des adresses libres. Après, elle vérifie que les ports de vos services répondent toujours ; sinon, elle retire tout. L'accès au cluster est gardé chiffré. Les mises à jour de K3s copient d'abord son état dans `/var/lib/nexora/save/kubernetes` et reviennent en arrière en cas d'échec.
+- Kubernetes ne prend aucun port public au départ : 80 et 443 restent à votre reverse proxy. « Ports publics » les lui rend quand vous le voulez, Traefik à part. Nexora refuse tant qu'un service Docker les tient.
+- Sur un même serveur, Docker et Kubernetes se joignent sans port ouvert à Internet. NPM, sur Swarm ou Compose, publie un service Kubernetes par son adresse fixe. Dans l'autre sens, « Relier » donne à un service Docker un nom dans Kubernetes, porté par un relais qui n'écoute que sur l'adresse privée du pont de Docker. Ces liens continuent sans Nexora et reviennent après un redémarrage.
+- Si Kubernetes ne répond plus, la carte garde le dernier état lu et le dit. Swarm et Compose n'en dépendent pas.
 - La page « Serveurs » met un serveur en pause, le vide ou le retire, et refuse ce qui arrêterait tout ou couperait Nexora. Elle nettoie aussi le disque : images inutilisées, conteneurs arrêtés et cache de construction, à la carte. Les volumes ne sont jamais touchés.
 - Un port ouvert sur `127.0.0.1` n'est pas relié à « Extérieur », car seul le serveur peut le joindre.
 - La carte range les services par stack. Une flèche montre qui appelle qui, dans la couleur du réseau emprunté. Un pointillé de la même couleur relie les services qui peuvent se joindre sans que Nexora y repère un usage. Un appel configuré mais impossible est en rouge, et les appels venus de l'extérieur restent en gris foncé. Un clic sur un lien ouvre son détail.
@@ -136,7 +140,7 @@ pnpm types   # après un changement de l'API : régénère openapi.yaml et les t
 | --- | --- |
 | `cmd/nexora` | Point d'entrée. Une seule image, plusieurs rôles. |
 | `internal/core` | Modèle commun et règles, sans dépendance à un orchestrateur. |
-| `internal/adapters` | Un adaptateur par orchestrateur. Swarm et Compose aujourd'hui. |
+| `internal/adapters` | Un adaptateur par orchestrateur : Swarm et Compose, puis Kubernetes. |
 | `internal/state` | Dernier état connu et diffusion en direct. |
 | `internal/registry` | Versions d'une image et registres privés. |
 | `internal/auth`, `internal/store` | Compte, sessions, passkeys, base SQLite. |

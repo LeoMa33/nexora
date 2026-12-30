@@ -32,6 +32,8 @@ type Orchestrator struct {
 	Name         string       `json:"name"`
 	Version      string       `json:"version"`
 	Capabilities []Capability `json:"capabilities"`
+	// Problem dit pourquoi il ne répond plus. Ses services montrent alors leur dernier état connu.
+	Problem string `json:"problem"`
 }
 
 // ServiceState résume l'état d'un service pour l'affichage.
@@ -189,6 +191,8 @@ type Volume struct {
 	NodeID string `json:"nodeId"`
 	Stack  string `json:"stack"`
 	Driver string `json:"driver"`
+	// Kube est vrai pour un volume du cluster Kubernetes.
+	Kube bool `json:"kube"`
 }
 
 // Sealed est un secret ou un fichier de configuration. Son contenu n'est
@@ -203,6 +207,7 @@ type Sealed struct {
 	Stack     string    `json:"stack"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	Kube      bool      `json:"kube"`
 }
 
 // SecretOrder est une demande de changement envoyée à l'agent.
@@ -349,8 +354,10 @@ type Cluster struct {
 	Links        []Link       `json:"links"`
 	Missed       []Link       `json:"missed"`
 	Directory    []LinkSource `json:"directory"`
-	Absent       []Absent     `json:"absent"`
-	Locals       []Local      `json:"locals"`
+	// Calls liste les adresses appelées sans passer par un nom.
+	Calls  []Link   `json:"calls"`
+	Absent []Absent `json:"absent"`
+	Locals []Local  `json:"locals"`
 }
 
 // Compose décrit les projets Docker Compose d'un serveur.
@@ -361,6 +368,7 @@ type Compose struct {
 	Missed   []Link    `json:"missed"`
 
 	Directory []LinkSource `json:"directory"`
+	Calls     []Link       `json:"calls"`
 }
 
 // NodeReport est ce qu'un serveur sait de lui-même.
@@ -375,6 +383,7 @@ type NodeReport struct {
 	Compose    Compose          `json:"compose"`
 	Routes     []Route          `json:"routes"`
 	Locals     []Local          `json:"locals"`
+	Kube       *Kube            `json:"kube,omitempty"`
 }
 
 // Container est un conteneur lancé à la main, sans Swarm ni Compose.

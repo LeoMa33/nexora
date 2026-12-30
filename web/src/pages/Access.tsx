@@ -17,10 +17,11 @@ import {
   useSSH,
 } from '../lib/access'
 import { ago, plural } from '../lib/format'
-import { exposed, isNPM, isOwn } from '../lib/infra'
+import { exposed, isKube, isNPM, isOwn, linkable, portsOf } from '../lib/infra'
 import { Combo } from '../ui/Combo'
 import { Copy, Dialog, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { DropPassage, type Passage } from './bridge'
 import { Users } from './lists'
 import { RelaunchNote } from './manage'
 
@@ -39,6 +40,7 @@ export function Access() {
       }
     >
       <Locals view={view} />
+      {view.passages.length > 0 && <Passages view={view} />}
       {view.nodes.map((n) => (
         <Doors key={n.id} view={view} node={n} />
       ))}
@@ -93,13 +95,56 @@ function Locals({ view }: { view: View }) {
   )
 }
 
+/** Les services de Docker qui ont un nom dans Kubernetes. */
+function Passages({ view }: { view: View }) {
+  const [closing, setClosing] = useState<Passage>()
+  return (
+    <section>
+      <h2>Ouverts à Kubernetes</h2>
+      <Table
+        rows={view.passages}
+        id={(p) => p.id}
+        empty=""
+        columns={[
+          {
+            label: 'Service',
+            width: '30%',
+            cell: (p) => {
+              const s = view.services.filter((x) => x.id === p.to)
+              return s.length ? <Users services={s} /> : p.service
+            },
+          },
+          { label: 'Espace', width: '14%', cell: (p) => p.space },
+          { label: 'Adresse', width: '20%', cell: (p) => <span className="mono">{`${p.name}:${p.target}`}</span> },
+          { label: 'État', cell: (p) => <LocalState local={p} /> },
+          {
+            label: 'Actions',
+            width: '110px',
+            cell: (p) => (
+              <button
+                type="button"
+                className="btn small alert"
+                aria-label={`Retirer le passage ${p.id}`}
+                onClick={() => setClosing(p)}
+              >
+                Retirer
+              </button>
+            ),
+          },
+        ]}
+      />
+      {closing && <DropPassage passage={closing} onClose={() => setClosing(undefined)} />}
+    </section>
+  )
+}
+
 const LocalLink = ({ local }: { local: Local }) => (
   <a className="mono" href={`http://localhost:${local.port}`} target="_blank" rel="noreferrer">
     localhost:{local.port}
   </a>
 )
 
-const LocalState = ({ local }: { local: Local }) =>
+const LocalState = ({ local }: { local: Pick<Local, 'state' | 'problem'> }) =>
   local.state === 'ok' ? (
     <span className="state good">Prêt</span>
   ) : local.state === 'starting' ? (
@@ -139,7 +184,7 @@ export function LocalPart({ view, service }: { view: View; service: Service }) {
   const [closing, setClosing] = useState<Local>()
   const locals = localsOf(view, service)
   const node = locals[0]?.nodeId
-  if (isOwn(service)) return null
+  if (isOwn(service) || isKube(service)) return null
   return (
     <>
       <h3>Depuis votre PC</h3>
@@ -169,14 +214,10 @@ export function LocalPart({ view, service }: { view: View; service: Service }) {
   )
 }
 
-const targetsOf = (s?: Service) => [
-  ...new Set([...(s?.ports ?? []).map((p) => p.target), ...(s?.exposes ?? [])].filter(Boolean)),
-]
-
 function LocalDialog({ view, service, onClose }: { view: View; service?: Service; onClose: () => void }) {
-  const choices = view.services.filter((s) => !isOwn(s))
+  const choices = view.services.filter((s) => linkable(s) && !isKube(s))
   const [name, setName] = useState(service?.name ?? '')
-  const [target, setTarget] = useState(String(targetsOf(service)[0] ?? ''))
+  const [target, setTarget] = useState(String(portsOf(service)[0] ?? ''))
   const [port, setPort] = useState('')
   const [private_, setPrivate] = useState(false)
   const found = service ?? choices.find((s) => s.name === name)
@@ -214,7 +255,7 @@ function LocalDialog({ view, service, onClose }: { view: View; service?: Service
           options={choices.map((s) => s.name)}
           onChange={(v) => {
             setName(v)
-            setTarget(String(targetsOf(choices.find((s) => s.name === v))[0] ?? ''))
+            setTarget(String(portsOf(choices.find((s) => s.name === v))[0] ?? ''))
           }}
         />
       )}
@@ -224,7 +265,7 @@ function LocalDialog({ view, service, onClose }: { view: View; service?: Service
         pattern="[0-9]+"
         required
         value={target}
-        options={targetsOf(found).map(String)}
+        options={portsOf(found).map(String)}
         onChange={setTarget}
         hint="Celui sur lequel l’application écoute, à l’intérieur du conteneur"
       />
