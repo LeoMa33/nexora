@@ -1110,6 +1110,21 @@ dialog {
   color: inherit;
   box-shadow: 0 30px 80px #000a;
 }
+/* Les boutons restent visibles quand le contenu défile. */
+dialog > form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 38px);
+}
+dialog > form > * {
+  flex: none;
+}
+dialog > form > .body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  grid-auto-rows: max-content;
+}
 dialog::backdrop {
   background: #050608cc;
 }
