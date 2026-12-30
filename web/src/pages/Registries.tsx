@@ -98,7 +98,15 @@ function Shelf({ entry: r, onOpen }: { entry: Entry; onOpen: (drop: boolean) => 
           id={(x) => x.path}
           empty="Aucune image dans ce registre."
           columns={[
-            { label: 'Image', cell: (x) => <b className="mono">{x.path}</b> },
+            {
+              label: 'Image',
+              cell: (x) => (
+                <span>
+                  <b className="mono">{x.path}</b>
+                  {x.empty && <small className="mute">vide, plus aucune version</small>}
+                </span>
+              ),
+            },
             {
               label: 'Utilisée par',
               cell: (x) => x.services.join(', ') || <span className="mute">aucun service</span>,

@@ -135,7 +135,93 @@ func ReadSweep(text string) (blobs, images []string) {
 }
 
 // Measure est la réponse du conteneur qui pèse des morceaux d'image.
-type Measure struct{ Asked, Total int64 }
+type Measure struct {
+	Asked, Total int64
+	// Bare liste les images sans étiquette, avec les versions qui leur restent.
+	Bare map[string][]string
+}
+
+// Hollow liste les noms qui n'auront plus rien une fois ces images retirées.
+func (m Measure) Hollow(images []string) []string {
+	out := []string{}
+	for repo, left := range m.Bare {
+		if !slices.ContainsFunc(left, func(d string) bool { return !slices.Contains(images, repo+"@"+d) }) {
+			out = append(out, repo)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+const repoDir = "docker/registry/v2/repositories"
+
+// bare cherche les images sans étiquette. Le nom d'une image peut contenir
+// celui d'une autre : « equipe » et « equipe/site ».
+func bare(root string) (map[string][]string, error) {
+	out := map[string][]string{}
+	base := filepath.Join(root, repoDir)
+	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil || !d.IsDir() || path == base {
+			return err
+		}
+		if strings.HasPrefix(d.Name(), "_") {
+			repo, err := filepath.Rel(base, filepath.Dir(path))
+			if err != nil {
+				return err
+			}
+			if _, seen := out[repo]; !seen {
+				out[repo] = remains(filepath.Dir(path))
+			}
+			return fs.SkipDir
+		}
+		return nil
+	})
+	maps.DeleteFunc(out, func(_ string, left []string) bool { return left == nil })
+	return out, err
+}
+
+// remains donne les versions d'une image sans étiquette, ou rien si elle en a une.
+func remains(dir string) []string {
+	if tags, _ := filepath.Glob(filepath.Join(dir, "_manifests/tags/*/current/link")); len(tags) > 0 {
+		return nil
+	}
+	out := []string{}
+	links, _ := filepath.Glob(filepath.Join(dir, "_manifests/revisions/sha256/*/link"))
+	for _, l := range links {
+		out = append(out, "sha256:"+filepath.Base(filepath.Dir(l)))
+	}
+	return out
+}
+
+// DropNames retire des noms d'image, après avoir revérifié qu'ils sont vides.
+// Le registre doit être arrêté.
+func DropNames(root string, in io.Reader) error {
+	for lines := bufio.NewScanner(in); lines.Scan(); {
+		repo := lines.Text()
+		if !filepath.IsLocal(repo) || strings.Contains(repo, "_manifests") {
+			return fmt.Errorf("nom d'image inattendu : %q", repo)
+		}
+		dir := filepath.Join(root, repoDir, repo)
+		if left := remains(dir); left == nil || len(left) > 0 {
+			continue
+		}
+		for _, part := range []string{"_manifests", "_layers", "_uploads"} {
+			if err := os.RemoveAll(filepath.Join(dir, part)); err != nil {
+				return err
+			}
+		}
+		// Remonter tant que le dossier est vide : Remove refuse sinon.
+		for d := repo; d != "."; d = filepath.Dir(d) {
+			if os.Remove(filepath.Join(root, repoDir, d)) != nil {
+				break
+			}
+		}
+	}
+	return nil
+}
 
 // ServeMeasure pèse les morceaux donnés sur l'entrée, un par ligne, et le tout.
 func ServeMeasure(root string, in io.Reader, out io.Writer) error {
@@ -165,6 +251,9 @@ func ServeMeasure(root string, in io.Reader, out io.Writer) error {
 	})
 	if err != nil {
 		return fmt.Errorf("peser les images : %w", err)
+	}
+	if m.Bare, err = bare(root); err != nil {
+		return fmt.Errorf("lire les noms d'image : %w", err)
 	}
 	return json.NewEncoder(out).Encode(m)
 }

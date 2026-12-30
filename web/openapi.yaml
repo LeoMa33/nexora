@@ -2253,6 +2253,8 @@ components:
     ShelfRepo:
       additionalProperties: false
       properties:
+        empty:
+          type: boolean
         path:
           type: string
         private:
@@ -2273,6 +2275,7 @@ components:
         - updated
         - versions
         - services
+        - empty
       type: object
     ShelfVersion:
       additionalProperties: false
@@ -2421,6 +2424,10 @@ components:
         bytes:
           format: int64
           type: integer
+        empty:
+          items:
+            type: string
+          type: array
         images:
           items:
             type: string
@@ -2429,6 +2436,9 @@ components:
           items:
             type: string
           type: array
+        more:
+          format: int64
+          type: integer
         total:
           format: int64
           type: integer
@@ -2443,6 +2453,8 @@ components:
         - total
         - images
         - kept
+        - empty
+        - more
         - untagged
       type: object
     SweepInBody:
@@ -2450,11 +2462,14 @@ components:
       properties:
         apply:
           type: boolean
+        names:
+          type: boolean
         untagged:
           type: boolean
       required:
         - apply
         - untagged
+        - names
       type: object
     Target:
       additionalProperties: false

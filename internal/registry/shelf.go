@@ -417,7 +417,29 @@ func (s *shelf) lookCatalog(ctx context.Context, out *core.RegistryShelf) error 
 			return err
 		}
 	}
+	s.hollow(ctx, out.Repos)
 	return nil
+}
+
+// hollow repère les images sans aucune étiquette : le registre garde leur nom
+// après la suppression de leurs versions.
+func (s *shelf) hollow(ctx context.Context, repos []core.ShelfRepo) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i := range repos {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			u, err := url.Parse(s.base + "/v2/" + repos[i].Path + "/tags/list?n=1")
+			if err != nil {
+				return
+			}
+			var got struct{ Tags []string }
+			_, err = s.session().get(ctx, u, &got)
+			repos[i].Empty = err == nil && len(got.Tags) == 0
+		})
+	}
+	wg.Wait()
 }
 
 func (s *shelf) session() *session { return &session{client: s.client, auth: &s.auth} }

@@ -82,6 +82,7 @@ func (s *Server) shelfRoutes(api huma.API) {
 		Body struct {
 			Apply    bool `json:"apply"`
 			Untagged bool `json:"untagged"`
+			Names    bool `json:"names"`
 		}
 	}
 	huma.Register(api, route("shelf-sweep", "POST", "/api/services/{id}/sweep", "Libérer la place d'un registre qui tourne ici"),
@@ -100,7 +101,7 @@ func (s *Server) shelfRoutes(api huma.API) {
 					return nil, refused(core.Refusal("Nexora ne voit pas vos services en ce moment : il ne peut pas savoir quelles versions servent encore."), "", "", "")
 				}
 			}
-			a, err := s.State.SweepRegistry(ctx, in.ID, core.SweepOrder{Apply: in.Body.Apply, Untagged: in.Body.Untagged, Keep: registry.InUse(view.Services)})
+			a, err := s.State.SweepRegistry(ctx, in.ID, core.SweepOrder{Apply: in.Body.Apply, Untagged: in.Body.Untagged, Names: in.Body.Names, Keep: registry.InUse(view.Services)})
 			if err != nil {
 				return nil, refused(err, "Ce service n'existe plus.", "Nettoyage d'un registre", name)
 			}

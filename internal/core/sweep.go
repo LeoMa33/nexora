@@ -12,6 +12,8 @@ type SweepOrder struct {
 	Apply bool `json:"apply"`
 	// Untagged retire aussi les versions que plus aucune étiquette ne désigne.
 	Untagged bool `json:"untagged"`
+	// Names retire aussi les noms d'image qui ne mènent plus à rien.
+	Names bool `json:"names"`
 	// Keep liste des empreintes à ne jamais retirer.
 	Keep []string `json:"keep"`
 }
@@ -26,6 +28,10 @@ type Sweep struct {
 	Images []string `json:"images"`
 	// Kept liste celles dont un service a encore besoin : elles bloquent le retrait.
 	Kept []string `json:"kept"`
+	// Empty liste les noms d'image qui n'ont, ou n'auront, plus aucune version.
+	Empty []string `json:"empty"`
+	// More est la place en plus si les versions sans étiquette partaient aussi.
+	More int64 `json:"more"`
 	// Untagged est vrai si ce registre sait retirer ces versions sans abîmer
 	// les images prévues pour plusieurs types de processeur.
 	Untagged bool `json:"untagged"`

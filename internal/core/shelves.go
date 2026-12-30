@@ -31,6 +31,8 @@ type ShelfRepo struct {
 	Updated  time.Time `json:"updated"`
 	Versions int       `json:"versions"` // 0 si le registre ne le dit pas
 	Services []string  `json:"services"`
+	// Empty est vrai si plus aucune étiquette ne mène à cette image.
+	Empty bool `json:"empty"`
 }
 
 // ShelfVersion est une image publiée, avec toutes ses étiquettes et toutes ses

@@ -147,3 +147,27 @@ func TestLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestLookMarksEmptyNames(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answers := map[string]string{
+			"/v2/": "{}", "/v2/_catalog": `{"repositories":["cours/fini","equipe/site","equipe/ferme"]}`,
+			"/v2/cours/fini/tags/list": `{"tags":[]}`, "/v2/equipe/site/tags/list": `{"tags":["1"]}`,
+		}
+		if text, ok := answers[r.URL.Path]; ok {
+			_, _ = w.Write([]byte(text))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	var out core.RegistryShelf
+	if err := (&shelf{client: srv.Client(), base: srv.URL}).lookCatalog(t.Context(), &out); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false, false} { // sans réponse, ne rien affirmer
+		if out.Repos[i].Empty != want {
+			t.Errorf("%s : %v", out.Repos[i].Path, out.Repos[i].Empty)
+		}
+	}
+}

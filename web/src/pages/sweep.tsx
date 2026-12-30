@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, messageOf, type Service, unwrap } from '../api/client'
 import { useLive } from '../api/live'
@@ -48,9 +48,10 @@ export function OwnRegistries() {
 
 function SweepDialog({ service: s, onClose }: { service: Service; onClose: () => void }) {
   const [untagged, setUntagged] = useState(false)
+  const [names, setNames] = useState(true)
   const [done, setDone] = useState<Sweep>()
   const ask = (apply: boolean) =>
-    unwrap(api.POST('/api/services/{id}/sweep', { params: { path: { id: s.id } }, body: { apply, untagged } }))
+    unwrap(api.POST('/api/services/{id}/sweep', { params: { path: { id: s.id } }, body: { apply, untagged, names } }))
   const plan = useQuery({
     queryKey: ['sweep', s.id, untagged],
     gcTime: 0,
@@ -60,10 +61,15 @@ function SweepDialog({ service: s, onClose }: { service: Service; onClose: () =>
     placeholderData: (old) => old,
     queryFn: () => ask(false),
   })
-  const run = useSensitive({ action: () => ask(true).then(setDone), onDone: () => {} })
+  const queries = useQueryClient()
+  const run = useSensitive({
+    action: () => ask(true).then(setDone),
+    onDone: () => queries.invalidateQueries({ queryKey: ['shelf'] }),
+  })
   const p = plan.data
   const nothing = p && p.blobs === 0 && p.images.length === 0
-  const ready = p && !nothing && p.kept.length === 0 && !plan.isFetching
+  const idle = nothing && !(names && p.empty.length > 0)
+  const ready = p && !idle && p.kept.length === 0 && !plan.isFetching
   return (
     <Dialog
       title={`Libérer la place de ${s.name}`}
@@ -80,7 +86,9 @@ function SweepDialog({ service: s, onClose }: { service: Service; onClose: () =>
     >
       {done ? (
         <p className="good">
-          {bytes(done.bytes)} libérés. Il reste {bytes(done.total)} d’images. Le registre redémarre.
+          {done.bytes > 0 ? `${bytes(done.bytes)} libérés. ` : ''}
+          {names && done.empty.length > 0 && `Noms retirés : ${done.empty.join(', ')}. `}Il reste {bytes(done.total)}{' '}
+          d’images. Le registre redémarre.
         </p>
       ) : (
         <>
@@ -108,7 +116,11 @@ function SweepDialog({ service: s, onClose }: { service: Service; onClose: () =>
                   />
                   <span>
                     Retirer aussi les versions sans étiquette
-                    <small className="mute">Remplacées par un envoi sous le même nom, comme « latest »</small>
+                    <small className="mute">
+                      {p.more > 0
+                        ? `${bytes(p.more)} de plus : restes d’images supprimées ou remplacées`
+                        : 'Restes d’images supprimées ou remplacées'}
+                    </small>
                   </span>
                 </label>
               ) : (
@@ -135,7 +147,21 @@ function SweepDialog({ service: s, onClose }: { service: Service; onClose: () =>
                   arrière : {p.kept.map((i) => i.replace(/@.*/, '')).join(', ')}. Décochez la case pour les garder.
                 </Failure>
               )}
-              {!nothing && (
+              {p.empty.length > 0 && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={names}
+                    disabled={run.pending}
+                    onChange={(e) => setNames(e.target.checked)}
+                  />
+                  <span>
+                    Retirer {p.empty.length > 1 ? 'les noms d’image vides' : 'le nom d’image vide'}
+                    <small className="mute">{p.empty.join(', ')}</small>
+                  </span>
+                </label>
+              )}
+              {!idle && (
                 <p className="warn">
                   Le registre s’arrête pendant le nettoyage, puis redémarre. D’ici là, aucun envoi ni téléchargement
                   d’image ne passera. Les services déjà lancés continuent. La suppression est définitive.

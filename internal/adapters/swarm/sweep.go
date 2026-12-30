@@ -58,7 +58,7 @@ func (r *Reader) SweepRegistry(ctx context.Context, id string, o core.SweepOrder
 		return plan, core.Refusal("Cette version du registre abîmerait les images prévues pour plusieurs types de processeur. Passez à registry:3 pour retirer les versions sans étiquette.")
 	case len(plan.Kept) > 0:
 		return plan, core.Refusal("Des services utilisent encore des versions sans étiquette. Rien n'a été supprimé.")
-	case plan.Blobs == 0 && len(plan.Images) == 0:
+	case plan.Blobs == 0 && len(plan.Images) == 0 && (!o.Names || len(plan.Empty) == 0):
 		return plan, core.Refusal("Il n'y a rien à libérer.")
 	}
 	if err := r.RunService(ctx, id, core.ServiceOrder{Action: core.ActionStop}); err != nil {
@@ -85,12 +85,29 @@ func (r *Reader) SweepRegistry(ctx context.Context, id string, o core.SweepOrder
 	if _, err := r.collect(ctx, h, o.Untagged, false); err != nil {
 		return plan, err
 	}
+	if o.Names && len(plan.Empty) > 0 {
+		root := h.root
+		root.Target = cellar
+		_, problems, code, err := r.job(ctx, job{args: []string{"registry-drop", path.Join(cellar, h.sub)}, mounts: []mount.Mount{root},
+			stdin: strings.NewReader(strings.Join(plan.Empty, "\n")), labels: h.labels()})
+		if err == nil && code != 0 {
+			err = fmt.Errorf("retirer des noms d'image : %s", strings.TrimSpace(problems))
+		}
+		if err != nil {
+			return plan, err
+		}
+	}
 	left, err := r.weigh(ctx, h, found)
 	if err != nil {
 		return plan, err
 	}
 	plan.Bytes, plan.Total = plan.Total-left.Total, left.Total
 	return plan, nil
+}
+
+// labels permet de relancer le registre si l'agent s'arrête en plein nettoyage.
+func (h shelfHouse) labels() map[string]string {
+	return map[string]string{labelRole: roleSweep, labelSweep: h.id}
 }
 
 // closed attend que plus aucun conteneur n'écrive dans le registre.
@@ -237,7 +254,7 @@ func (r *Reader) collect(ctx context.Context, h shelfHouse, untagged, dry bool) 
 		j.mounts = append(j.mounts, m)
 	}
 	if !dry {
-		j.labels = map[string]string{labelRole: roleSweep, labelSweep: h.id}
+		j.labels = h.labels()
 	}
 	out, problems, code, err := r.job(ctx, j)
 	if err == nil && code != 0 {
@@ -253,7 +270,7 @@ func lastLine(text string) string {
 }
 
 func (r *Reader) sweepPlan(ctx context.Context, h shelfHouse, o core.SweepOrder) (plan core.Sweep, blobs []string, err error) {
-	plan = core.Sweep{Images: []string{}, Kept: []string{}}
+	plan = core.Sweep{Images: []string{}, Kept: []string{}, Empty: []string{}}
 	said, _, _, err := r.job(ctx, job{image: h.box.Image, entry: "registry", args: []string{"--version"}, env: h.box.Config.Env})
 	if err != nil {
 		return plan, nil, err
@@ -271,7 +288,21 @@ func (r *Reader) sweepPlan(ctx context.Context, h shelfHouse, o core.SweepOrder)
 		}
 	}
 	m, err := r.weigh(ctx, h, blobs)
-	plan.Bytes, plan.Total = m.Asked, m.Total
+	if err != nil {
+		return plan, blobs, err
+	}
+	plan.Bytes, plan.Total, plan.Empty = m.Asked, m.Total, m.Hollow(plan.Images)
+	if o.Apply || o.Untagged || !plan.Untagged {
+		return plan, blobs, nil
+	}
+	// Dire ce que l'autre choix rapporterait : une image multi-processeur
+	// supprimée laisse ses parties derrière elle, sans étiquette.
+	if text, err = r.collect(ctx, h, true, true); err != nil {
+		return plan, blobs, err
+	}
+	all, _ := registry.ReadSweep(text)
+	m, err = r.weigh(ctx, h, all)
+	plan.More = max(0, m.Asked-plan.Bytes)
 	return plan, blobs, err
 }
 

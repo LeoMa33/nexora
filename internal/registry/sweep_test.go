@@ -82,14 +82,56 @@ func TestServeMeasure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for dir, want := range map[string]Measure{root: {10, 42}, filepath.Join(root, "vide"): {}} {
+	for dir, want := range map[string][2]int64{root: {10, 42}, filepath.Join(root, "vide"): {}} {
 		var out bytes.Buffer
 		if err := ServeMeasure(dir, strings.NewReader(hash("a")+"\n"), &out); err != nil {
 			t.Fatal(err)
 		}
 		var m Measure
-		if err := json.Unmarshal(out.Bytes(), &m); err != nil || m != want {
+		if err := json.Unmarshal(out.Bytes(), &m); err != nil || [2]int64{m.Asked, m.Total} != want {
 			t.Errorf("%s : %v %v", dir, m, err)
 		}
+	}
+}
+
+func TestNames(t *testing.T) {
+	root := t.TempDir()
+	put := func(p string) {
+		p = filepath.Join(root, repoDir, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hex := strings.Repeat("a", 64)
+	put("equipe/_layers/sha256/x/link") // vide, mais « equipe/site » vit dessous
+	put("equipe/site/_manifests/tags/1/current/link")
+	put("equipe/site/_manifests/revisions/sha256/" + hex + "/link")
+	put("cours/reste/_manifests/revisions/sha256/" + hex + "/link")
+	put("cours/fini/_uploads/x")
+	list, err := bare(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := Measure{Bare: list}
+	if got := m.Hollow(nil); !reflect.DeepEqual(got, []string{"cours/fini", "equipe"}) {
+		t.Error(got)
+	}
+	if got := m.Hollow([]string{"cours/reste@sha256:" + hex}); !reflect.DeepEqual(got, []string{"cours/fini", "cours/reste", "equipe"}) {
+		t.Error(got)
+	}
+	// Une image qui a encore quelque chose reste, même demandée.
+	if err := DropNames(root, strings.NewReader("equipe\nequipe/site\ncours/reste\ncours/fini")); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]bool{"equipe/_layers": false, "equipe/site/_manifests": true, "cours/reste": true, "cours/fini": false} {
+		if _, err := os.Stat(filepath.Join(root, repoDir, p)); (err == nil) != want {
+			t.Errorf("%s : %v", p, err)
+		}
+	}
+	if DropNames(root, strings.NewReader("../blobs")) == nil {
+		t.Error("un chemin qui sort du registre doit être refusé")
 	}
 }

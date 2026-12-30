@@ -1863,6 +1863,7 @@ export interface components {
             versions: components["schemas"]["ShelfVersion"][];
         };
         ShelfRepo: {
+            empty: boolean;
             path: string;
             private: boolean;
             services: string[];
@@ -1923,8 +1924,11 @@ export interface components {
             blobs: number;
             /** Format: int64 */
             bytes: number;
+            empty: string[];
             images: string[];
             kept: string[];
+            /** Format: int64 */
+            more: number;
             /** Format: int64 */
             total: number;
             untagged: boolean;
@@ -1932,6 +1936,7 @@ export interface components {
         };
         SweepInBody: {
             apply: boolean;
+            names: boolean;
             untagged: boolean;
         };
         Target: {
