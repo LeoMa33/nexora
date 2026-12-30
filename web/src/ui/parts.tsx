@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Service } from '../api/client'
 import { useLogos } from '../lib/chosen'
 import { STATES } from '../lib/infra'
@@ -105,6 +105,20 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
       <input id={id} aria-describedby={hint ? `${id}-h` : undefined} {...input} />
       {hint && <span id={`${id}-h`}>{hint}</span>}
     </div>
+  )
+}
+
+export function Copy({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    await navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <button type="button" className="btn small" onClick={() => copy().catch(() => {})}>
+      {copied ? 'Copié' : label}
+    </button>
   )
 }
 

@@ -11,9 +11,11 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/containerd/errdefs"
+	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
@@ -107,38 +109,59 @@ func (d hostDisk) write(ctx context.Context, files map[string][]byte) error {
 
 // scrub passe par un conteneur : l'agent n'a pas accès aux fichiers du serveur.
 func (d hostDisk) scrub(ctx context.Context, stack, service string) error {
-	image, err := d.r.ownImage(ctx)
-	if err != nil {
-		return err
+	if _, err := d.r.once(ctx, []string{SaveDir + "/stacks:" + tidy.Dir}, "tidy", stack, service); err != nil {
+		return fmt.Errorf("réécrire les fichiers de %s : %w", SaveDir, err)
 	}
-	made, err := d.r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: image, Cmd: []string{"tidy", stack, service}, User: "0:0", Labels: map[string]string{labelStack: ownStack}},
+	return nil
+}
+
+// once lance une commande de Nexora dans un conteneur jetable, qui ne voit que
+// les dossiers donnés, et renvoie ce qu'elle écrit.
+func (r *Reader) once(ctx context.Context, binds []string, args ...string) ([]byte, error) {
+	image, err := r.ownImage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	made, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{Image: image, Cmd: args, User: "0:0", Labels: map[string]string{labelStack: ownStack}},
 		HostConfig: &container.HostConfig{
-			Binds: []string{SaveDir + "/stacks:" + tidy.Dir}, NetworkMode: "none", ReadonlyRootfs: true,
+			Binds: binds, NetworkMode: "none", ReadonlyRootfs: true,
 			CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"},
+			LogConfig: container.LogConfig{Type: "json-file"},
 		},
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() {
-		if _, err := d.r.docker.ContainerRemove(context.WithoutCancel(ctx), made.ID, client.ContainerRemoveOptions{Force: true}); err != nil {
-			slog.Warn("retirer le conteneur de ménage", "erreur", err)
+		if _, err := r.docker.ContainerRemove(context.WithoutCancel(ctx), made.ID, client.ContainerRemoveOptions{Force: true}); err != nil {
+			slog.Warn("retirer un conteneur jetable", "erreur", err)
 		}
 	}()
-	if _, err := d.r.docker.ContainerStart(ctx, made.ID, client.ContainerStartOptions{}); err != nil {
-		return err
+	wait := r.docker.ContainerWait(ctx, made.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNextExit})
+	if _, err := r.docker.ContainerStart(ctx, made.ID, client.ContainerStartOptions{}); err != nil {
+		return nil, err
 	}
-	wait := d.r.docker.ContainerWait(ctx, made.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	var code int64
 	select {
 	case err := <-wait.Error:
-		return err
+		return nil, err
 	case end := <-wait.Result:
-		if end.StatusCode != 0 {
-			return fmt.Errorf("les fichiers de %s n'ont pas pu être réécrits (code %d)", SaveDir, end.StatusCode)
-		}
-		return nil
+		code = end.StatusCode
 	}
+	logs, err := r.docker.ContainerLogs(ctx, made.ID, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true})
+	if err != nil {
+		return nil, err
+	}
+	defer logs.Close()
+	var out, problems bytes.Buffer
+	if _, err := stdcopy.StdCopy(&out, &problems, logs); err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, fmt.Errorf("code %d, %s", code, strings.TrimSpace(problems.String()))
+	}
+	return out.Bytes(), nil
 }
 
 // ownImage est l'image avec laquelle cet agent tourne.

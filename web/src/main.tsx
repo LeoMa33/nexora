@@ -13,13 +13,14 @@ import { ApiError, api, messageOf, unwrap } from './api/client'
 import { Access } from './pages/Access'
 import { Account } from './pages/Account'
 import { Alerts } from './pages/Alerts'
+import { Orchestrators, Servers } from './pages/Cluster'
 import { Domains } from './pages/Domains'
 import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
 import { Import } from './pages/Import'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
-import { Networks, Servers, Services, Stacks } from './pages/lists'
+import { Networks, Services, Stacks } from './pages/lists'
 import { Secrets } from './pages/Secrets'
 import { Storage } from './pages/Storage'
 import { Shell } from './Shell'
@@ -83,6 +84,7 @@ const router = createRouter({
       page('/reseaux', Networks),
       page('/stockage', Storage),
       page('/secrets', Secrets),
+      page('/orchestrateurs', Orchestrators),
       page('/serveurs', Servers),
       page('/acces', Access),
       page('/alertes', Alerts),

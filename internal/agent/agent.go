@@ -47,6 +47,8 @@ type Cluster interface {
 	core.VaultKeeper
 	core.LocalKeeper
 	core.FirewallKeeper
+	core.ClusterKeeper
+	core.Cleaner
 	core.Messenger
 }
 
@@ -75,6 +77,12 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
 	mux.HandleFunc("DELETE /v1/volumes/{name}", a.dropVolume)
+	mux.HandleFunc("GET /v1/swarm", a.swarm)
+	mux.HandleFunc("POST /v1/swarm/{action}", a.turnCluster)
+	mux.HandleFunc("POST /v1/nodes/{id}", a.setNode)
+	mux.HandleFunc("DELETE /v1/nodes/{id}", a.dropNode)
+	mux.HandleFunc("GET /v1/waste", a.waste)
+	mux.HandleFunc("POST /v1/waste", a.clean)
 	mux.HandleFunc("GET /v1/firewall", a.firewall)
 	mux.HandleFunc("POST /v1/firewall/{action}", a.turnFirewall)
 	mux.HandleFunc("POST /v1/locals", a.openLocal)
@@ -287,6 +295,42 @@ func (a *Agent) dropNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, struct{}{}, a.reader.DeleteNetwork(r.Context(), id))
+}
+
+func (a *Agent) swarm(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Swarm(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) turnCluster(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.TurnCluster(r.Context(), core.ClusterAction(r.PathValue("action")))
+	respond(w, v, err)
+}
+
+func (a *Agent) setNode(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.NodeOrder](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.SetNode(ctx, r.PathValue("id"), in))
+	}
+}
+
+func (a *Agent) dropNode(w http.ResponseWriter, r *http.Request) {
+	respond(w, struct{}{}, a.reader.DropNode(r.Context(), r.PathValue("id")))
+}
+
+func (a *Agent) waste(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Waste(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) clean(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.CleanOrder](w, r, bigOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.Clean(ctx, in)
+		respond(w, v, err)
+	}
 }
 
 func (a *Agent) firewall(w http.ResponseWriter, r *http.Request) {

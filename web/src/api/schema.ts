@@ -520,6 +520,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/nodes/{node}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Régler un serveur du cluster */
+        post: operations["node-set"];
+        /** Retirer un serveur du cluster */
+        delete: operations["node-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/nodes/{node}/firewall": {
         parameters: {
             query?: never;
@@ -548,6 +566,24 @@ export interface paths {
         put?: never;
         /** Régler le pare-feu d'un serveur */
         post: operations["firewall-turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{node}/waste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ce qui peut être supprimé d'un serveur */
+        get: operations["waste"];
+        put?: never;
+        /** Nettoyer un serveur */
+        post: operations["clean"];
         delete?: never;
         options?: never;
         head?: never;
@@ -881,6 +917,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/swarm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Réglages du cluster Swarm */
+        get: operations["swarm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/swarm/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agir sur le cluster Swarm */
+        post: operations["swarm-turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/view": {
         parameters: {
             query?: never;
@@ -990,6 +1060,26 @@ export interface components {
             server: boolean;
             service: boolean;
             update: boolean;
+        };
+        CleanOrder: {
+            cache: boolean;
+            containers: string[];
+            images: string[];
+        };
+        Cleaned: {
+            failed: string[];
+            /** Format: int64 */
+            freed: number;
+        };
+        ClusterAnswer: {
+            secret: string;
+        };
+        ClusterCopy: {
+            /** Format: date-time */
+            at: string;
+            name: string;
+            /** Format: int64 */
+            size: number;
         };
         Container: {
             image: string;
@@ -1356,6 +1446,12 @@ export interface components {
             ready: boolean;
             role: string;
         };
+        NodeOrder: {
+            /** @enum {string} */
+            availability?: "active" | "pause" | "drain";
+            /** @enum {string} */
+            role?: "worker" | "manager";
+        };
         OpenPort: {
             docker: boolean;
             /** Format: int64 */
@@ -1612,6 +1708,18 @@ export interface components {
             path: string;
             text: string;
         };
+        Swarm: {
+            address: string;
+            copies: components["schemas"]["ClusterCopy"][];
+            /** Format: date-time */
+            created: string;
+            locked: boolean;
+            /** Format: int64 */
+            managers: number;
+            root: string;
+            /** Format: int64 */
+            workers: number;
+        };
         Target: {
             name: string;
             node: string;
@@ -1664,6 +1772,30 @@ export interface components {
             name: string;
             nodeId: string;
             stack: string;
+        };
+        Waste: {
+            /** Format: int64 */
+            cache: number;
+            containers: components["schemas"]["WasteContainer"][];
+            images: components["schemas"]["WasteImage"][];
+        };
+        WasteContainer: {
+            id: string;
+            image: string;
+            name: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: int64 */
+            size: number;
+        };
+        WasteImage: {
+            /** Format: date-time */
+            created: string;
+            id: string;
+            local: boolean;
+            /** Format: int64 */
+            size: number;
+            tags: string[];
         };
         Work: {
             /** @enum {string} */
@@ -2767,6 +2899,68 @@ export interface operations {
             };
         };
     };
+    "node-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "node-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     firewall: {
         parameters: {
             query?: never;
@@ -2820,6 +3014,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    waste: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Waste"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    clean: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cleaned"];
+                };
             };
             /** @description Error */
             default: {
@@ -3558,6 +3818,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StackFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    swarm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "swarm-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: "join-worker" | "join-manager" | "rotate-worker" | "rotate-manager" | "lock" | "unlock" | "key" | "copy";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterAnswer"];
                 };
             };
             /** @description Error */

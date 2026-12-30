@@ -110,6 +110,7 @@ type Infra interface {
 	View() state.View
 	Vault(node string) (core.VaultKeeper, error)
 	RunService(ctx context.Context, id string, o core.ServiceOrder) error
+	CopyCluster(ctx context.Context) error
 }
 
 type shelfCache struct {
@@ -452,6 +453,11 @@ func (k *Keeper) Backup(ctx context.Context, volumes []Target, auto bool) error 
 	return k.begin("backup", Target{}, func(ctx context.Context) {
 		run := k.backup(ctx, key, volumes, p.Keep)
 		run.Auto = auto
+		if auto {
+			if err := k.Infra.CopyCluster(ctx); err != nil {
+				run.Failed = append(run.Failed, Fault{Target{"", "État de Swarm"}, err.Error()})
+			}
+		}
 		// Un serveur qui s'arrête ne perd pas le bilan.
 		ctx = context.WithoutCancel(ctx)
 		if err := k.put(ctx, keyLast, run); err != nil {

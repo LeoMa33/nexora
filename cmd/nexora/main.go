@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/api"
 	"github.com/LeoMa33/nexora/internal/auth"
 	"github.com/LeoMa33/nexora/internal/backup"
+	"github.com/LeoMa33/nexora/internal/clustercopy"
 	"github.com/LeoMa33/nexora/internal/discord"
 	"github.com/LeoMa33/nexora/internal/firewall"
 	"github.com/LeoMa33/nexora/internal/gate"
@@ -44,7 +46,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, relay, versions, vault, tidy, discord, host, firewall
+Rôles lancés par Nexora : server, agent, gate, relay, versions, vault, tidy, cluster-copy, discord, host, firewall
 `
 
 func main() {
@@ -108,6 +110,8 @@ func run(ctx context.Context, args []string) error {
 		return vault.Serve(ctx, os.Stdin, os.Stdout)
 	case "discord":
 		return discord.Serve(ctx, os.Stdin, os.Stdout)
+	case "cluster-copy":
+		return clustercopy.Run(clustercopy.From, clustercopy.To, slices.Contains(args, "make"), time.Now(), os.Stdout)
 	case "host":
 		return firewall.Run(ctx)
 	case "firewall":

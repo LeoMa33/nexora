@@ -19,7 +19,7 @@ import {
 import { ago, plural } from '../lib/format'
 import { exposed, isNPM, isOwn } from '../lib/infra'
 import { Combo } from '../ui/Combo'
-import { Dialog, Failure, Field, Page, Table } from '../ui/parts'
+import { Copy, Dialog, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { Users } from './lists'
 import { RelaunchNote } from './manage'
@@ -111,13 +111,7 @@ const LocalState = ({ local }: { local: Local }) =>
 /** La commande à lancer sur le PC, avec l'adresse SSH retenue par ce navigateur. */
 function Tunnel({ node, name, ports }: { node: string; name?: string; ports: number[] }) {
   const { by, set } = useSSH()
-  const [copied, setCopied] = useState(false)
   const command = tunnel(ports, by[node])
-  const copy = async () => {
-    await navigator.clipboard.writeText(command)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
   return (
     <div className="tunnel">
       <Field
@@ -133,9 +127,7 @@ function Tunnel({ node, name, ports }: { node: string; name?: string; ports: num
       <div>
         <p>Lancez cette commande sur votre PC et laissez la fenêtre ouverte :</p>
         <pre className="code">{command}</pre>
-        <button type="button" className="btn small" onClick={() => copy().catch(() => {})}>
-          {copied ? 'Copiée' : 'Copier la commande'}
-        </button>
+        <Copy text={command} label="Copier la commande" />
       </div>
     </div>
   )

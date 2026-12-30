@@ -25,6 +25,7 @@ const NAV = [
     ['/secrets', 'secrets', 'Secrets et fichiers'],
   ],
   [
+    ['/orchestrateurs', 'orchestrators', 'Orchestrateurs'],
     ['/serveurs', 'servers', 'Serveurs'],
     ['/alertes', 'alerts', 'Alertes'],
     ['/connexion', 'account', 'Connexion'],

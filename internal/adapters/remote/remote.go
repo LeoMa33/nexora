@@ -53,6 +53,8 @@ var (
 	_ core.DomainKeeper   = (*Client)(nil)
 	_ core.VaultKeeper    = (*Client)(nil)
 	_ core.LocalKeeper    = (*Client)(nil)
+	_ core.ClusterKeeper  = (*Client)(nil)
+	_ core.Cleaner        = (*Client)(nil)
 	_ core.FirewallKeeper = (*Client)(nil)
 )
 
@@ -190,6 +192,32 @@ func (c *Client) Firewall(ctx context.Context) (core.Firewall, error) {
 func (c *Client) TurnFirewall(ctx context.Context, a core.FirewallAction, o core.FirewallOrder) error {
 	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/firewall/"+string(a), o)
 	return err
+}
+
+func (c *Client) Swarm(ctx context.Context) (core.Swarm, error) {
+	return fetch[core.Swarm](ctx, c, "/v1/swarm")
+}
+
+func (c *Client) TurnCluster(ctx context.Context, a core.ClusterAction) (core.ClusterAnswer, error) {
+	return send[core.ClusterAnswer](ctx, c, http.MethodPost, "/v1/swarm/"+string(a), nil)
+}
+
+func (c *Client) SetNode(ctx context.Context, id string, o core.NodeOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/nodes/"+url.PathEscape(id), o)
+	return err
+}
+
+func (c *Client) DropNode(ctx context.Context, id string) error {
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/nodes/"+url.PathEscape(id), nil)
+	return err
+}
+
+func (c *Client) Waste(ctx context.Context) (core.Waste, error) {
+	return send[core.Waste](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodGet, "/v1/waste", nil)
+}
+
+func (c *Client) Clean(ctx context.Context, o core.CleanOrder) (core.Cleaned, error) {
+	return send[core.Cleaned](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/waste", o)
 }
 
 func (c *Client) DropVolume(ctx context.Context, name string) error {

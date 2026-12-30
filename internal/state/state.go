@@ -77,6 +77,8 @@ type Peer interface {
 	core.VaultKeeper
 	core.LocalKeeper
 	core.FirewallKeeper
+	core.ClusterKeeper
+	core.Cleaner
 	core.Messenger
 	Close()
 }

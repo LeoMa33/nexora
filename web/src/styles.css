@@ -2048,3 +2048,13 @@ dialog .pair {
 .tunnel .code {
   width: 100%;
 }
+.cards.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+}
+.stacked {
+  display: grid;
+  gap: 14px;
+}
+.cards .tips .advice > .btn {
+  margin: 10px 0 12px;
+}
