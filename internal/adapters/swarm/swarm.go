@@ -315,7 +315,7 @@ func serviceNetworks(s swarm.Service) []string {
 }
 
 func linkSource(s swarm.Service, svc core.Service) core.LinkSource {
-	src := core.LinkSource{ID: s.ID, Stack: s.Spec.Labels[labelStack], Names: map[string][]string{}, Known: []string{svc.Name}}
+	src := core.LinkSource{ID: s.ID, Stack: s.Spec.Labels[labelStack], Names: map[string][]string{}, Known: slices.Compact([]string{svc.Name, svc.ShortName})}
 	for _, n := range svc.Networks {
 		src.Names[n] = []string{svc.Name}
 	}

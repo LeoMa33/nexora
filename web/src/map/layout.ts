@@ -38,12 +38,13 @@ export type Edge = {
   end: [number, number]
   mid: [number, number]
 }
-/** La ligne d'un réseau : un tracé principal, ses branches, et une prise par service. */
+/**
+ * La ligne d'un réseau dont un service au moins ne s'en sert pas, avec une prise par service.
+ * Un réseau entièrement utilisé n'en a pas : ses appels suffisent à le montrer.
+ */
 export type Wire = {
   name: string
   d: string
-  /** La partie du tracé qui relie les services dont un usage est repéré. */
-  used: string
   plugs: { id: string; x: number; y: number }[]
   mid: [number, number]
 }
@@ -200,7 +201,7 @@ const span = (points: [number, number][]) =>
     return sum + Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1])
   }, 0)
 
-/** `networks` ajoute une ligne par réseau d'au moins deux services. */
+/** `networks` ajoute une ligne par réseau où deux services peuvent se joindre sans le faire. */
 export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout {
   const pairs: Pair[] = [
     ...view.links.map((l) => ({ ...l, broken: false })),
@@ -219,7 +220,14 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
 
   // Les lignes d'un réseau passent au-dessus des services. Chaque rangée a donc
   // besoin d'autant de place que de réseaux qui la traversent.
-  const nets = networks.filter((n) => n.members.length > 1).map((n) => ({ ...n, ids: n.members.map((s) => s.id) }))
+  const nets = networks.flatMap((n) => {
+    const idle = idleMembers(view, n).map((s) => s.id)
+    if (idle.length === 0) return []
+    // Un seul des services qui s'en servent suffit à raccrocher les autres : ses appels montrent déjà le reste.
+    const busy = n.members.filter((s) => !idle.includes(s.id))
+    const anchor = busy.find((s) => s === hub) ?? busy[0]
+    return [{ ...n, ids: anchor ? [...idle, anchor.id] : idle }]
+  })
   const rowKey = new Map<string, string>()
   for (const b of blocks) for (const c of b.cells) rowKey.set(c.id, `${b.kind}/${b.stack}/${c.row}`)
   if (hubAlone) rowKey.set(hubAlone.id, 'proxy')
@@ -516,16 +524,10 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
         column: wireColumn(id),
       }
     })
-    const idle = new Set(idleMembers(view, n).map((s) => s.id))
     const strokes = trace(n.name, stops)
-    const used = trace(
-      n.name,
-      stops.filter((s) => !idle.has(s.id)),
-    )
     return {
       name: n.name,
       d: strokes.map(rounded).join(''),
-      used: used.map(rounded).join(''),
       plugs: stops.map((s) => ({ id: s.id, x: s.x, y: s.top })),
       mid: middle(
         strokes.reduce((a, b) => (span(b) > span(a) ? b : a), strokes[0] ?? []),

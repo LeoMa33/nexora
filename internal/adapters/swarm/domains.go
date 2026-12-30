@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -135,7 +136,7 @@ func npmProblem(status int, body string, signed bool) error {
 	low := strings.ToLower(msg)
 	switch {
 	case status == 0:
-		return core.Refusal("NPM ne répond pas encore. Réessayez dans un instant.")
+		return core.ErrNPMAsleep
 	case strings.HasPrefix(low, "too many login"):
 		return core.Refusal("NPM a reçu trop d'essais de connexion. Attendez une minute.")
 	case strings.Contains(low, "invalid email or password"):
@@ -185,7 +186,11 @@ type npmHost struct {
 	Port        int      `json:"forward_port"`
 	Scheme      string   `json:"forward_scheme"`
 	Certificate int      `json:"certificate_id"`
+	List        int      `json:"access_list_id"`
 	Enabled     flag
+	Forced      flag `json:"ssl_forced"`
+	HSTS        flag `json:"hsts_enabled"`
+	Websocket   flag `json:"allow_websocket_upgrade"`
 	Meta        struct {
 		Online *bool  `json:"nginx_online"`
 		Err    string `json:"nginx_err"`
@@ -220,7 +225,8 @@ func (r *Reader) Domains(ctx context.Context, service, token string) (core.NPMSt
 		return out, err
 	}
 	for _, h := range hosts {
-		d := core.Domain{ID: h.ID, Names: h.Names, Host: h.Host, Port: h.Port, Scheme: h.Scheme, Certificate: h.Certificate, Enabled: bool(h.Enabled)}
+		d := core.Domain{ID: h.ID, Names: h.Names, Host: h.Host, Port: h.Port, Scheme: h.Scheme, Certificate: h.Certificate, List: h.List, Enabled: bool(h.Enabled),
+			DomainOptions: core.DomainOptions{Forced: bool(h.Forced), HSTS: bool(h.HSTS), Websocket: bool(h.Websocket)}}
 		if h.Meta.Online != nil && !*h.Meta.Online {
 			d.Error = cmp.Or(h.Meta.Err, "nginx refuse la configuration de ce domaine.")
 		}
@@ -261,9 +267,9 @@ func npmTime(s string) time.Time {
 	return time.Time{}
 }
 
-// AddDomain demande d'abord le certificat : s'il est refusé, rien n'est créé et
+// SaveDomain demande d'abord le certificat : s'il est refusé, rien ne change et
 // le service n'est pas exposé sans HTTPS.
-func (r *Reader) AddDomain(ctx context.Context, service string, o core.DomainOrder) error {
+func (r *Reader) SaveDomain(ctx context.Context, service string, o core.DomainOrder) error {
 	if err := o.Check(); err != nil {
 		return err
 	}
@@ -275,7 +281,13 @@ func (r *Reader) AddDomain(ctx context.Context, service string, o core.DomainOrd
 	if err != nil {
 		return err
 	}
+	if o.ID != 0 && !slices.ContainsFunc(hosts, func(h npmHost) bool { return h.ID == o.ID }) {
+		return core.ErrNotFound
+	}
 	for _, h := range hosts {
+		if h.ID == o.ID {
+			continue
+		}
 		for _, n := range h.Names {
 			if slices.Contains(o.Names, strings.ToLower(n)) {
 				return core.Refusal(n + " est déjà utilisé dans NPM.")
@@ -289,12 +301,23 @@ func (r *Reader) AddDomain(ctx context.Context, service string, o core.DomainOrd
 		}
 	}
 	secured := cert > 0
-	_, err = npmDo[struct{ ID int }](ctx, a, "POST", "/nginx/proxy-hosts", map[string]any{
-		"domain_names": o.Names, "forward_scheme": o.Scheme, "forward_host": o.Host, "forward_port": o.Port,
-		"certificate_id": cert, "ssl_forced": secured, "http2_support": secured, "hsts_enabled": false, "hsts_subdomains": false,
-		"block_exploits": true, "caching_enabled": false, "allow_websocket_upgrade": true,
-		"access_list_id": o.List, "advanced_config": "", "meta": map[string]any{}, "locations": []any{},
-	})
+	fields := map[string]any{
+		"domain_names": o.Names, "forward_scheme": o.Scheme, "forward_port": o.Port, "access_list_id": o.List,
+		"certificate_id": cert, "ssl_forced": secured && o.Forced, "hsts_enabled": secured && o.Forced && o.HSTS,
+		"allow_websocket_upgrade": o.Websocket,
+	}
+	if o.Host != "" {
+		fields["forward_host"] = o.Host
+	}
+	method, path := "PUT", "/nginx/proxy-hosts/"+strconv.Itoa(o.ID)
+	if o.ID == 0 {
+		method, path = "POST", "/nginx/proxy-hosts"
+		maps.Copy(fields, map[string]any{
+			"http2_support": secured, "hsts_subdomains": false, "block_exploits": true, "caching_enabled": false,
+			"advanced_config": "", "meta": map[string]any{}, "locations": []any{},
+		})
+	}
+	_, err = npmDo[struct{ ID int }](ctx, a, method, path, fields)
 	if err != nil && o.Certificate == core.NewCertificate {
 		// Un certificat tout juste créé ne doit pas rester sans usage.
 		if _, derr := npmDo[bool](context.WithoutCancel(ctx), a, "DELETE", "/nginx/certificates/"+strconv.Itoa(cert), nil); derr != nil {
@@ -332,7 +355,7 @@ func (a npmAPI) certificate(ctx context.Context, names []string) (int, error) {
 	made, err := npmDo[struct{ ID int }](ctx, a, "POST", "/nginx/certificates", map[string]any{"provider": "letsencrypt", "domain_names": names, "meta": meta})
 	var refusal core.Refusal
 	if errors.As(err, &refusal) {
-		return 0, core.Refusal("Le certificat n'a pas été obtenu, le domaine n'est donc pas créé. " + certificateHelp(refusal.Error()))
+		return 0, core.Refusal("Le certificat n'a pas été obtenu, rien n'a donc été changé. " + certificateHelp(refusal.Error()))
 	}
 	return made.ID, err
 }
@@ -351,6 +374,20 @@ func certificateHelp(msg string) string {
 		msg = strings.TrimSpace(reason)
 	}
 	return "Raison donnée par NPM : " + strings.TrimPrefix(msg, "NPM a refusé : ")
+}
+
+func (r *Reader) SwitchDomain(ctx context.Context, service, token string, id int, on bool) error {
+	a, err := r.npmOf(ctx, service, token)
+	if err != nil {
+		return err
+	}
+	action := "/disable"
+	if on {
+		action = "/enable"
+	}
+	_, err = npmDo[any](ctx, a, "POST", "/nginx/proxy-hosts/"+strconv.Itoa(id)+action, nil)
+	r.rereadNPM(a.id)
+	return err
 }
 
 func (r *Reader) DropDomain(ctx context.Context, service, token string, id int) error {

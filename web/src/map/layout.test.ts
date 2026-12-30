@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Service, View } from '../api/client'
-import { groupServices, idleMembers, joinable, type Network, namesOn } from '../lib/infra'
+import { groupNetworks, idleMembers, joinable, type Network, namesOn, routeOf } from '../lib/infra'
 import { layout, VISITORS } from './layout'
 
 const service = (id: string, stack: string, more: Partial<Service> = {}): Service => ({
@@ -135,7 +135,7 @@ describe('layout', () => {
       ingress: false,
       encrypted: false,
     }))
-    const { groups } = groupServices(v, 'networks')
+    const { groups } = groupNetworks(v)
     const l = layout(v, 1.7, groups)
     // « seul » n'a qu'un membre : il n'y a rien à relier.
     expect(l.wires.map((w) => [w.name, w.plugs.length])).toEqual([
@@ -146,11 +146,18 @@ describe('layout', () => {
     const plugs = l.wires.flatMap((w) => w.plugs.map((p) => `${p.x},${p.y}`))
     expect(new Set(plugs).size).toBe(plugs.length)
     v.links = [link('proxy', 'blog')]
-    // Le trait plein ne relie que les services dont l'usage est repéré.
-    const drawn = Object.fromEntries(layout(v, 1.7, groups).wires.map((w) => [w.name, w.used !== '' && w.used !== w.d]))
-    expect(drawn).toEqual({ web: true, b: false })
     const idle = Object.fromEntries(groups.map((g) => [g.name, idleMembers(v, g).map((s) => s.id)]))
+    // Des services qui se servent du réseau, un seul reste raccroché au pointillé.
+    expect(layout(v, 1.7, groups).wires[0]?.plugs.map((p) => p.id)).toEqual(['az', 'ae', 'wiki', 'proxy'])
     expect(idle).toEqual({ web: ['az', 'ae', 'wiki'], b: ['proxy', 'az', 'ae'], seul: [] })
+    // Un réseau dont tous les services s'appellent n'a plus de ligne : ses flèches suffisent.
+    v.links = [link('proxy', 'az'), link('proxy', 'ae')]
+    expect(layout(v, 1.7, groups).wires.map((w) => w.name)).toEqual(['web'])
+    // Un appel prend la couleur du réseau le plus précis, ou de celui qu'on regarde.
+    const at = (id: string) => v.services.find((s) => s.id === id) ?? service(id, '')
+    expect(routeOf(v, at('proxy'), at('az'))?.name).toBe('b')
+    expect(routeOf(v, at('proxy'), at('az'), 'web')?.name).toBe('web')
+    expect(routeOf(v, at('proxy'), service('loin', 'z'))).toBeUndefined()
   })
 
   it('ne superpose jamais deux services ni deux stacks', () => {

@@ -2,7 +2,17 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { ApiError, api, type Service, unwrap, type View } from '../api/client'
 import { plural } from '../lib/format'
-import { impactOf, isDatabase, isOwn, isProxy, joinable, type Network, namesOn } from '../lib/infra'
+import {
+  entryLabel,
+  impactOf,
+  isDatabase,
+  isOwn,
+  isProxy,
+  joinable,
+  type Network,
+  namesOn,
+  sharedNetworks,
+} from '../lib/infra'
 import { Dialog, Field, ServiceLogo } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 
@@ -117,6 +127,119 @@ export function Effects({ add, remove, overlap }: { add: Service[]; remove: Serv
   )
 }
 
+/** Un nom de réseau encore libre. */
+export function freeName(view: View, wish: string): string {
+  const known = new Set(view.networks.map((n) => n.name))
+  const base = wish.slice(0, 58)
+  let name = base
+  for (let i = 2; known.has(name); i++) name = `${base}_${i}`
+  return name
+}
+
+/** Coupe un lien : un des deux services quitte leurs réseaux communs. */
+export function CutDialog({
+  view,
+  from,
+  to,
+  via,
+  entries,
+  onClose,
+}: {
+  view: View
+  from: Service
+  to: Service
+  via: string
+  entries: string[]
+  onClose: () => void
+}) {
+  // Figer les réseaux : ils se vident pendant le changement.
+  const [networks] = useState(() => sharedNetworks(view, from, to))
+  /** Les autres appels qui ne passaient que par ces réseaux. */
+  const lost = (gone: Service) =>
+    view.links.filter((l) => {
+      if ((l.from !== gone.id && l.to !== gone.id) || (l.from === from.id && l.to === to.id)) return false
+      const other = view.services.find((s) => s.id === (l.from === gone.id ? l.to : l.from))
+      const common = other ? sharedNetworks(view, gone, other) : []
+      return common.length > 0 && common.every((n) => networks.includes(n))
+    })
+  const cost = (s: Service) => (isProxy(s) ? 1000 : 0) + lost(s).length * 10 + (impactOf(s) === 'cut' ? 1 : 0)
+  const [leaving, setLeaving] = useState(() => (cost(from) < cost(to) ? from.id : to.id))
+  const gone = leaving === from.id ? from : to
+  const overlap = useState<string[]>([])
+  const run = useSensitive({
+    action: async () => {
+      for (const n of networks) await send(view, { network: n.id, add: [], remove: [gone], overlap: overlap[0] })
+    },
+    onDone: onClose,
+  })
+  const nameOf = (id: string) => view.services.find((s) => s.id === id)?.name
+  const others = lost(gone)
+  return (
+    <Dialog
+      title="Couper ce lien"
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn danger" disabled={run.pending}>
+          {run.pending ? 'En cours' : 'Couper le lien'}
+        </button>
+      }
+    >
+      <div className="couple">
+        <ServiceLogo service={from} size={44} /> <b>{from.name}</b>
+        <span className="mute">vers</span>
+        <ServiceLogo service={to} size={44} /> <b>{to.name}</b>
+      </div>
+      <fieldset className="checks ways">
+        <legend>
+          Qui quitte {networks.length > 1 ? 'les réseaux' : 'le réseau'} {networks.map((n) => n.name).join(', ')} ?
+        </legend>
+        {[from, to].map((s) => {
+          const n = lost(s).length
+          return (
+            <label key={s.id} className="check">
+              <input type="radio" name="sortant" checked={gone === s} onChange={() => setLeaving(s.id)} />
+              <span>
+                {s.name}
+                <small className="mute">
+                  {n > 0
+                    ? `Coupe aussi ${plural(n, 'autre appel', 'autres appels')}`
+                    : 'Aucun autre appel n’est touché'}
+                </small>
+              </span>
+            </label>
+          )
+        })}
+      </fieldset>
+      {others.length > 0 && (
+        <div className="failure">
+          <b>{others.length > 1 ? 'Ces appels ne passeront plus' : 'Cet appel ne passera plus'}</b>
+          {others.map((l) => (
+            <p key={l.from + l.to}>
+              {nameOf(l.from)} vers {nameOf(l.to)}
+            </p>
+          ))}
+        </div>
+      )}
+      {entries.some((e) => !e.startsWith(':')) ? (
+        <p>
+          {entries.map(entryLabel).join(', ')} affichera une erreur aux visiteurs. Supprimez aussi le domaine s’il ne
+          sert plus.
+        </p>
+      ) : (
+        via && (
+          <p>
+            La variable <span className="mono">{via}</span> de {from.name} désignera toujours {to.name}. Tant qu’elle
+            est là, la carte montrera un appel impossible.
+          </p>
+        )
+      )}
+      <Effects add={[]} remove={[gone]} overlap={overlap} />
+      {run.identity}
+    </Dialog>
+  )
+}
+
 export type Pair = { from: string; to?: string; host?: string; via?: string }
 
 /** Relie deux services, par un nouveau réseau ou par celui de l'un d'eux. */
@@ -128,10 +251,7 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
   const [way, setWay] = useState<string>()
   const overlap = useState<string[]>([])
   const [typed, setTyped] = useState<string>()
-  const known = new Set(view.networks.map((n) => n.name))
-  let suggested = from && to ? `${from.shortName}_${to.shortName}`.slice(0, 58) : ''
-  for (let i = 2; known.has(suggested); i++) suggested = `${suggested.replace(/_\d+$/, '')}_${i}`
-  const name = typed ?? suggested
+  const name = typed ?? (from && to ? freeName(view, `${from.shortName}_${to.shortName}`) : '')
 
   const shared = from && to ? view.networks.filter((n) => has(from, n) && has(to, n)) : []
   const options = from && to ? view.networks.filter((n) => !isOwn(n) && has(from, n) !== has(to, n)) : []
@@ -273,9 +393,20 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
 const has = (s: Service, n: Network) => s.networks.includes(n.id)
 
 /** Crée un réseau, ou change la liste des services d'un réseau existant. */
-export function NetworkDialog({ view, network, onClose }: { view: View; network?: Network; onClose: () => void }) {
+export function NetworkDialog({
+  view,
+  network,
+  without,
+  onClose,
+}: {
+  view: View
+  network?: Network
+  /** Un service à décocher d'avance. */
+  without?: string
+  onClose: () => void
+}) {
   const before = network ? view.services.filter((s) => has(s, network)).map((s) => s.id) : []
-  const [chosen, setChosen] = useState(before)
+  const [chosen, setChosen] = useState(() => before.filter((id) => id !== without))
   const [name, setName] = useState('')
   const [search, setSearch] = useState('')
   const overlap = useState<string[]>([])

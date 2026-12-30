@@ -10,7 +10,9 @@ import (
 )
 
 // joinWait laisse à Docker le temps de faire entrer un service dans un réseau.
-const joinWait = 25 * time.Second
+const joinWait = 75 * time.Second
+
+const asleep = core.Refusal("NPM ne tourne pas, ou l'agent de son serveur ne répond pas.")
 
 const askLogin = core.Refusal("Reconnectez Nexora à NPM, son accès a expiré.")
 
@@ -36,7 +38,7 @@ func (s *Store) host(id string) (*peer, error) {
 			}
 		}
 	}
-	return nil, core.Refusal("NPM ne tourne pas, ou l'agent de son serveur ne répond pas.")
+	return nil, asleep
 }
 
 func (s *Store) npmToken(id string) string { s.mu.Lock(); defer s.mu.Unlock(); return s.npm[id] }
@@ -96,17 +98,24 @@ func (s *Store) Domains(ctx context.Context, id string) (out core.Domains, conne
 	return got.Domains, true, nil
 }
 
-// AddDomain envoie un domaine vers un service que NPM peut joindre.
-func (s *Store) AddDomain(ctx context.Context, id, target string, o core.DomainOrder) error {
+// SaveDomain crée un domaine, ou modifie celui que l'ordre désigne. Sans
+// target, un domaine existant garde sa destination.
+func (s *Store) SaveDomain(ctx context.Context, id, target string, o core.DomainOrder) error {
 	if err := o.Check(); err != nil {
 		return err
 	}
 	if o.Token = s.npmToken(id); o.Token == "" {
 		return askLogin
 	}
-	p, err := s.host(id)
-	if err != nil {
-		return err
+	if target == "" {
+		if o.ID == 0 {
+			return core.Refusal("Choisissez le service à publier.")
+		}
+		p, err := s.host(id)
+		if err != nil {
+			return err
+		}
+		return s.expired(id, p.SaveDomain(ctx, id, o))
 	}
 	view := s.View()
 	i := slices.IndexFunc(view.Services, func(x core.Service) bool { return x.ID == target })
@@ -114,16 +123,24 @@ func (s *Store) AddDomain(ctx context.Context, id, target string, o core.DomainO
 		return core.ErrNotFound
 	}
 	full := view.Services[i].Name
-	// Le service vient peut-être d'entrer dans le réseau de NPM.
+	// Le service vient peut-être d'entrer dans le réseau de NPM, ou NPM de
+	// redémarrer pour rejoindre le sien.
 	for end := time.Now().Add(joinWait); ; {
 		s.mu.Lock()
 		o.Host = core.HostFor(id, target, full, s.directory)
 		s.mu.Unlock()
+		err := error(core.Refusal("NPM ne peut pas joindre " + full + ". Reliez-les d'abord par un réseau commun."))
 		if o.Host != "" {
-			break
+			var p *peer
+			if p, err = s.host(id); err == nil {
+				err = p.SaveDomain(ctx, id, o)
+			}
+			if err != asleep && err != core.ErrNPMAsleep {
+				return s.expired(id, err)
+			}
 		}
 		if time.Now().After(end) {
-			return core.Refusal("NPM ne peut pas joindre " + full + ". Reliez-les d'abord par un réseau commun.")
+			return err
 		}
 		s.refreshSoon()
 		select {
@@ -132,7 +149,18 @@ func (s *Store) AddDomain(ctx context.Context, id, target string, o core.DomainO
 		case <-time.After(time.Second):
 		}
 	}
-	return s.expired(id, p.AddDomain(ctx, id, o))
+}
+
+func (s *Store) SwitchDomain(ctx context.Context, id string, domain int, on bool) error {
+	token := s.npmToken(id)
+	if token == "" {
+		return askLogin
+	}
+	p, err := s.host(id)
+	if err != nil {
+		return err
+	}
+	return s.expired(id, p.SwitchDomain(ctx, id, token, domain, on))
 }
 
 func (s *Store) DropDomain(ctx context.Context, id string, domain int) error {

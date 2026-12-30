@@ -146,9 +146,16 @@ components:
           type: boolean
         error:
           type: string
+        forced:
+          type: boolean
         host:
           type: string
+        hsts:
+          type: boolean
         id:
+          format: int64
+          type: integer
+        list:
           format: int64
           type: integer
         names:
@@ -162,6 +169,8 @@ components:
           type: string
         service:
           type: string
+        websocket:
+          type: boolean
       required:
         - id
         - names
@@ -169,9 +178,74 @@ components:
         - port
         - scheme
         - certificate
+        - list
         - enabled
         - error
         - service
+        - forced
+        - hsts
+        - websocket
+      type: object
+    DomainForm:
+      additionalProperties: false
+      properties:
+        certificate:
+          description: "0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt"
+          format: int64
+          minimum: -1
+          type: integer
+        forced:
+          type: boolean
+        hsts:
+          type: boolean
+        list:
+          format: int64
+          minimum: 0
+          type: integer
+        names:
+          items:
+            type: string
+          maxItems: 20
+          minItems: 1
+          type: array
+        port:
+          format: int64
+          maximum: 65535
+          minimum: 1
+          type: integer
+        scheme:
+          enum:
+            - http
+            - https
+          type: string
+        service:
+          description: "Vide : garder la destination actuelle"
+          pattern: ^[a-z0-9]{0,64}$
+          type: string
+        websocket:
+          type: boolean
+      required:
+        - service
+        - names
+        - port
+        - scheme
+        - certificate
+        - list
+        - forced
+        - hsts
+        - websocket
+      type: object
+    DomainSwitch:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        name:
+          maxLength: 300
+          type: string
+      required:
+        - name
+        - enabled
       type: object
     Draft:
       additionalProperties: false
@@ -820,45 +894,6 @@ components:
       required:
         - add
         - remove
-      type: object
-    NewDomain:
-      additionalProperties: false
-      properties:
-        certificate:
-          description: "0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt"
-          format: int64
-          minimum: -1
-          type: integer
-        list:
-          format: int64
-          minimum: 0
-          type: integer
-        names:
-          items:
-            type: string
-          maxItems: 20
-          minItems: 1
-          type: array
-        port:
-          format: int64
-          maximum: 65535
-          minimum: 1
-          type: integer
-        scheme:
-          enum:
-            - http
-            - https
-          type: string
-        service:
-          pattern: ^[a-z0-9]{10,64}$
-          type: string
-      required:
-        - service
-        - names
-        - port
-        - scheme
-        - certificate
-        - list
       type: object
     NewPassword:
       additionalProperties: false
@@ -2018,7 +2053,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NewDomain"
+              $ref: "#/components/schemas/DomainForm"
         required: true
       responses:
         "200":
@@ -2063,6 +2098,71 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Supprimer un domaine
+    put:
+      operationId: npm-edit
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - in: path
+          name: domain
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DomainForm"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Modifier un domaine
+  /api/npm/{id}/domains/{domain}/switch:
+    post:
+      operationId: npm-switch
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - in: path
+          name: domain
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DomainSwitch"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Activer ou désactiver un domaine
   /api/npm/{id}/login:
     delete:
       operationId: npm-logout

@@ -6,7 +6,7 @@ import { useLive } from '../api/live'
 import { ago, bytes, percent } from '../lib/format'
 import {
   entryLabel,
-  groupServices,
+  groupNetworks,
   idleMembers,
   isNPM,
   isOwn,
@@ -58,12 +58,14 @@ export function ServicePanel({
   onClose,
   onOpen,
   onLink,
+  onEdge,
 }: {
   service: Service
   view: View
   onClose: () => void
   onOpen: (id: string) => void
   onLink: (pair: Pair) => void
+  onEdge: (id: string) => void
 }) {
   const usage = useLive((l) => l.metrics?.services[s.id])
   const [restoring, setRestoring] = useState(false)
@@ -74,30 +76,43 @@ export function ServicePanel({
   })
   const points: Point[] = history.data ?? []
   const byId = new Map(view.services.map((x) => [x.id, x]))
-  const callers = view.links.filter((l) => l.to === s.id).map((l) => byId.get(l.from))
-  const calls = view.links.filter((l) => l.from === s.id).map((l) => byId.get(l.to))
+  const callers = view.links.filter((l) => l.to === s.id)
+  const calls = view.links.filter((l) => l.from === s.id)
   const missed = view.missed.filter((l) => l.from === s.id)
   const shares = (x: Service | undefined) => x?.networks.some((n) => s.networks.includes(n))
   const networks = s.networks.map((id) => view.networks.find((n) => n.id === id)?.name ?? id)
   const unused = new Set(
-    groupServices(view, 'networks')
+    groupNetworks(view)
       .groups.filter((g) => idleMembers(view, g).some((x) => x.id === s.id))
       .map((g) => g.name),
   )
   const domains = view.links.filter((l) => l.to === s.id).flatMap((l) => l.entries)
   const nodeName = (id: string) => view.nodes.find((n) => n.id === id)?.name ?? 'serveur inconnu'
-  const list = (items: (Service | undefined)[]) =>
+  const list = (items: View['links'], other: 'from' | 'to') =>
     items.length === 0 ? (
       <span className="mute">Aucun service</span>
     ) : (
-      items.map(
-        (x) =>
+      items.map((l) => {
+        const x = byId.get(l[other])
+        return (
           x && (
-            <button key={x.id} type="button" className="peer" onClick={() => onOpen(x.id)}>
-              <ServiceLogo service={x} size={30} /> {x.name}
-            </button>
-          ),
-      )
+            <div key={x.id} className="entry">
+              <button type="button" className="peer" onClick={() => onOpen(x.id)}>
+                <ServiceLogo service={x} size={30} /> {x.name}
+              </button>
+              <button
+                type="button"
+                className="icon"
+                title="Détail du lien"
+                aria-label={`Détail du lien avec ${x.name}`}
+                onClick={() => onEdge(`${l.from}>${l.to}`)}
+              >
+                <Icon name="infra" />
+              </button>
+            </div>
+          )
+        )
+      })
     )
 
   return (
@@ -217,11 +232,11 @@ export function ServicePanel({
       <div className="pair">
         <section>
           <h3>Appelé par</h3>
-          {list(callers)}
+          {list(callers, 'from')}
         </section>
         <section>
           <h3>Dépend de</h3>
-          {list(calls)}
+          {list(calls, 'to')}
         </section>
       </div>
       <div className="sections">

@@ -354,10 +354,28 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Modifier un domaine */
+        put: operations["npm-edit"];
         post?: never;
         /** Supprimer un domaine */
         delete: operations["npm-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/npm/{id}/domains/{domain}/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activer ou désactiver un domaine */
+        post: operations["npm-switch"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -711,14 +729,42 @@ export interface components {
             certificate: number;
             enabled: boolean;
             error: string;
+            forced: boolean;
             host: string;
+            hsts: boolean;
             /** Format: int64 */
             id: number;
+            /** Format: int64 */
+            list: number;
             names: string[];
             /** Format: int64 */
             port: number;
             scheme: string;
             service: string;
+            websocket: boolean;
+        };
+        DomainForm: {
+            /**
+             * Format: int64
+             * @description 0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt
+             */
+            certificate: number;
+            forced: boolean;
+            hsts: boolean;
+            /** Format: int64 */
+            list: number;
+            names: string[];
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            scheme: "http" | "https";
+            /** @description Vide : garder la destination actuelle */
+            service: string;
+            websocket: boolean;
+        };
+        DomainSwitch: {
+            enabled: boolean;
+            name: string;
         };
         Draft: {
             autoRollback: boolean;
@@ -950,21 +996,6 @@ export interface components {
             network?: string;
             overlap?: string[];
             remove: string[];
-        };
-        NewDomain: {
-            /**
-             * Format: int64
-             * @description 0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt
-             */
-            certificate: number;
-            /** Format: int64 */
-            list: number;
-            names: string[];
-            /** Format: int64 */
-            port: number;
-            /** @enum {string} */
-            scheme: "http" | "https";
-            service: string;
         };
         NewPassword: {
             password: string;
@@ -1855,7 +1886,41 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewDomain"];
+                "application/json": components["schemas"]["DomainForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                domain: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainForm"];
             };
         };
         responses: {
@@ -1890,6 +1955,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                domain: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainSwitch"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

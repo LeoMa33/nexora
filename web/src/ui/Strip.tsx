@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import { Dot } from './parts'
 
-type Item = { name: string; count: number; color: string; title: string }
+/** `family` range les éléments sous un même titre. Sans couleur, l'élément est un cadre de la carte. */
+type Item = { id: string; name: string; family: string; count: number; color?: string; title: string }
 
 /** Une liste sur une seule ligne, qui défile et se filtre. */
 export function Strip({
@@ -14,13 +15,13 @@ export function Strip({
   items: Item[]
   selected: string | undefined
   label: string
-  onPick: (name?: string) => void
+  onPick: (id?: string) => void
 }) {
   const row = useRef<HTMLDivElement>(null)
   const [search, setSearch] = useState('')
   const [more, setMore] = useState({ left: false, right: false })
   const shown = items.filter((x) => x.name.toLowerCase().includes(search.trim().toLowerCase()))
-  const names = shown.map((x) => x.name).join()
+  const names = shown.map((x) => x.id).join()
 
   useEffect(() => {
     const el = row.current
@@ -71,21 +72,24 @@ export function Strip({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && shown[0]) onPick(shown[0].name)
+          if (e.key === 'Enter' && shown[0]) onPick(shown[0].id)
         }}
       />
       {(more.left || more.right) && arrow(-1, more.left)}
       <div className="groups" ref={row}>
-        {shown.map((x) => (
-          <button
-            key={x.name}
-            type="button"
-            aria-pressed={selected === x.name}
-            title={x.title}
-            onClick={() => onPick(selected === x.name ? undefined : x.name)}
-          >
-            <Dot color={x.color} /> {x.name} <span className="mute">{x.count}</span>
-          </button>
+        {shown.map((x, i) => (
+          <Fragment key={x.id}>
+            {x.family !== shown[i - 1]?.family && <b>{x.family}</b>}
+            <button
+              type="button"
+              aria-pressed={selected === x.id}
+              title={x.title}
+              onClick={() => onPick(selected === x.id ? undefined : x.id)}
+            >
+              {x.color ? <Dot color={x.color} /> : <i className="square" />} {x.name}{' '}
+              <span className="mute">{x.count}</span>
+            </button>
+          </Fragment>
         ))}
         {shown.length === 0 && <span className="mute">Aucun résultat</span>}
       </div>

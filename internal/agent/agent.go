@@ -82,8 +82,10 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/import", a.deploy)
 	mux.HandleFunc("POST /v1/npm/{id}/login", a.npmLogin)
 	mux.HandleFunc("POST /v1/npm/{id}/list", a.domains)
-	mux.HandleFunc("POST /v1/npm/{id}/add", a.addDomain)
+	mux.HandleFunc("POST /v1/npm/{id}/save", a.saveDomain)
 	mux.HandleFunc("POST /v1/npm/{id}/drop/{domain}", a.dropDomain)
+	mux.HandleFunc("POST /v1/npm/{id}/enable/{domain}", a.switchDomain)
+	mux.HandleFunc("POST /v1/npm/{id}/disable/{domain}", a.switchDomain)
 	return mux
 }
 
@@ -405,15 +407,26 @@ func (a *Agent) domains(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *Agent) addDomain(w http.ResponseWriter, r *http.Request) {
+func (a *Agent) saveDomain(w http.ResponseWriter, r *http.Request) {
 	in, ctx, cancel, ok := patient[core.DomainOrder](w, r, smallOrder, core.CertificateWait)
 	defer cancel()
 	if ok {
-		respond(w, struct{}{}, a.reader.AddDomain(ctx, r.PathValue("id"), in))
+		respond(w, struct{}{}, a.reader.SaveDomain(ctx, r.PathValue("id"), in))
 	}
 }
 
 func (a *Agent) dropDomain(w http.ResponseWriter, r *http.Request) {
+	a.oneDomain(w, r, a.reader.DropDomain)
+}
+
+func (a *Agent) switchDomain(w http.ResponseWriter, r *http.Request) {
+	on := strings.Contains(r.URL.Path, "/enable/")
+	a.oneDomain(w, r, func(ctx context.Context, service, token string, id int) error {
+		return a.reader.SwitchDomain(ctx, service, token, id, on)
+	})
+}
+
+func (a *Agent) oneDomain(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, service, token string, id int) error) {
 	token, ctx, cancel, ok := order[string](w, r, smallOrder)
 	defer cancel()
 	if !ok {
@@ -424,7 +437,7 @@ func (a *Agent) dropDomain(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, core.ErrNotFound)
 		return
 	}
-	respond(w, struct{}{}, a.reader.DropDomain(ctx, r.PathValue("id"), token, id))
+	respond(w, struct{}{}, run(ctx, r.PathValue("id"), token, id))
 }
 
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.

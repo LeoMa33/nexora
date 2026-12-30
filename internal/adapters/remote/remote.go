@@ -222,8 +222,17 @@ func (c *Client) Domains(ctx context.Context, service, token string) (core.NPMSt
 	return send[core.NPMState](ctx, c, http.MethodPost, npmPath(service, "list"), token)
 }
 
-func (c *Client) AddDomain(ctx context.Context, service string, o core.DomainOrder) error {
-	_, err := send[struct{}](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, npmPath(service, "add"), o)
+func (c *Client) SaveDomain(ctx context.Context, service string, o core.DomainOrder) error {
+	_, err := send[struct{}](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, npmPath(service, "save"), o)
+	return err
+}
+
+func (c *Client) SwitchDomain(ctx context.Context, service, token string, id int, on bool) error {
+	action := "disable/"
+	if on {
+		action = "enable/"
+	}
+	_, err := send[struct{}](ctx, c, http.MethodPost, npmPath(service, action+strconv.Itoa(id)), token)
 	return err
 }
 

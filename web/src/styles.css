@@ -437,29 +437,6 @@ nav .host b {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
-.modes {
-  display: flex;
-  margin: 0;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-}
-.modes legend {
-  position: absolute;
-  clip-path: inset(50%);
-}
-.modes button {
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 5px;
-  color: var(--mute);
-  font: 500 15px var(--title);
-}
-.modes button[aria-pressed="true"] {
-  background: var(--control);
-  color: var(--ink);
-}
 .strip {
   flex: 1 1 320px;
   min-width: 0;
@@ -469,7 +446,7 @@ nav .host b {
 }
 .strip input[type="search"] {
   flex: none;
-  width: 180px;
+  width: 240px;
   height: 32px;
 }
 .strip .back svg {
@@ -493,6 +470,23 @@ nav .host b {
 }
 .groups > * {
   flex: none;
+}
+.groups > b {
+  padding: 0 4px;
+  color: var(--mute);
+  font: 500 14px var(--title);
+}
+.groups > b:not(:first-child) {
+  margin-left: 10px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.square {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #9ca1ad;
+  border-radius: 3px;
 }
 .groups button {
   height: 32px;
@@ -536,8 +530,6 @@ nav .host b {
 }
 .hit {
   pointer-events: stroke;
-}
-.hit.fix {
   cursor: pointer;
 }
 .draw {
@@ -571,11 +563,16 @@ nav .host b {
 }
 .stack {
   position: absolute;
-  border: 1px solid;
+  border: 1px solid #9ca1ad40;
   border-radius: 12px;
+  background: #9ca1ad08;
   transition:
     opacity 0.15s,
     background 0.15s;
+}
+.stack.on {
+  border-color: #c3c8d4;
+  background: #9ca1ad14;
 }
 .stack button {
   position: absolute;
@@ -726,7 +723,11 @@ svg.warn {
   box-shadow: 0 10px 26px #0009;
 }
 .legend svg {
-  margin: 0 4px 3px 12px;
+  margin: 0 4px 3px 0;
+}
+.legend span {
+  display: inline-block;
+  margin-left: 14px;
 }
 .tip .bad {
   color: #ff8d81;
@@ -1357,6 +1358,10 @@ button.link {
 }
 .ways .check small {
   display: block;
+  white-space: normal;
+}
+.ways .check input {
+  flex: none;
 }
 .check:has(:disabled) {
   opacity: 0.55;
@@ -1692,4 +1697,37 @@ dialog .pair {
 }
 .narrow {
   max-width: 460px;
+}
+
+.route {
+  display: grid;
+  gap: 4px;
+}
+.route > span {
+  margin-left: 22px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+.panel .peer b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.entry > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry .acts {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.certs .push {
+  flex: none;
+  white-space: nowrap;
 }

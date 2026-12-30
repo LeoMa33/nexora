@@ -19,22 +19,23 @@ export const troubled = (s: Service) => s.state === 'down' || s.state === 'degra
 
 const PALETTE = [
   '#5CC3F2',
-  '#F2668B',
   '#F5BE3D',
   '#A3DB78',
   '#BBA2F2',
-  '#FF9259',
   '#4CD6B6',
   '#E3E86B',
   '#F7A6D8',
   '#D9A679',
+  '#FF9259',
+  '#F2668B',
 ]
 const NEXORA = '#9AA3B5'
 export const NO_STACK = '#C3C8D4'
 
 /** Une couleur par nom, attribuée dans l'ordre alphabétique. */
-function colorsOf(all: Iterable<string>): Map<string, string> {
-  const names = [...new Set(all)].sort()
+/** Les noms passent par `rank` d'abord : la palette se répète, autant que ce soit sur les moins visibles. */
+function colorsOf(all: Iterable<string>, rank: (name: string) => number = () => 0): Map<string, string> {
+  const names = [...new Set(all)].sort().sort((a, b) => rank(a) - rank(b))
   const own = names.filter(ownName)
   const others = names.filter((n) => n && !ownName(n))
   return new Map([
@@ -89,19 +90,18 @@ export function stacksOf(view: View): Stack[] {
     }))
 }
 
-export type Grouping = 'networks' | 'stacks'
 export type Group = { name: string; members: Service[] }
 
-/** Les réseaux ou les stacks, avec leurs services et une couleur chacun. */
-export function groupServices(view: View, by: Grouping): { groups: Group[]; colors: Map<string, string> } {
-  const groups: Group[] =
-    by === 'stacks'
-      ? stacksOf(view).map((s) => ({ name: s.name, members: s.services }))
-      : view.networks
-          .filter((n) => !n.ingress)
-          .map((n) => ({ name: n.name, members: view.services.filter((s) => s.networks.includes(n.id)) }))
-          .filter((g) => g.members.length > 0)
-  return { groups, colors: colorsOf(groups.map((g) => g.name)) }
+/** Les réseaux, avec leurs services et une couleur chacun. */
+export function groupNetworks(view: View): { groups: Group[]; colors: Map<string, string> } {
+  const groups = view.networks
+    .filter((n) => !n.ingress)
+    .map((n) => ({ name: n.name, members: view.services.filter((s) => s.networks.includes(n.id)) }))
+    .filter((g) => g.members.length > 0)
+  // Un réseau d'un seul service ne trace aucun lien.
+  const lonely = new Set(groups.filter((g) => g.members.length < 2).map((g) => g.name))
+  const names = groups.map((g) => g.name)
+  return { groups, colors: colorsOf(names, (name) => Number(lonely.has(name))) }
 }
 
 /** Les membres d'un réseau dont ni les variables ni NPM ne montrent d'usage. */
@@ -117,6 +117,17 @@ export function joinable(n: Network, s: Service): string {
   if (s.orchestrator === 'swarm' && n.scope !== 'swarm') return 'Réseau local, fermé aux services Swarm'
   if (s.orchestrator === 'compose' && n.scope === 'swarm' && !n.attachable) return 'Réservé aux services Swarm'
   return ''
+}
+
+/** Les réseaux par lesquels deux services se joignent. L'entrée de Swarm n'en est pas un. */
+export const sharedNetworks = (view: View, a: Service, b: Service): Network[] =>
+  view.networks.filter((n) => !n.ingress && a.networks.includes(n.id) && b.networks.includes(n.id))
+
+/** Le réseau qu'un appel emprunte : le moins peuplé, qui est le plus souvent celui créé pour lui. */
+export function routeOf(view: View, from: Service, to: Service, prefer?: string): Network | undefined {
+  const crowd = (n: Network) => view.services.filter((s) => s.networks.includes(n.id)).length
+  const shared = sharedNetworks(view, from, to)
+  return shared.find((n) => n.name === prefer) ?? shared.sort((a, b) => crowd(a) - crowd(b))[0]
 }
 
 /** Les noms à donner à un service sur un réseau, en plus de son nom complet. `joining` y entre en même temps. */

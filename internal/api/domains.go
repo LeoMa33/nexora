@@ -27,13 +27,23 @@ type ProxyDomains struct {
 	core.Domains
 }
 
-type NewDomain struct {
-	Service     string   `json:"service" pattern:"^[a-z0-9]{10,64}$"`
+type DomainForm struct {
+	Service     string   `json:"service" pattern:"^[a-z0-9]{0,64}$" doc:"Vide : garder la destination actuelle"`
 	Names       []string `json:"names" minItems:"1" maxItems:"20"`
 	Port        int      `json:"port" minimum:"1" maximum:"65535"`
 	Scheme      string   `json:"scheme" enum:"http,https"`
 	Certificate int      `json:"certificate" minimum:"-1" doc:"0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt"`
 	List        int      `json:"list" minimum:"0"`
+	core.DomainOptions
+}
+
+func (f DomainForm) order(id int) core.DomainOrder {
+	return core.DomainOrder{ID: id, Names: f.Names, Port: f.Port, Scheme: f.Scheme, Certificate: f.Certificate, List: f.List, DomainOptions: f.DomainOptions}
+}
+
+type DomainSwitch struct {
+	Name    string `json:"name" maxLength:"300"`
+	Enabled bool   `json:"enabled"`
 }
 
 func (s *Server) domainRoutes(api huma.API) {
@@ -46,7 +56,17 @@ func (s *Server) domainRoutes(api huma.API) {
 	}
 	type addIn struct {
 		ID   string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
-		Body NewDomain
+		Body DomainForm
+	}
+	type editIn struct {
+		ID     string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Domain int    `path:"domain" minimum:"1"`
+		Body   DomainForm
+	}
+	type switchIn struct {
+		ID     string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Domain int    `path:"domain" minimum:"1"`
+		Body   DomainSwitch
 	}
 	type dropIn struct {
 		ID     string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
@@ -93,11 +113,39 @@ func (s *Server) domainRoutes(api huma.API) {
 			b, names := in.Body, strings.Join(in.Body.Names, ", ")
 			// La demande va au bout, même si le navigateur se ferme.
 			ctx = context.WithoutCancel(ctx)
-			err := s.State.AddDomain(ctx, in.ID, b.Service, core.DomainOrder{Names: b.Names, Port: b.Port, Scheme: b.Scheme, Certificate: b.Certificate, List: b.List})
+			err := s.State.SaveDomain(ctx, in.ID, b.Service, b.order(0))
 			if err != nil {
 				return nil, refused(err, gone, "Domaine créé", names)
 			}
 			s.Auth.Record(ctx, "Domaine créé", fmt.Sprintf("%s vers %s", names, s.serviceName(b.Service)))
+			return &none{}, nil
+		})
+	huma.Register(api, route("npm-edit", "PUT", "/api/npm/{id}/domains/{domain}", "Modifier un domaine"),
+		func(ctx context.Context, in *editIn) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			ctx, names := context.WithoutCancel(ctx), strings.Join(in.Body.Names, ", ")
+			if err := s.State.SaveDomain(ctx, in.ID, in.Body.Service, in.Body.order(in.Domain)); err != nil {
+				return nil, refused(err, "Ce domaine ou ce service n'existe plus.", "Domaine modifié", names)
+			}
+			s.Auth.Record(ctx, "Domaine modifié", names)
+			return &none{}, nil
+		})
+	huma.Register(api, route("npm-switch", "POST", "/api/npm/{id}/domains/{domain}/switch", "Activer ou désactiver un domaine"),
+		func(ctx context.Context, in *switchIn) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			action := "Domaine désactivé"
+			if in.Body.Enabled {
+				action = "Domaine activé"
+			}
+			ctx = context.WithoutCancel(ctx)
+			if err := s.State.SwitchDomain(ctx, in.ID, in.Domain, in.Body.Enabled); err != nil {
+				return nil, refused(err, "Ce domaine n'existe plus.", action, in.Body.Name)
+			}
+			s.Auth.Record(ctx, action, in.Body.Name)
 			return &none{}, nil
 		})
 	huma.Register(api, route("npm-drop", "DELETE", "/api/npm/{id}/domains/{domain}", "Supprimer un domaine"),

@@ -34,11 +34,22 @@ type Domain struct {
 	Port        int    `json:"port"`
 	Scheme      string `json:"scheme"`
 	Certificate int    `json:"certificate"`
+	List        int    `json:"list"`
 	Enabled     bool   `json:"enabled"`
+	DomainOptions
 	// Error est la raison pour laquelle NPM ne sert pas ce domaine.
 	Error string `json:"error"`
 	// Service est rempli si Nexora reconnaît la cible.
 	Service string `json:"service"`
+}
+
+// DomainOptions sont les réglages de confort et de sécurité d'un domaine.
+type DomainOptions struct {
+	// Forced renvoie http vers https.
+	Forced bool `json:"forced"`
+	// HSTS interdit aux navigateurs de revenir en http.
+	HSTS      bool `json:"hsts"`
+	Websocket bool `json:"websocket"`
 }
 
 type Certificate struct {
@@ -72,9 +83,10 @@ const CertificateWait = 4 * time.Minute
 // NewCertificate demande un certificat à Let's Encrypt.
 const NewCertificate = -1
 
-// DomainOrder crée un domaine. Host est choisi par Nexora parmi les noms que
-// NPM peut joindre.
+// DomainOrder crée un domaine, ou modifie celui que ID désigne. Host est choisi
+// par Nexora parmi les noms que NPM peut joindre. Vide, il ne change pas.
 type DomainOrder struct {
+	ID          int      `json:"id"`
 	Token       string   `json:"token"`
 	Names       []string `json:"names"`
 	Host        string   `json:"host"`
@@ -82,13 +94,18 @@ type DomainOrder struct {
 	Scheme      string   `json:"scheme"`
 	Certificate int      `json:"certificate"` // 0 : sans HTTPS
 	List        int      `json:"list"`
+	DomainOptions
 }
+
+// ErrNPMAsleep dit que NPM tourne sans encore répondre.
+const ErrNPMAsleep = Refusal("NPM ne répond pas encore. Réessayez dans un instant.")
 
 // DomainKeeper règle les domaines d'un Nginx Proxy Manager.
 type DomainKeeper interface {
 	LoginNPM(ctx context.Context, service string, l NPMLogin) (NPMAccess, error)
 	Domains(ctx context.Context, service, token string) (NPMState, error)
-	AddDomain(ctx context.Context, service string, o DomainOrder) error
+	SaveDomain(ctx context.Context, service string, o DomainOrder) error
+	SwitchDomain(ctx context.Context, service, token string, id int, on bool) error
 	DropDomain(ctx context.Context, service, token string, id int) error
 }
 

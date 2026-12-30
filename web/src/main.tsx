@@ -31,8 +31,11 @@ const infra = createRoute({
   getParentRoute: () => app,
   path: '/',
   component: Infra,
-  validateSearch: (s: Record<string, unknown>): { service?: string; stack?: string; network?: string } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { service?: string; link?: string; stack?: string; network?: string } => ({
     service: text(s.service),
+    link: text(s.link),
     stack: text(s.stack),
     network: text(s.network),
   }),
