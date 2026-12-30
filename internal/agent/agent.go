@@ -27,6 +27,11 @@ const (
 
 var validID = regexp.MustCompile(`^[a-z0-9]{10,64}$`)
 
+const (
+	smallOrder = 64 << 10
+	bigOrder   = 4 << 20 // un service et ses nouveaux secrets
+)
+
 // maxSecret est la limite de Swarm.
 const maxSecret = 500 << 10
 
@@ -35,6 +40,7 @@ type Cluster interface {
 	core.ClusterReader
 	core.SecretWriter
 	core.Operator
+	core.Builder
 }
 
 type Agent struct {
@@ -60,6 +66,11 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/networks", a.network)
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
+	mux.HandleFunc("GET /v1/services/{id}/draft", a.draft)
+	mux.HandleFunc("POST /v1/services/{id}/draft", a.update)
+	mux.HandleFunc("POST /v1/services", a.create)
+	mux.HandleFunc("POST /v1/secrets", a.newSecret)
+	mux.HandleFunc("POST /v1/images/versions", a.versions)
 	return mux
 }
 
@@ -194,10 +205,10 @@ func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {
 
 // order lit une demande de modification et lui donne le temps d'aller au bout,
 // même si le navigateur se ferme.
-func order[T any](w http.ResponseWriter, r *http.Request) (T, context.Context, context.CancelFunc, bool) {
+func order[T any](w http.ResponseWriter, r *http.Request, limit int64) (T, context.Context, context.CancelFunc, bool) {
 	var in T
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&in); err != nil {
 		respond(w, nil, core.Refusal("Demande illisible."))
 		return in, ctx, cancel, false
 	}
@@ -205,7 +216,7 @@ func order[T any](w http.ResponseWriter, r *http.Request) (T, context.Context, c
 }
 
 func (a *Agent) network(w http.ResponseWriter, r *http.Request) {
-	in, ctx, cancel, ok := order[core.NetworkOrder](w, r)
+	in, ctx, cancel, ok := order[core.NetworkOrder](w, r, smallOrder)
 	defer cancel()
 	if !ok {
 		return
@@ -235,7 +246,7 @@ func (a *Agent) dropNetwork(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Agent) run(w http.ResponseWriter, r *http.Request) {
-	in, ctx, cancel, ok := order[core.ServiceOrder](w, r)
+	in, ctx, cancel, ok := order[core.ServiceOrder](w, r, smallOrder)
 	defer cancel()
 	if !ok {
 		return
@@ -246,6 +257,64 @@ func (a *Agent) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, struct{}{}, a.reader.RunService(ctx, id, in))
+}
+
+func (a *Agent) draft(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.Draft(r.Context(), id)
+	respond(w, v, err)
+}
+
+func (a *Agent) update(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.DraftOrder](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.UpdateService(ctx, id, in))
+}
+
+func (a *Agent) create(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.DraftOrder](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.CreateService(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) newSecret(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.SealedOrder](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	if len(in.Value) == 0 || len(in.Value) > maxSecret {
+		respond(w, nil, core.Refusal("La valeur d'un secret doit faire entre 1 octet et 500 Kio."))
+		return
+	}
+	v, err := a.reader.CreateSecret(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) versions(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.ImageQuery](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.ImageVersions(ctx, in)
+	respond(w, v, err)
 }
 
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.

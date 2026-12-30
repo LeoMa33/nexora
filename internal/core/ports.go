@@ -37,6 +37,16 @@ type Operator interface {
 	RunService(ctx context.Context, id string, order ServiceOrder) error
 }
 
+// Builder crée et modifie des services.
+type Builder interface {
+	Draft(ctx context.Context, id string) (Draft, error)
+	CreateService(ctx context.Context, order DraftOrder) (Created, error)
+	UpdateService(ctx context.Context, id string, order DraftOrder) error
+	CreateSecret(ctx context.Context, order SealedOrder) (Created, error)
+	// ImageVersions interroge le registre de l'image.
+	ImageVersions(ctx context.Context, q ImageQuery) (Versions, error)
+}
+
 // ClusterReader lit un orchestrateur. Aucune méthode ne modifie quoi que ce
 // soit : chaque famille d'écritures a sa propre interface.
 type ClusterReader interface {

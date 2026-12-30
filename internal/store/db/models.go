@@ -28,6 +28,13 @@ type Passkey struct {
 	UsedAt     int64
 }
 
+type Registry struct {
+	Host           string
+	Username       string
+	PasswordSealed []byte
+	CreatedAt      int64
+}
+
 type Session struct {
 	ID        string
 	TokenHash []byte

@@ -62,6 +62,9 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 	)
 	for _, c := range list.Items {
 		service := cmp.Or(c.Labels[labelService], composeID(out.NodeID, c.Labels))
+		if service == "" && c.Labels[labelStack] == ownStack {
+			continue // lecture d'un registre en cours
+		}
 		if service == "" {
 			name := c.ID[:12]
 			if len(c.Names) > 0 {

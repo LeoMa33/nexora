@@ -17,6 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/LeoMa33/nexora/internal/auth"
+	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store/db"
 )
@@ -29,10 +30,12 @@ const (
 )
 
 type Server struct {
-	Auth    *auth.Service
-	State   *state.Store
-	Web     fs.FS
-	Version string
+	Auth  *auth.Service
+	State *state.Store
+	// Registries garde les accès aux registres privés.
+	Registries *registry.Book
+	Web        fs.FS
+	Version    string
 	// Hosts sont les noms acceptés en plus de localhost.
 	Hosts []string
 }
@@ -73,6 +76,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.infraRoutes(api)
 	s.secretRoutes(api)
 	s.manageRoutes(api)
+	s.buildRoutes(api)
 	return api
 }
 

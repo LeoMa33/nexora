@@ -3,7 +3,7 @@ import { api, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, dateTime, plural } from '../lib/format'
 import { isDatabase, isOwn } from '../lib/infra'
-import { Dialog, Page, ServiceLogo, Table } from '../ui/parts'
+import { Dialog, Field, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { StackName, Users } from './lists'
 
@@ -16,11 +16,17 @@ const usersOf = (view: View, secret: Secret) =>
 export function Secrets() {
   const view = useLive((s) => s.view)
   const [pending, setPending] = useState<Pending>()
+  const [creating, setCreating] = useState(false)
   if (!view) return null
   return (
     <Page
       title="Secrets et fichiers"
       intro="Un secret ne peut pas être relu, même par un administrateur. Vous pouvez en revanche remplacer sa valeur."
+      aside={
+        <button type="button" className="btn main" onClick={() => setCreating(true)}>
+          Créer un secret
+        </button>
+      }
     >
       <section>
         <h2>Secrets</h2>
@@ -84,7 +90,55 @@ export function Secrets() {
         />
       </section>
       {pending && <SecretDialog view={view} {...pending} onClose={() => setPending(undefined)} />}
+      {creating && <CreateSecret onClose={() => setCreating(false)} />}
     </Page>
+  )
+}
+
+function CreateSecret({ onClose }: { onClose: () => void }) {
+  const field = useId()
+  const [name, setName] = useState('')
+  const [value, setValue] = useState('')
+  const run = useSensitive({
+    action: () => unwrap(api.POST('/api/secrets', { body: { name, value, stack: '' } })),
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title="Créer un secret"
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={run.pending}>
+          {run.pending ? 'En cours' : 'Créer le secret'}
+        </button>
+      }
+    >
+      <Field
+        label="Nom"
+        required
+        maxLength={64}
+        autoComplete="off"
+        pattern="[a-zA-Z0-9]([a-zA-Z0-9._\-]*[a-zA-Z0-9])?"
+        title="Lettres sans accent, chiffres, tirets et points"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <div className="field">
+        <label htmlFor={field}>Valeur</label>
+        <textarea
+          id={field}
+          className="masked"
+          autoComplete="off"
+          spellCheck={false}
+          required
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <p className="mute">Gardez-en une copie si vous en avez besoin ailleurs : personne ne pourra la relire ici.</p>
+      {run.identity}
+    </Dialog>
   )
 }
 

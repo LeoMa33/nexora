@@ -11,6 +11,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, api, messageOf, unwrap } from './api/client'
 import { Account } from './pages/Account'
+import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
@@ -40,11 +41,21 @@ const logs = createRoute({
   component: Logs,
   validateSearch: (s: Record<string, unknown>): { service?: string } => ({ service: text(s.service) }),
 })
+const service = createRoute({
+  getParentRoute: () => app,
+  path: '/service',
+  component: Editor,
+  validateSearch: (s: Record<string, unknown>): { id?: string; stack?: string } => ({
+    id: text(s.id),
+    stack: text(s.stack),
+  }),
+})
 const router = createRouter({
   routeTree: root.addChildren([
     app.addChildren([
       infra,
       logs,
+      service,
       page('/services', Services),
       page('/stacks', Stacks),
       page('/reseaux', Networks),

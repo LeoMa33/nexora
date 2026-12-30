@@ -154,6 +154,11 @@ export function Stacks() {
               <p className="mute small">
                 {plural(s.networks.length, 'réseau', 'réseaux')}, {plural(s.volumes.length, 'volume')}
               </p>
+              {s.name !== 'nexora' && s.services[0]?.orchestrator === 'swarm' && (
+                <Link to="/service" search={{ stack: s.name }} className="btn small">
+                  Ajouter un service
+                </Link>
+              )}
             </section>
           )
         })}

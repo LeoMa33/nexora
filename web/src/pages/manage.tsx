@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { ApiError, api, type Service, unwrap, type View } from '../api/client'
 import { plural } from '../lib/format'
@@ -311,6 +312,11 @@ export function ServiceActions({ service: s }: { service: Service }) {
   )
   return (
     <div className="acts">
+      {swarm && (
+        <Link to="/service" search={{ id: s.id }} className="btn small">
+          Modifier
+        </Link>
+      )}
       {(sized || !swarm) && off ? button('start', 'Démarrer') : button('restart', 'Relancer')}
       {(sized || !swarm) && !off && button('stop', 'Arrêter')}
       {sized && button('scale', 'Répliques')}

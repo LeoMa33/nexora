@@ -61,6 +61,14 @@ components:
         - state
         - nodeId
       type: object
+    Created:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+      required:
+        - id
+      type: object
     Credentials:
       additionalProperties: false
       properties:
@@ -74,6 +82,152 @@ components:
         - password
         - digits
       type: object
+    Draft:
+      additionalProperties: false
+      properties:
+        autoRollback:
+          type: boolean
+        command:
+          items:
+            type: string
+          maxItems: 200
+          type: array
+        commandHidden:
+          type: boolean
+        configs:
+          items:
+            $ref: "#/components/schemas/DraftFile"
+          maxItems: 100
+          type: array
+        env:
+          items:
+            $ref: "#/components/schemas/EnvVar"
+          maxItems: 500
+          type: array
+        image:
+          maxLength: 400
+          minLength: 1
+          type: string
+        limits:
+          $ref: "#/components/schemas/Limits"
+        mode:
+          enum:
+            - replicated
+            - global
+            - replicated-job
+            - global-job
+          type: string
+        mounts:
+          items:
+            $ref: "#/components/schemas/Mount"
+          maxItems: 100
+          type: array
+        name:
+          maxLength: 63
+          type: string
+        networks:
+          items:
+            type: string
+          maxItems: 50
+          type: array
+        newNetwork:
+          maxLength: 63
+          type: string
+        ports:
+          items:
+            $ref: "#/components/schemas/DraftPort"
+          maxItems: 100
+          type: array
+        refresh:
+          type: boolean
+        replicas:
+          format: int64
+          maximum: 500
+          minimum: 0
+          type: integer
+        secrets:
+          items:
+            $ref: "#/components/schemas/DraftFile"
+          maxItems: 100
+          type: array
+        stack:
+          maxLength: 63
+          type: string
+        startFirst:
+          type: boolean
+        version:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - name
+        - stack
+        - mode
+        - replicas
+        - image
+        - refresh
+        - command
+        - commandHidden
+        - env
+        - ports
+        - mounts
+        - networks
+        - newNetwork
+        - secrets
+        - configs
+        - limits
+        - startFirst
+        - autoRollback
+        - version
+      type: object
+    DraftFile:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 64
+          minLength: 1
+          type: string
+        path:
+          maxLength: 400
+          minLength: 1
+          type: string
+        value:
+          maxLength: 512000
+          type: string
+      required:
+        - name
+        - path
+      type: object
+    DraftPort:
+      additionalProperties: false
+      properties:
+        mode:
+          enum:
+            - ingress
+            - host
+          type: string
+        protocol:
+          enum:
+            - tcp
+            - udp
+            - sctp
+          type: string
+        published:
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+        target:
+          format: int64
+          maximum: 65535
+          minimum: 1
+          type: integer
+      required:
+        - target
+        - published
+        - protocol
+        - mode
+      type: object
     Enrollment:
       additionalProperties: false
       properties:
@@ -84,6 +238,21 @@ components:
       required:
         - secret
         - qr
+      type: object
+    Entry:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        host:
+          type: string
+        username:
+          type: string
+      required:
+        - host
+        - username
+        - createdAt
       type: object
     EnvVar:
       additionalProperties: false
@@ -548,6 +717,25 @@ components:
         - address
         - local
       type: object
+    RegistryLogin:
+      additionalProperties: false
+      properties:
+        host:
+          maxLength: 253
+          type: string
+        password:
+          maxLength: 4096
+          minLength: 1
+          type: string
+        username:
+          maxLength: 255
+          minLength: 1
+          type: string
+      required:
+        - host
+        - username
+        - password
+      type: object
     Relaunch:
       additionalProperties: false
       properties:
@@ -604,6 +792,25 @@ components:
       required:
         - relaunched
         - failed
+      type: object
+    SecretCreate:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 64
+          minLength: 1
+          type: string
+        stack:
+          maxLength: 63
+          type: string
+        value:
+          maxLength: 512000
+          minLength: 1
+          type: string
+      required:
+        - name
+        - stack
+        - value
       type: object
     Service:
       additionalProperties: false
@@ -829,6 +1036,19 @@ components:
         - memory
         - rxRate
         - txRate
+      type: object
+    Versions:
+      additionalProperties: false
+      properties:
+        partial:
+          type: boolean
+        versions:
+          items:
+            type: string
+          type: array
+      required:
+        - versions
+        - partial
       type: object
     View:
       additionalProperties: false
@@ -1069,6 +1289,32 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Nexora répond
+  /api/images/versions:
+    get:
+      operationId: image-versions
+      parameters:
+        - explode: false
+          in: query
+          name: image
+          required: true
+          schema:
+            maxLength: 400
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Versions"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Versions publiées d'une image
   /api/login:
     post:
       operationId: login
@@ -1209,6 +1455,86 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Supprimer un réseau inutilisé
+  /api/registries:
+    get:
+      operationId: registries
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Entry"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Registres privés enregistrés
+    post:
+      operationId: registry-save
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistryLogin"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Enregistrer l'accès à un registre privé
+  /api/registries/{host}:
+    delete:
+      operationId: registry-delete
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Oublier un registre privé
+  /api/secrets:
+    post:
+      operationId: secret-create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SecretCreate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer un secret
   /api/secrets/{id}/apply:
     post:
       operationId: secret-apply
@@ -1269,6 +1595,79 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Remplacer la valeur d'un secret
+  /api/services:
+    post:
+      operationId: service-create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Draft"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer un service
+  /api/services/{id}:
+    put:
+      operationId: service-update
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Draft"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Modifier un service
+  /api/services/{id}/draft:
+    get:
+      operationId: service-draft
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Réglages d'un service, sans ses valeurs sensibles
   /api/services/{id}/history:
     get:
       operationId: service-history

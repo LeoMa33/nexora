@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et Compose, relie les services entre eux, les relance, les arrête, change leurs répliques et remplace la valeur d'un secret. La création d'un service viendra ensuite.
+Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête et gère leurs secrets. L'import d'un fichier Compose viendra ensuite.
 
 ## Installer
 
@@ -67,7 +67,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 | Service | Rôle | Accès |
 | --- | --- | --- |
-| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les actions sur un service et le remplacement d'un secret. |
+| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les services et les secrets. |
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
 | `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
 
@@ -80,6 +80,10 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Pour relier deux services, tirez un trait de l'un à l'autre depuis le point bleu qui apparaît au survol. Nexora montre ce qui sera relancé, puis attend votre confirmation.
 - Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre fichier de stack ou Compose n'est pas modifié : un redéploiement annulerait le changement.
 - Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.
+- Créer ou modifier un service passe toujours par un aperçu des changements, puis une confirmation. Nexora ne touche pas aux réglages qu'il n'affiche pas, et refuse d'écraser une modification faite ailleurs entre-temps.
+- Pendant la saisie, des conseils signalent les risques courants : base ouverte sur Internet, mot de passe en clair, données hors d'un volume, version non fixée. La plupart se corrigent en un clic.
+- L'agent n'a pas accès à Internet. Pour lister les versions d'une image, il lance un conteneur jetable de Nexora, sans accès à Docker, qui interroge le registre puis disparaît.
+- Les identifiants d'un registre privé s'ajoutent dans « Connexion ». Ils sont chiffrés avec la clé de Nexora.
 - « Version précédente » n'existe que pour Swarm, qui retient une seule version.
 - Nexora refuse de modifier ses propres services et réseaux.
 - Une ligne de réseau devient pointillée vers un service dont Nexora ne repère aucun usage, ni dans les variables ni dans NPM. Ce n'est pas une erreur : un appel réglé dans l'application elle-même reste invisible.
@@ -104,5 +108,6 @@ pnpm types   # après un changement de l'API : régénère openapi.yaml et les t
 | `internal/core` | Modèle commun et règles, sans dépendance à un orchestrateur. |
 | `internal/adapters` | Un adaptateur par orchestrateur. Swarm et Compose aujourd'hui. |
 | `internal/state` | Dernier état connu et diffusion en direct. |
+| `internal/registry` | Versions d'une image et registres privés. |
 | `internal/auth`, `internal/store` | Compte, sessions, passkeys, base SQLite. |
 | `web` | Interface React. |

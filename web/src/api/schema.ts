@@ -140,6 +140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/images/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versions publiées d'une image */
+        get: operations["image-versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/login": {
         parameters: {
             query?: never;
@@ -259,6 +276,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registres privés enregistrés */
+        get: operations["registries"];
+        put?: never;
+        /** Enregistrer l'accès à un registre privé */
+        post: operations["registry-save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registries/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Oublier un registre privé */
+        delete: operations["registry-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Créer un secret */
+        post: operations["secret-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/secrets/{id}/apply": {
         parameters: {
             query?: never;
@@ -287,6 +356,57 @@ export interface paths {
         put?: never;
         /** Remplacer la valeur d'un secret */
         post: operations["secret-replace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Créer un service */
+        post: operations["service-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifier un service */
+        put: operations["service-update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Réglages d'un service, sans ses valeurs sensibles */
+        get: operations["service-draft"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -419,13 +539,61 @@ export interface components {
             nodeId: string;
             state: string;
         };
+        Created: {
+            id: string;
+        };
         Credentials: {
             digits: string;
             password: string;
         };
+        Draft: {
+            autoRollback: boolean;
+            command: string[];
+            commandHidden: boolean;
+            configs: components["schemas"]["DraftFile"][];
+            env: components["schemas"]["EnvVar"][];
+            image: string;
+            limits: components["schemas"]["Limits"];
+            /** @enum {string} */
+            mode: "replicated" | "global" | "replicated-job" | "global-job";
+            mounts: components["schemas"]["Mount"][];
+            name: string;
+            networks: string[];
+            newNetwork: string;
+            ports: components["schemas"]["DraftPort"][];
+            refresh: boolean;
+            /** Format: int64 */
+            replicas: number;
+            secrets: components["schemas"]["DraftFile"][];
+            stack: string;
+            startFirst: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        DraftFile: {
+            name: string;
+            path: string;
+            value?: string;
+        };
+        DraftPort: {
+            /** @enum {string} */
+            mode: "ingress" | "host";
+            /** @enum {string} */
+            protocol: "tcp" | "udp" | "sctp";
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            target: number;
+        };
         Enrollment: {
             qr: string;
             secret: string;
+        };
+        Entry: {
+            /** Format: date-time */
+            createdAt: string;
+            host: string;
+            username: string;
         };
         EnvVar: {
             hidden: boolean;
@@ -623,6 +791,11 @@ export interface components {
             /** Format: int64 */
             target: number;
         };
+        RegistryLogin: {
+            host: string;
+            password: string;
+            username: string;
+        };
         Relaunch: {
             services: string[];
         };
@@ -640,6 +813,11 @@ export interface components {
         SecretChange: {
             failed: string[];
             relaunched: string[];
+        };
+        SecretCreate: {
+            name: string;
+            stack: string;
+            value: string;
         };
         Service: {
             configs: components["schemas"]["FileRef"][];
@@ -715,6 +893,10 @@ export interface components {
             rxRate: number;
             /** Format: double */
             txRate: number;
+        };
+        Versions: {
+            partial: boolean;
+            versions: string[];
         };
         View: {
             agents: string[];
@@ -985,6 +1167,37 @@ export interface operations {
             };
         };
     };
+    "image-versions": {
+        parameters: {
+            query: {
+                image: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Versions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1197,6 +1410,128 @@ export interface operations {
             };
         };
     };
+    registries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entry"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "registry-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistryLogin"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "registry-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "secret-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "secret-apply": {
         parameters: {
             query?: never;
@@ -1254,6 +1589,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecretChange"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Draft"];
                 };
             };
             /** @description Error */

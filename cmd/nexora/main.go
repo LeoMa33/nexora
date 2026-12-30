@@ -23,6 +23,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/gate"
 	"github.com/LeoMa33/nexora/internal/install"
 	"github.com/LeoMa33/nexora/internal/pki"
+	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store"
 	"github.com/LeoMa33/nexora/web"
@@ -37,7 +38,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Swarm : server, agent, gate
+Rôles lancés par Nexora : server, agent, gate, versions
 `
 
 func main() {
@@ -80,6 +81,8 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return gate.Run(ctx, *listen, *socket)
+	case "versions":
+		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "health":
 		return health(ctx)
 	case "openapi":
@@ -151,7 +154,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, State: infra, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

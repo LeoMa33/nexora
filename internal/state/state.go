@@ -64,6 +64,7 @@ type Peer interface {
 	core.ClusterReader
 	core.SecretWriter
 	core.Operator
+	core.Builder
 	Close()
 }
 
@@ -282,6 +283,53 @@ func (s *Store) RunService(ctx context.Context, id string, o core.ServiceOrder) 
 	}
 	defer s.refreshSoon()
 	return p.RunService(ctx, id, o)
+}
+
+// Draft lit les réglages d'un service Swarm.
+func (s *Store) Draft(ctx context.Context, id string) (core.Draft, error) {
+	if s.isCompose(id) {
+		return core.Draft{}, core.Refusal("Les réglages d'un service Compose se changent dans son fichier.")
+	}
+	m, err := s.leader()
+	if err != nil {
+		return core.Draft{}, err
+	}
+	return m.Draft(ctx, id)
+}
+
+func (s *Store) CreateService(ctx context.Context, o core.DraftOrder) (core.Created, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.Created{}, err
+	}
+	defer s.refreshSoon()
+	return m.CreateService(ctx, o)
+}
+
+func (s *Store) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {
+	m, err := s.leader()
+	if err != nil {
+		return err
+	}
+	defer s.refreshSoon()
+	return m.UpdateService(ctx, id, o)
+}
+
+func (s *Store) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.Created{}, err
+	}
+	defer s.refreshSoon()
+	return m.CreateSecret(ctx, o)
+}
+
+func (s *Store) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Versions, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.Versions{}, err
+	}
+	return m.ImageVersions(ctx, q)
 }
 
 // Subscribe renvoie les événements à venir, précédés de l'état actuel.

@@ -37,9 +37,12 @@ export function Shell() {
           <Logo /> Nexora
         </Link>
         <Search />
+        <Link to="/service" search={{}} className="btn main push">
+          Créer un service
+        </Link>
         <button
           type="button"
-          className="btn push"
+          className="btn"
           onClick={() =>
             unwrap(api.POST('/api/logout')).finally(() => queries.invalidateQueries({ queryKey: ['session'] }))
           }

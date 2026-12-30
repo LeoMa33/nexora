@@ -43,6 +43,7 @@ var (
 	_ core.ClusterReader = (*Client)(nil)
 	_ core.SecretWriter  = (*Client)(nil)
 	_ core.Operator      = (*Client)(nil)
+	_ core.Builder       = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -151,6 +152,27 @@ func (c *Client) DeleteNetwork(ctx context.Context, id string) error {
 func (c *Client) RunService(ctx context.Context, id string, o core.ServiceOrder) error {
 	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/run", o)
 	return err
+}
+
+func (c *Client) Draft(ctx context.Context, id string) (core.Draft, error) {
+	return fetch[core.Draft](ctx, c, "/v1/services/"+url.PathEscape(id)+"/draft")
+}
+
+func (c *Client) CreateService(ctx context.Context, o core.DraftOrder) (core.Created, error) {
+	return send[core.Created](ctx, c, http.MethodPost, "/v1/services", o)
+}
+
+func (c *Client) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/draft", o)
+	return err
+}
+
+func (c *Client) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {
+	return send[core.Created](ctx, c, http.MethodPost, "/v1/secrets", o)
+}
+
+func (c *Client) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Versions, error) {
+	return send[core.Versions](ctx, c, http.MethodPost, "/v1/images/versions", q)
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {
