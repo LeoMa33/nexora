@@ -811,6 +811,30 @@ func (s *session) pullSecret(ctx context.Context, ns string, a core.RegistryAuth
 	return name, err
 }
 
+func (r *Reader) CreateVolume(ctx context.Context, o core.VolumeOrder) error {
+	if err := o.Check(); err != nil {
+		return err
+	}
+	s, err := r.current()
+	if err != nil {
+		return err
+	}
+	ns, made := cmp.Or(o.Stack, metav1.NamespaceDefault), undo{}
+	if err := s.space(ctx, ns, &made); err != nil {
+		return refusalOf(err)
+	}
+	_, err = s.api.CoreV1().PersistentVolumeClaims(ns).Get(ctx, o.Name, metav1.GetOptions{})
+	if err == nil {
+		return core.Refusal("Un volume porte déjà ce nom dans l'espace " + ns + ".")
+	}
+	defer s.soon()
+	if err := s.claim(ctx, ns, core.Mount{Source: o.Name, Size: o.Size}, &made); err != nil {
+		made.run(ctx)
+		return refusalOf(err)
+	}
+	return nil
+}
+
 // DropVolume supprime un volume que plus aucun service ne monte.
 func (r *Reader) DropVolume(ctx context.Context, name string) error {
 	s, err := r.current()

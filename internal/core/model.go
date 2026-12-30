@@ -2,7 +2,10 @@
 // Kubernetes : les orchestrateurs lui parlent à travers des interfaces.
 package core
 
-import "time"
+import (
+	"regexp"
+	"time"
+)
 
 // Kind désigne un type d'orchestrateur.
 type Kind string
@@ -201,6 +204,32 @@ type Volume struct {
 	Driver string `json:"driver"`
 	// Kube est vrai pour un volume du cluster Kubernetes.
 	Kube bool `json:"kube"`
+}
+
+// VolumeOrder demande un volume vide, sans l'attacher à un service.
+type VolumeOrder struct {
+	Name string `json:"name" minLength:"1" maxLength:"128"`
+	// NodeID est le serveur qui porte un volume de Docker.
+	NodeID string `json:"nodeId,omitempty" maxLength:"64"`
+	Kube   bool   `json:"kube"`
+	// Stack est l'espace de noms, Size la taille demandée, pour Kubernetes.
+	Stack string `json:"stack,omitempty" maxLength:"63"`
+	Size  int64  `json:"size,omitempty" minimum:"0" maximum:"1125899906842624"`
+}
+
+var dockerVolume = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,127}$`)
+
+// Check refuse un nom que l'orchestrateur n'accepterait pas.
+func (o VolumeOrder) Check() error {
+	switch {
+	case o.Kube && !ValidKubeObject(o.Name):
+		return Refusal("Dans Kubernetes, le nom d'un volume ne contient que des minuscules, des chiffres, des tirets et des points.")
+	case o.Kube:
+		return ValidSpace(o.Stack)
+	case !dockerVolume.MatchString(o.Name):
+		return Refusal("Le nom d'un volume ne contient que des lettres sans accent, des chiffres, des tirets et des points, et fait au moins 2 caractères.")
+	}
+	return nil
 }
 
 // Sealed est un secret ou un fichier de configuration. Son contenu n'est

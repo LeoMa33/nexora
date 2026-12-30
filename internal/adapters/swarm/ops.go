@@ -559,6 +559,25 @@ func (r *Reader) purge(ctx context.Context, c record) error {
 	return nil
 }
 
+func (r *Reader) CreateVolume(ctx context.Context, o core.VolumeOrder) error {
+	if err := o.Check(); err != nil {
+		return err
+	}
+	if isOwn(o.Name, nil) {
+		return core.Refusal("Les noms qui commencent par nexora_ sont réservés.")
+	}
+	// Docker rendrait un volume existant sans rien dire.
+	_, err := r.docker.VolumeInspect(ctx, o.Name, client.VolumeInspectOptions{})
+	if err == nil {
+		return core.Refusal("Un volume porte déjà ce nom.")
+	}
+	if !errdefs.IsNotFound(err) {
+		return err
+	}
+	_, err = r.docker.VolumeCreate(ctx, client.VolumeCreateOptions{Name: o.Name})
+	return err
+}
+
 // DropVolume attend que Docker ait retiré les conteneurs du service supprimé :
 // tant qu'il en reste un, même arrêté, il refuse de supprimer le volume.
 func (r *Reader) DropVolume(ctx context.Context, name string) error {

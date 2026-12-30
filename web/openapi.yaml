@@ -4422,6 +4422,30 @@ components:
         - driver
         - kube
       type: object
+    VolumeOrder:
+      additionalProperties: false
+      properties:
+        kube:
+          type: boolean
+        name:
+          maxLength: 128
+          minLength: 1
+          type: string
+        nodeId:
+          maxLength: 64
+          type: string
+        size:
+          format: int64
+          maximum: 1125899906842624
+          minimum: 0
+          type: integer
+        stack:
+          maxLength: 63
+          type: string
+      required:
+        - name
+        - kube
+      type: object
     Waste:
       additionalProperties: false
       properties:
@@ -7181,6 +7205,51 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Dernier état connu de l'infrastructure
+  /api/volumes:
+    delete:
+      operationId: volume-delete
+      parameters:
+        - explode: false
+          in: query
+          name: name
+          required: true
+          schema:
+            maxLength: 320
+            type: string
+        - explode: false
+          in: query
+          name: node
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer un volume inutilisé et ses données
+    post:
+      operationId: volume-create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VolumeOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer un volume vide
   /api/works/{id}:
     delete:
       operationId: work-dismiss

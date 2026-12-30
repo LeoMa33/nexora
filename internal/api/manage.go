@@ -78,6 +78,33 @@ func (s *Server) manageRoutes(api huma.API) {
 			s.Auth.Record(context.WithoutCancel(ctx), "Réseau supprimé", name)
 			return &none{}, nil
 		})
+	type volumeIn struct{ Body core.VolumeOrder }
+	huma.Register(api, route("volume-create", "POST", "/api/volumes", "Créer un volume vide"),
+		func(ctx context.Context, in *volumeIn) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			if err := s.State.CreateVolume(ctx, in.Body); err != nil {
+				return nil, refused(err, "Ce serveur n'existe plus.", "Volume créé", in.Body.Name)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Volume créé", in.Body.Name)
+			return &none{}, nil
+		})
+	type dropIn struct {
+		Name string `query:"name" required:"true" maxLength:"320"`
+		Node string `query:"node" maxLength:"64"`
+	}
+	huma.Register(api, route("volume-delete", "DELETE", "/api/volumes", "Supprimer un volume inutilisé et ses données"),
+		func(ctx context.Context, in *dropIn) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			if err := s.State.DropVolume(ctx, in.Node, in.Name); err != nil {
+				return nil, refused(err, "Ce volume n'existe plus.", "Volume supprimé", in.Name)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Volume supprimé", in.Name)
+			return &none{}, nil
+		})
 	huma.Register(api, route("service-run", "POST", "/api/services/{id}/run", "Agir sur un service"),
 		func(ctx context.Context, in *runIn) (*none, error) {
 			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {

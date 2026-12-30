@@ -3,7 +3,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type Schemas, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, dateTime, plural } from '../lib/format'
-import { isOwn, isProxy } from '../lib/infra'
+import { isKube, isOwn, isProxy, spaceOf } from '../lib/infra'
+import { Combo } from '../ui/Combo'
 import { Dialog, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { ServiceLink, StackName, Users } from './lists'
@@ -53,6 +54,8 @@ export function Storage() {
   const { state, refresh } = useBackups()
   const [open, setOpen] = useState<'plan' | 'start' | 'key' | 'adopt'>()
   const [chosen, setChosen] = useState<Target>()
+  const [dropping, setDropping] = useState<Target & { copies: number }>()
+  const [creating, setCreating] = useState(false)
   if (!view) return null
   const report = state.data
   const rows = rowsOf(view, report)
@@ -66,7 +69,15 @@ export function Storage() {
     s.mounts.filter((m) => m.type === 'bind').map((m) => ({ ...m, service: s })),
   )
   return (
-    <Page title="Stockage" intro="Les volumes gardent les données quand un service est remplacé.">
+    <Page
+      title="Stockage"
+      intro="Les volumes gardent les données quand un service est remplacé."
+      aside={
+        <button type="button" className="btn main" onClick={() => setCreating(true)}>
+          Créer un volume
+        </button>
+      }
+    >
       <section className="vault">
         <h2>Sauvegardes</h2>
         <Failure>{state.isError && state.error.message}</Failure>
@@ -103,20 +114,32 @@ export function Storage() {
             { label: 'Dernière copie', cell: (v) => report && <LastCopy row={v} report={report} /> },
             {
               label: 'Action',
-              width: '130px',
+              width: '210px',
               cell: (v) =>
                 isOwn(v) ? (
                   <span className="mute">protégé</span>
                 ) : (
-                  <button
-                    type="button"
-                    className="btn small"
-                    disabled={!report || v.driver !== 'local'}
-                    aria-label={`Sauvegardes de ${v.name}`}
-                    onClick={() => setChosen(only(v))}
-                  >
-                    Sauvegardes
-                  </button>
+                  <span className="acts">
+                    <button
+                      type="button"
+                      className="btn small"
+                      disabled={!report || v.driver !== 'local'}
+                      aria-label={`Sauvegardes de ${v.name}`}
+                      onClick={() => setChosen(only(v))}
+                    >
+                      Sauvegardes
+                    </button>
+                    {!v.gone && usersOf(view, v).length === 0 && (
+                      <button
+                        type="button"
+                        className="btn small alert"
+                        aria-label={`Supprimer ${v.name}`}
+                        onClick={() => setDropping({ ...only(v), copies: v.copies.length })}
+                      >
+                        Supprimer
+                      </button>
+                    )}
+                  </span>
                 ),
             },
           ]}
@@ -135,6 +158,21 @@ export function Storage() {
               { label: 'Espace de noms', cell: (v) => <StackName view={view} name={v.stack} /> },
               { label: 'Classe', cell: (v) => <span className="mono">{v.driver}</span> },
               { label: 'Utilisé par', cell: (v) => <Users services={usersOf(view, { node: '', name: v.name })} /> },
+              {
+                label: 'Action',
+                width: '120px',
+                cell: (v) =>
+                  usersOf(view, { node: '', name: v.name }).length === 0 && (
+                    <button
+                      type="button"
+                      className="btn small alert"
+                      aria-label={`Supprimer ${v.name}`}
+                      onClick={() => setDropping({ node: v.nodeId, name: v.name, copies: 0 })}
+                    >
+                      Supprimer
+                    </button>
+                  ),
+              },
             ]}
           />
         </section>
@@ -173,10 +211,136 @@ export function Storage() {
       {report && open === 'start' && <StartDialog view={view} report={report} rows={rows} onClose={close} />}
       {open === 'key' && <KeyDialog onClose={close} />}
       {open === 'adopt' && <AdoptDialog onClose={close} />}
+      {creating && <CreateVolume view={view} onClose={() => setCreating(false)} />}
+      {dropping && <DropVolume volume={dropping} onClose={() => setDropping(undefined)} />}
       {report && row && (
         <CopiesDialog view={view} report={report} row={row} refresh={refresh} onClose={() => setChosen(undefined)} />
       )}
     </Page>
+  )
+}
+
+function CreateVolume({ view, onClose }: { view: View; onClose: () => void }) {
+  const linked = view.orchestrators.some((o) => o.kind === 'kubernetes')
+  const [kube, setKube] = useState(linked)
+  const [name, setName] = useState('')
+  const [stack, setStack] = useState('')
+  const [size, setSize] = useState('1')
+  const [node, setNode] = useState(view.nodes[0]?.id ?? '')
+  const run = useSensitive({
+    action: () =>
+      unwrap(
+        api.POST('/api/volumes', {
+          body: kube ? { kube, name, stack, size: Math.round(Number(size) * 2 ** 30) } : { kube, name, nodeId: node },
+        }),
+      ),
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title="Créer un volume"
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={run.pending}>
+          {run.pending ? 'En cours' : 'Créer le volume'}
+        </button>
+      }
+    >
+      {linked && (
+        <fieldset className="checks ways">
+          <legend>Pour quels services</legend>
+          <label className="check">
+            <input type="radio" name="ou" checked={kube} onChange={() => setKube(true)} /> Kubernetes
+          </label>
+          <label className="check">
+            <input type="radio" name="ou" checked={!kube} onChange={() => setKube(false)} /> Docker Swarm et Compose
+          </label>
+        </fieldset>
+      )}
+      {kube && (
+        <Combo
+          label="Espace de noms"
+          placeholder="default"
+          hint="Seuls les services de cet espace pourront s’en servir"
+          value={stack}
+          options={[...new Set(view.services.filter(isKube).map(spaceOf))].sort()}
+          onChange={setStack}
+        />
+      )}
+      {!kube && view.nodes.length > 1 && (
+        <div className="field">
+          <label htmlFor="volume-node">Serveur</label>
+          <select id="volume-node" value={node} onChange={(e) => setNode(e.target.value)}>
+            {view.nodes.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <Field
+        label="Nom"
+        required
+        maxLength={kube ? 63 : 128}
+        autoComplete="off"
+        pattern={kube ? '[a-z0-9]([a-z0-9.\\-]*[a-z0-9])?' : '[a-zA-Z0-9][a-zA-Z0-9_.\\-]+'}
+        title={kube ? 'Minuscules, chiffres, tirets et points' : 'Lettres sans accent, chiffres, tirets et points'}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      {kube && (
+        <Field
+          label="Taille en Gio"
+          type="number"
+          required
+          min={0.1}
+          max={100000}
+          step="any"
+          value={size}
+          onChange={(e) => setSize(e.target.value)}
+        />
+      )}
+      <p className="mute">Il se choisit ensuite dans la partie Volumes d’un service.</p>
+      {run.identity}
+    </Dialog>
+  )
+}
+
+function DropVolume({ volume: v, onClose }: { volume: Target & { copies: number }; onClose: () => void }) {
+  const [typed, setTyped] = useState('')
+  const named = !anonymous(v.name)
+  const run = useSensitive({
+    action: () => unwrap(api.DELETE('/api/volumes', { params: { query: { name: v.name, node: v.node } } })),
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title={named ? `Supprimer ${v.name}` : `Supprimer le volume anonyme ${v.name.slice(0, 12)}`}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn danger" disabled={run.pending || (named && typed !== v.name)}>
+          {run.pending ? 'Suppression' : 'Supprimer définitivement'}
+        </button>
+      }
+    >
+      <p>
+        Aucun service ne s’en sert. Ses données seront perdues
+        {v.copies > 0 ? `, sauf dans les sauvegardes : ${plural(v.copies, 'copie')}.` : '.'}
+      </p>
+      {named && (
+        <Field
+          label="Tapez son nom pour confirmer"
+          required
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+      )}
+      {run.identity}
+    </Dialog>
   )
 }
 

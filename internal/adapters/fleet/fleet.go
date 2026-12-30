@@ -133,6 +133,13 @@ func (f *Fleet) WriteConfig(ctx context.Context, id string, o core.ConfigOrder) 
 	return f.Reader.WriteConfig(ctx, id, o)
 }
 
+func (f *Fleet) CreateVolume(ctx context.Context, o core.VolumeOrder) error {
+	if o.Kube {
+		return f.kube.CreateVolume(ctx, o)
+	}
+	return f.Reader.CreateVolume(ctx, o)
+}
+
 // DropVolume : seul un volume de Kubernetes a un « / » dans son nom.
 func (f *Fleet) DropVolume(ctx context.Context, name string) error {
 	if strings.Contains(name, "/") {

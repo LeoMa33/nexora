@@ -279,6 +279,11 @@ func (c *Client) Clean(ctx context.Context, o core.CleanOrder) (core.Cleaned, er
 	return send[core.Cleaned](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/waste", o)
 }
 
+func (c *Client) CreateVolume(ctx context.Context, o core.VolumeOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/volumes", o)
+	return err
+}
+
 func (c *Client) DropVolume(ctx context.Context, name string) error {
 	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/volumes/"+url.PathEscape(name), nil)
 	return err

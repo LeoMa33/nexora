@@ -320,22 +320,52 @@ func (s *Store) RunService(ctx context.Context, id string, o core.ServiceOrder) 
 }
 
 func (s *Store) dropVolume(ctx context.Context, v core.Volume) error {
-	if v.Kube {
-		p, err := s.gated()
-		if err != nil {
-			return err
-		}
-		return p.DropVolume(ctx, v.Name)
+	p, err := s.bearer(v.Kube, v.NodeID)
+	if err != nil {
+		return err
+	}
+	return p.DropVolume(ctx, v.Name)
+}
+
+// bearer rend l'agent du serveur qui porte un volume.
+func (s *Store) bearer(kube bool, node string) (*peer, error) {
+	if kube {
+		return s.gated()
 	}
 	for _, p := range s.list() {
 		s.mu.Lock()
-		here := p.report != nil && p.report.NodeID == v.NodeID
+		here := p.report != nil && p.report.NodeID == node
 		s.mu.Unlock()
 		if here {
-			return p.DropVolume(ctx, v.Name)
+			return p, nil
 		}
 	}
-	return core.Refusal("Son serveur ne répond pas.")
+	return nil, core.Refusal("Son serveur ne répond pas.")
+}
+
+func (s *Store) CreateVolume(ctx context.Context, o core.VolumeOrder) error {
+	p, err := s.bearer(o.Kube, o.NodeID)
+	if err != nil {
+		return err
+	}
+	defer s.refreshSoon()
+	return p.CreateVolume(ctx, o)
+}
+
+// DropVolume supprime un volume dont aucun service ne se sert, même arrêté.
+func (s *Store) DropVolume(ctx context.Context, node, name string) error {
+	view := s.View()
+	i := slices.IndexFunc(view.Volumes, func(v core.Volume) bool { return v.Name == name && v.NodeID == node })
+	if i < 0 {
+		return core.ErrNotFound
+	}
+	for _, x := range view.Services {
+		if slices.ContainsFunc(x.Mounts, func(m core.Mount) bool { return m.Type == "volume" && m.Source == name }) {
+			return core.Refusal("Le volume " + name + " sert à " + x.Name + ".")
+		}
+	}
+	defer s.refreshSoon()
+	return s.dropVolume(ctx, view.Volumes[i])
 }
 
 // droppable refuse de supprimer un volume étranger au service, ou dont un autre

@@ -96,6 +96,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/networks/{id}/{way}/{service}", a.attachment)
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
+	mux.HandleFunc("POST /v1/volumes", a.newVolume)
 	mux.HandleFunc("DELETE /v1/volumes/{name}", a.dropVolume)
 	mux.HandleFunc("GET /v1/swarm", a.swarm)
 	mux.HandleFunc("POST /v1/swarm/{action}", a.turnCluster)
@@ -707,6 +708,14 @@ func (a *Agent) recreate(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := a.reader.Recreate(ctx, r.PathValue("name"), in)
 	respond(w, v, err)
+}
+
+func (a *Agent) newVolume(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.VolumeOrder](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.CreateVolume(ctx, in))
+	}
 }
 
 func (a *Agent) dropVolume(w http.ResponseWriter, r *http.Request) {
