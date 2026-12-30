@@ -213,6 +213,7 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 
 	if c := spec.TaskTemplate.ContainerSpec; c != nil {
 		out.Image, out.Digest, _ = strings.Cut(c.Image, "@")
+		out.Hardened = c.Privileges != nil && c.Privileges.NoNewPrivileges
 		for _, e := range c.Env {
 			out.Env = append(out.Env, core.ParseEnv(e))
 		}

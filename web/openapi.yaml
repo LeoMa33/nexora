@@ -1255,6 +1255,24 @@ components:
         - diskUsed
         - diskTotal
       type: object
+    IgnoreInBody:
+      additionalProperties: false
+      properties:
+        advice:
+          maxLength: 200
+          minLength: 1
+          type: string
+        ignored:
+          type: boolean
+        service:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - service
+        - advice
+        - ignored
+      type: object
     ImportFile:
       additionalProperties: false
       properties:
@@ -3579,6 +3597,8 @@ components:
             format: int64
             type: integer
           type: array
+        hardened:
+          type: boolean
         id:
           type: string
         image:
@@ -3615,6 +3635,8 @@ components:
           type: array
         previous:
           type: string
+        privileged:
+          type: boolean
         relaunch:
           $ref: "#/components/schemas/RelaunchPlan"
         releases:
@@ -3671,6 +3693,8 @@ components:
         - secrets
         - configs
         - limits
+        - hardened
+        - privileged
         - constraints
         - tasks
         - previous
@@ -4596,6 +4620,43 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Fermer une session
+  /api/advice/ignored:
+    get:
+      operationId: advice-ignored
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Conseils écartés, sous la forme « service|conseil »
+    put:
+      operationId: advice-ignore
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IgnoreInBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Écarter un conseil, ou le reprendre
   /api/alerts:
     delete:
       operationId: alerts-drop

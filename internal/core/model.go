@@ -50,27 +50,31 @@ const (
 )
 
 type Service struct {
-	ID           string        `json:"id"`
-	Name         string        `json:"name"`
-	ShortName    string        `json:"shortName"`
-	Stack        string        `json:"stack"`
-	Orchestrator Kind          `json:"orchestrator" enum:"swarm,compose,kubernetes"`
-	Image        string        `json:"image"`
-	Digest       string        `json:"digest"`
-	Mode         string        `json:"mode"`
-	Desired      int           `json:"desired"`
-	Running      int           `json:"running"`
-	State        ServiceState  `json:"state" enum:"ok,degraded,down,stopped,updating,starting,done"`
-	Issue        string        `json:"issue"`
-	Ports        []Port        `json:"ports"`
-	Networks     []string      `json:"networks"`
-	Mounts       []Mount       `json:"mounts"`
-	Env          []EnvVar      `json:"env"`
-	Secrets      []FileRef     `json:"secrets"`
-	Configs      []FileRef     `json:"configs"`
-	Limits       Limits        `json:"limits"`
-	Constraints  []string      `json:"constraints"`
-	Tasks        []ServiceTask `json:"tasks"`
+	ID           string       `json:"id"`
+	Name         string       `json:"name"`
+	ShortName    string       `json:"shortName"`
+	Stack        string       `json:"stack"`
+	Orchestrator Kind         `json:"orchestrator" enum:"swarm,compose,kubernetes"`
+	Image        string       `json:"image"`
+	Digest       string       `json:"digest"`
+	Mode         string       `json:"mode"`
+	Desired      int          `json:"desired"`
+	Running      int          `json:"running"`
+	State        ServiceState `json:"state" enum:"ok,degraded,down,stopped,updating,starting,done"`
+	Issue        string       `json:"issue"`
+	Ports        []Port       `json:"ports"`
+	Networks     []string     `json:"networks"`
+	Mounts       []Mount      `json:"mounts"`
+	Env          []EnvVar     `json:"env"`
+	Secrets      []FileRef    `json:"secrets"`
+	Configs      []FileRef    `json:"configs"`
+	Limits       Limits       `json:"limits"`
+	// Hardened est vrai si ses programmes ne peuvent pas obtenir plus de droits.
+	Hardened bool `json:"hardened"`
+	// Privileged est vrai si son conteneur a tous les droits sur le serveur.
+	Privileged  bool          `json:"privileged"`
+	Constraints []string      `json:"constraints"`
+	Tasks       []ServiceTask `json:"tasks"`
 	// Previous est l'image de la version que Swarm peut remettre, si elle existe.
 	Previous string `json:"previous"`
 	// Releases liste les images que ce service a utilisées, la plus récente d'abord.

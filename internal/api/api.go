@@ -43,6 +43,7 @@ type Server struct {
 	Kube       *kubelink.Keeper
 	Alerts     *alert.Keeper
 	Logos      *Logos
+	Ignored    *Ignored
 	Web        fs.FS
 	Version    string
 	// Hosts sont les noms acceptés en plus de localhost.
@@ -89,6 +90,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.secretRoutes(api)
 	s.keepRoutes(api)
 	s.importRoutes(api)
+	s.adviceRoutes(api)
 	s.domainRoutes(api)
 	s.backupRoutes(api)
 	s.clusterRoutes(api)

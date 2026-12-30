@@ -2279,3 +2279,54 @@ td .row {
   background: var(--raised);
   border-top: 1px solid var(--line);
 }
+
+/* Sécurité */
+.tally {
+  display: flex;
+  gap: 28px;
+}
+.tally p {
+  color: var(--mute);
+}
+.tally b {
+  font: 600 26px var(--title);
+  color: var(--text);
+  margin-right: 4px;
+}
+.tally .bad b {
+  color: var(--bad);
+}
+.tally .warn b {
+  color: var(--warn);
+}
+.finding {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.finding b,
+.finding small {
+  display: block;
+}
+.finding p {
+  max-width: 78ch;
+  margin-top: 4px;
+}
+.findings > summary {
+  padding: 0 4px;
+}
+.findings > div {
+  padding: 0 4px 8px;
+  gap: 0;
+}
+@media (max-width: 900px) {
+  .finding {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .finding .acts {
+    grid-column: 2;
+  }
+}

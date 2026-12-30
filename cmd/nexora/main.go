@@ -265,7 +265,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

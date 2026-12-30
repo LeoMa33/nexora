@@ -193,6 +193,10 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 	if h := last.HostConfig; h != nil {
 		out.Limits = core.Limits{CPUs: float64(h.NanoCPUs) / 1e9, MemoryBytes: h.Memory}
 		out.Closed = closedMode(string(h.NetworkMode))
+		out.Hardened = slices.ContainsFunc(h.SecurityOpt, func(o string) bool {
+			return strings.HasPrefix(o, "no-new-privileges") && !strings.HasSuffix(o, "false")
+		})
+		out.Privileged = h.Privileged
 	}
 
 	var states []containerState

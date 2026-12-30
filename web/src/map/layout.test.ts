@@ -11,6 +11,8 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   orchestrator: 'swarm',
   image: `${id}:1`,
   closed: '',
+  hardened: false,
+  privileged: false,
   undone: false,
   releases: [],
   digest: '',

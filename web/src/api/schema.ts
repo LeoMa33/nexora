@@ -141,6 +141,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/advice/ignored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conseils écartés, sous la forme « service|conseil » */
+        get: operations["advice-ignored"];
+        /** Écarter un conseil, ou le reprendre */
+        put: operations["advice-ignore"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts": {
         parameters: {
             query?: never;
@@ -2062,6 +2080,11 @@ export interface components {
             /** Format: int64 */
             memoryUsed: number;
         };
+        IgnoreInBody: {
+            advice: string;
+            ignored: boolean;
+            service: string;
+        };
         ImportFile: {
             env: string;
             folder: string;
@@ -2845,6 +2868,7 @@ export interface components {
             digest: string;
             env: components["schemas"]["EnvVar"][];
             exposes: number[];
+            hardened: boolean;
             id: string;
             image: string;
             issue: string;
@@ -2858,6 +2882,7 @@ export interface components {
             orchestrator: "swarm" | "compose" | "kubernetes";
             ports: components["schemas"]["Port"][];
             previous: string;
+            privileged: boolean;
             relaunch: components["schemas"]["RelaunchPlan"];
             releases: components["schemas"]["Release"][];
             /** Format: int64 */
@@ -3374,6 +3399,66 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "advice-ignored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "advice-ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IgnoreInBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

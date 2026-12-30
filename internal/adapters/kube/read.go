@@ -505,11 +505,10 @@ func mapLoad(l load, pods []corev1.Pod, now time.Time) core.Service {
 		Closed: "Tous les services d'un cluster Kubernetes partagent déjà un réseau.",
 	}
 	out.Image, out.Digest, _ = strings.Cut(c.Image, "@")
-	if v, ok := c.Resources.Limits[corev1.ResourceCPU]; ok {
-		out.Limits.CPUs = v.AsApproximateFloat64()
-	}
-	if v, ok := c.Resources.Limits[corev1.ResourceMemory]; ok {
-		out.Limits.MemoryBytes = v.Value()
+	out.Limits = amounts(c.Resources.Limits)
+	if s := c.SecurityContext; s != nil {
+		out.Hardened = s.AllowPrivilegeEscalation != nil && !*s.AllowPrivilegeEscalation
+		out.Privileged = s.Privileged != nil && *s.Privileged
 	}
 	for _, p := range c.Ports {
 		out.Exposes = append(out.Exposes, int(p.ContainerPort))

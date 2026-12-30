@@ -31,6 +31,7 @@ const NAV = [
     ['/kubernetes', 'kubernetes', 'Kubernetes'],
     ['/serveurs', 'servers', 'Serveurs'],
     ['/registres', 'registries', 'Registres'],
+    ['/securite', 'security', 'Sécurité'],
     ['/alertes', 'alerts', 'Alertes'],
     ['/connexion', 'account', 'Connexion'],
   ],

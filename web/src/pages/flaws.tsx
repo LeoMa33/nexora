@@ -11,7 +11,7 @@ type Scan = components['schemas']['Scan']
 const SEVERITY = { critical: 'Critique', high: 'Élevée', medium: 'Moyenne', low: 'Faible' } as const
 const busy = (x: Status) => x.state === 'waiting' || x.state === 'running'
 
-function useScans(enabled = true) {
+export function useScans(enabled = true) {
   const queries = useQueryClient()
   const list = useQuery({
     queryKey: ['scans'],

@@ -22,6 +22,7 @@ import {
   TOOLS,
 } from '../lib/infra'
 import { movingOf } from '../lib/moves'
+import { keyOf, useIgnored } from '../lib/security'
 import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
 import { useTerminals } from '../ui/Terminals'
@@ -233,7 +234,10 @@ export function ServicePanel({
 
   const hosts = [...new Set(s.tasks.filter((t) => t.state === 'running').map((t) => nodeName(t.nodeId)))]
   const live = s.tasks.filter((t) => t.state === 'running')
-  const advice = form ? adviceFor(form, view) : []
+  const ignored = useIgnored()
+  const advice = form
+    ? adviceFor({ ...form, privileged: s.privileged }, view).filter((a) => !ignored.list.includes(keyOf(s, a)))
+    : []
   const file = edit.failure ? (
     <p className="mute">{edit.failure}</p>
   ) : (

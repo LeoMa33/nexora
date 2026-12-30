@@ -17,6 +17,8 @@ export type Form = Omit<Draft, 'env' | 'ports' | 'mounts' | 'secrets' | 'configs
   mounts: Row<Mount>[]
   secrets: Row<File>[]
   configs: Row<File>[]
+  /** Connu pour un service en place seulement. */
+  privileged?: boolean
 }
 let last = 0
 export const row = <T>(x: T): Row<T> => ({ ...x, k: ++last })
@@ -66,7 +68,7 @@ export const toForm = (d: Draft): Form => ({
 })
 
 /** Le formulaire tel qu'il sera envoyé, sans ses lignes vides. */
-export const toDraft = (f: Form): Draft => ({
+export const toDraft = ({ privileged: _, ...f }: Form): Draft => ({
   ...f,
   image: f.image.trim(),
   env: f.env.map(bare).filter((e) => e.name || e.value),
@@ -246,6 +248,13 @@ export function adviceFor(form: Form, view: View): Advice[] {
   const database = isDatabase({ image: d.image } as Service)
   const path = dataPath(d.image)
 
+  if (form.privileged)
+    out.push({
+      id: 'privilegie',
+      tone: 'bad',
+      title: 'Ce conteneur a tous les droits sur le serveur',
+      text: 'Une faille dans ce service donnerait le contrôle du serveur. Gardez ce mode pour les seuls outils qui l’exigent.',
+    })
   const socket = d.mounts.find((m) => /docker\.sock$/.test(m.source))
   if (socket)
     out.push({
