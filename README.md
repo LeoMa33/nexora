@@ -20,7 +20,7 @@ Nexora n'est jamais ouvert sur Internet : il n'écoute que sur `127.0.0.1` du se
 ssh -N -L 7600:127.0.0.1:7600 utilisateur@serveur
 ```
 
-Saisissez le code d'installation, choisissez un mot de passe et ajoutez le second facteur. Vous pourrez ensuite ajouter une passkey dans « Connexion ».
+Saisissez le code d'installation, choisissez un mot de passe et ajoutez le second facteur. Vous pourrez ensuite ajouter une passkey sur la page « Registres ».
 
 ### Construire l'image sur le serveur
 
@@ -110,7 +110,9 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Créer ou modifier un service passe toujours par un aperçu des changements, puis une confirmation. Nexora ne touche pas aux réglages qu'il n'affiche pas, et refuse d'écraser une modification faite ailleurs entre-temps.
 - Pendant la saisie, des conseils signalent les risques courants : base ouverte sur Internet, mot de passe en clair, données hors d'un volume, version non fixée. La plupart se corrigent en un clic.
 - L'agent n'a pas accès à Internet. Pour lister les versions d'une image, il lance un conteneur jetable de Nexora, sans accès à Docker, qui interroge le registre puis disparaît.
-- Les identifiants d'un registre privé s'ajoutent dans « Connexion ». Ils sont chiffrés avec la clé de Nexora.
+- Les identifiants d'un registre privé s'ajoutent sur la page « Registres ». Ils sont chiffrés avec la clé de Nexora.
+- La page « Registres » liste vos images sur GitHub, Docker Hub ou un registre privé, et les services qui les utilisent. Elle supprime les anciennes versions, jamais celle d'un service ni celle de son retour en arrière. Sur GitHub, il faut un jeton « classic » avec `read:packages` et `delete:packages`. Docker Hub ne propose que la lecture.
+- La recherche de failles confie une copie de l'image à [Trivy](https://github.com/aquasecurity/trivy), désigné par son empreinte exacte. Il tourne dans un conteneur jetable, sans accès à Docker, à vos réseaux ni à vos identifiants. Il télécharge la liste des failles et occupe environ 2 Go pendant la recherche, rendus ensuite.
 - « Version précédente » n'existe que pour Swarm, qui retient une seule version.
 - Nexora refuse de modifier ses propres services et réseaux.
 - Une ligne de réseau devient pointillée vers un service dont Nexora ne repère aucun usage, ni dans les variables ni dans NPM. Ce n'est pas une erreur : un appel réglé dans l'application elle-même reste invisible.

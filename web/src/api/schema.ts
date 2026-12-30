@@ -679,6 +679,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registries/clean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Supprimer d'anciennes versions d'une image */
+        post: operations["shelf-clean"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registries/{host}": {
         parameters: {
             query?: never;
@@ -691,6 +708,58 @@ export interface paths {
         post?: never;
         /** Oublier un registre privé */
         delete: operations["registry-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registries/{host}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Images d'un registre et droits du compte */
+        get: operations["shelf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registries/{host}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versions d'une image et services qui s'en servent */
+        get: operations["shelf-versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Failles connues des images en service */
+        get: operations["scans"];
+        put?: never;
+        /** Chercher les failles de ces images */
+        post: operations["scan-ask"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1287,6 +1356,16 @@ export interface components {
         FirewallOrder: {
             closed: components["schemas"]["PortRef"][];
         };
+        Flaw: {
+            fixed: string;
+            id: string;
+            installed: string;
+            link: string;
+            package: string;
+            /** @enum {string} */
+            severity: "critical" | "high" | "medium" | "low";
+            title: string;
+        };
         HostUsage: {
             /** Format: double */
             cpu: number;
@@ -1583,6 +1662,11 @@ export interface components {
             password: string;
             username: string;
         };
+        RegistryShelf: {
+            notes: string[];
+            repos: components["schemas"]["ShelfRepo"][];
+            rights: string[];
+        };
         Relaunch: {
             services: string[];
         };
@@ -1621,6 +1705,28 @@ export interface components {
             end: string;
             failed: components["schemas"]["Fault"][];
             notes: components["schemas"]["Fault"][];
+        };
+        Scan: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            critical: number;
+            ended: boolean;
+            /** Format: int64 */
+            fixable: number;
+            flaws: components["schemas"]["Flaw"][];
+            /** Format: int64 */
+            high: number;
+            image: string;
+            known: boolean;
+            /** Format: int64 */
+            low: number;
+            /** Format: int64 */
+            medium: number;
+            system: string;
+        };
+        ScanInBody: {
+            images: string[];
         };
         Sealed: {
             /** Format: date-time */
@@ -1727,6 +1833,40 @@ export interface components {
             size: number;
             snapshots: components["schemas"]["Snapshot"][];
         };
+        ShelfClean: {
+            host: string;
+            ids: string[];
+            path: string;
+        };
+        ShelfPage: {
+            canDelete: boolean;
+            link: string;
+            note: string;
+            partial: boolean;
+            versions: components["schemas"]["ShelfVersion"][];
+        };
+        ShelfRepo: {
+            path: string;
+            private: boolean;
+            services: string[];
+            /** Format: date-time */
+            updated: string;
+            /** Format: int64 */
+            versions: number;
+        };
+        ShelfVersion: {
+            /** Format: date-time */
+            created: string;
+            digest: string;
+            former: string[];
+            id: string;
+            parts: string[];
+            platforms: string[];
+            services: string[];
+            /** Format: int64 */
+            size: number;
+            tags: string[];
+        };
         Snapshot: {
             /** Format: date-time */
             at: string;
@@ -1740,6 +1880,14 @@ export interface components {
             masked: boolean;
             path: string;
             text: string;
+        };
+        Status: {
+            error: string;
+            image: string;
+            result?: components["schemas"]["Scan"];
+            services: string[];
+            /** @enum {string} */
+            state: "never" | "waiting" | "running" | "done" | "failed";
         };
         Swarm: {
             address: string;
@@ -3413,6 +3561,39 @@ export interface operations {
             };
         };
     };
+    "shelf-clean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShelfClean"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cleaned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "registry-delete": {
         parameters: {
             query?: never;
@@ -3423,6 +3604,130 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    shelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryShelf"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "shelf-versions": {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    scans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "scan-ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanInBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

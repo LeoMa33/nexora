@@ -79,6 +79,8 @@ type Peer interface {
 	core.FirewallKeeper
 	core.ClusterKeeper
 	core.Cleaner
+	core.ShelfKeeper
+	core.Scanner
 	core.Messenger
 	Close()
 }
@@ -346,6 +348,38 @@ func (s *Store) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Vers
 		return core.Versions{}, err
 	}
 	return m.ImageVersions(ctx, q)
+}
+
+func (s *Store) AskShelf(ctx context.Context, q core.ShelfQuery) (core.ShelfAnswer, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.ShelfAnswer{}, err
+	}
+	return m.AskShelf(ctx, q)
+}
+
+// Scan cherche les failles d'une image sur le serveur qui la fait tourner.
+func (s *Store) Scan(ctx context.Context, node string, o core.ScanOrder) (core.Scan, error) {
+	m, err := s.holder(node)
+	if err != nil {
+		return core.Scan{}, err
+	}
+	return m.Scan(ctx, o)
+}
+
+func (s *Store) EndScans(ctx context.Context, node string) error {
+	m, err := s.holder(node)
+	if err != nil {
+		return err
+	}
+	return m.EndScans(ctx)
+}
+
+func (s *Store) holder(node string) (*peer, error) {
+	if node == "" {
+		return s.leader()
+	}
+	return s.on(node)
 }
 
 func (s *Store) Post(ctx context.Context, p core.Post) (core.Posted, error) {

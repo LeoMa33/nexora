@@ -22,6 +22,7 @@ import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
 import { LocalPart } from './Access'
 import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
+import { ServiceFlaws } from './flaws'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
@@ -520,6 +521,7 @@ export function ServicePanel({
                 )}
               </>
             )}
+            <ServiceFlaws service={s} />
             {s.releases.length > 0 && <h3>Historique</h3>}
             {s.releases.map((r, i) => {
               const exact = r.digest ? `${r.image}@${r.digest}` : r.image

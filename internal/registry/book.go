@@ -73,16 +73,25 @@ func (b *Book) For(ctx context.Context, image string) (*core.RegistryAuth, error
 	if err != nil {
 		return nil, err
 	}
-	row, err := b.Store.GetRegistry(ctx, host)
-	if errors.Is(err, sql.ErrNoRows) {
+	a, err := b.Of(ctx, host)
+	if errors.Is(err, core.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	pass, err := b.Seal.Open(row.PasswordSealed, "registry:"+host)
-	if err != nil {
-		return nil, err
+	return &a, nil
+}
+
+// Of ouvre les identifiants d'un registre enregistré.
+func (b *Book) Of(ctx context.Context, host string) (core.RegistryAuth, error) {
+	row, err := b.Store.GetRegistry(ctx, host)
+	if errors.Is(err, sql.ErrNoRows) {
+		return core.RegistryAuth{}, core.ErrNotFound
 	}
-	return &core.RegistryAuth{Host: host, Username: row.Username, Password: string(pass)}, nil
+	if err != nil {
+		return core.RegistryAuth{}, err
+	}
+	pass, err := b.Seal.Open(row.PasswordSealed, "registry:"+host)
+	return core.RegistryAuth{Host: host, Username: row.Username, Password: string(pass)}, err
 }

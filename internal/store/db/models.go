@@ -35,6 +35,12 @@ type Registry struct {
 	CreatedAt      int64
 }
 
+type Scan struct {
+	Image  string
+	At     int64
+	Result []byte
+}
+
 type Session struct {
 	ID        string
 	TokenHash []byte

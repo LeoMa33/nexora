@@ -49,6 +49,8 @@ type Cluster interface {
 	core.FirewallKeeper
 	core.ClusterKeeper
 	core.Cleaner
+	core.ShelfKeeper
+	core.Scanner
 	core.Messenger
 }
 
@@ -93,6 +95,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/services", a.create)
 	mux.HandleFunc("POST /v1/secrets", a.newSecret)
 	mux.HandleFunc("POST /v1/images/versions", a.versions)
+	mux.HandleFunc("POST /v1/registry", a.shelf)
+	mux.HandleFunc("POST /v1/scan", a.scan)
+	mux.HandleFunc("DELETE /v1/scan", a.endScans)
 	mux.HandleFunc("POST /v1/services/{id}/restore", a.restore)
 	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
 	mux.HandleFunc("DELETE /v1/absent/{name}", a.forget)
@@ -456,6 +461,30 @@ func (a *Agent) versions(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := a.reader.ImageVersions(ctx, in)
 	respond(w, v, err)
+}
+
+func (a *Agent) shelf(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.ShelfQuery](w, r, bigOrder, core.ShelfWait+10*time.Second)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.AskShelf(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) scan(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.ScanOrder](w, r, smallOrder, core.ScanWait)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.Scan(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) endScans(w http.ResponseWriter, r *http.Request) {
+	respond(w, struct{}{}, a.reader.EndScans(r.Context()))
 }
 
 func (a *Agent) restore(w http.ResponseWriter, r *http.Request) {

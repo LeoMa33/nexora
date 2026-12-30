@@ -91,7 +91,6 @@ export function Account() {
               </button>
             </div>
           </section>
-          <Registries />
           <section>
             <h2>Sessions ouvertes</h2>
             <Failure>{close.isError && messageOf(close.error)}</Failure>
@@ -205,126 +204,6 @@ function Sensitive({ action, onClose, onDone }: { action: Pending; onClose: () =
         />
       )}
       {action.kind === 'remove' && <p>« {action.name} » ne permettra plus de se connecter.</p>}
-      {run.identity}
-    </Dialog>
-  )
-}
-
-/** Les accès aux registres d'où Docker télécharge des images privées. */
-function Registries() {
-  const list = useQuery({ queryKey: ['registries'], queryFn: () => unwrap(api.GET('/api/registries')) })
-  const [open, setOpen] = useState<{ host: string; drop?: boolean }>()
-  return (
-    <section>
-      <div className="heading">
-        <h2>Registres d’images privés</h2>
-        <button type="button" className="btn small" onClick={() => setOpen({ host: '' })}>
-          Ajouter un registre
-        </button>
-      </div>
-      <Table
-        rows={list.data ?? []}
-        id={(r) => r.host}
-        empty="Aucun. Les images publiques n’en ont pas besoin."
-        columns={[
-          { label: 'Adresse', cell: (r) => <b className="mono">{r.host}</b> },
-          { label: 'Identifiant', cell: (r) => r.username },
-          { label: 'Ajouté', cell: (r) => dateTime(r.createdAt) },
-          {
-            label: 'Actions',
-            width: '200px',
-            cell: (r) => (
-              <span className="acts">
-                <button type="button" className="btn small" onClick={() => setOpen({ host: r.host })}>
-                  Modifier
-                </button>
-                <button type="button" className="btn small alert" onClick={() => setOpen({ host: r.host, drop: true })}>
-                  Oublier
-                </button>
-              </span>
-            ),
-          },
-        ]}
-      />
-      {open && (
-        <RegistryDialog
-          {...open}
-          onClose={() => setOpen(undefined)}
-          onDone={() => {
-            setOpen(undefined)
-            list.refetch()
-          }}
-        />
-      )}
-    </section>
-  )
-}
-
-function RegistryDialog({
-  host: known,
-  drop,
-  onClose,
-  onDone,
-}: {
-  host: string
-  drop?: boolean
-  onClose: () => void
-  onDone: () => void
-}) {
-  const [host, setHost] = useState(known)
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const run = useSensitive({
-    action: () =>
-      drop
-        ? unwrap(api.DELETE('/api/registries/{host}', { params: { path: { host } } }))
-        : unwrap(api.POST('/api/registries', { body: { host, username, password } })),
-    onDone,
-  })
-  return (
-    <Dialog
-      title={drop ? `Oublier ${known}` : known ? `Modifier ${known}` : 'Ajouter un registre'}
-      onClose={onClose}
-      onSubmit={run.submit}
-      actions={
-        <button type="submit" className={drop ? 'btn danger' : 'btn main'} disabled={run.pending}>
-          {drop ? 'Oublier le registre' : 'Enregistrer'}
-        </button>
-      }
-    >
-      {drop ? (
-        <p>
-          Les services déjà lancés continuent. Nexora ne pourra plus installer d’image privée venant de ce registre.
-        </p>
-      ) : (
-        <>
-          <Field
-            label="Adresse"
-            required
-            readOnly={!!known}
-            placeholder="ghcr.io"
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            hint="docker.io pour Docker Hub"
-          />
-          <Field
-            label="Identifiant"
-            required
-            autoComplete="off"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-          <Field
-            label="Mot de passe ou jeton"
-            type="password"
-            autoComplete="new-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            hint="Un jeton limité à la lecture suffit. Nexora le garde chiffré."
-          />
-        </>
-      )}
       {run.identity}
     </Dialog>
   )

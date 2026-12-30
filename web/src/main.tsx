@@ -21,6 +21,7 @@ import { Import } from './pages/Import'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
 import { Networks, Services, Stacks } from './pages/lists'
+import { Registries } from './pages/Registries'
 import { Secrets } from './pages/Secrets'
 import { Storage } from './pages/Storage'
 import { Shell } from './Shell'
@@ -87,6 +88,7 @@ const router = createRouter({
       page('/orchestrateurs', Orchestrators),
       page('/serveurs', Servers),
       page('/acces', Access),
+      page('/registres', Registries),
       page('/alertes', Alerts),
       page('/connexion', Account),
     ]),

@@ -588,7 +588,7 @@ func (r *Reader) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Ver
 		return none, err
 	}
 	var a registry.Answer
-	if err := r.outside(ctx, "versions", q, &a); err != nil {
+	if err := r.outside(ctx, "versions", 40*time.Second, q, &a); err != nil {
 		return none, err
 	}
 	if a.Refused != "" {
@@ -597,20 +597,32 @@ func (r *Reader) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Ver
 	return a.Versions, nil
 }
 
+// AskShelf interroge un registre enregistré.
+func (r *Reader) AskShelf(ctx context.Context, q core.ShelfQuery) (core.ShelfAnswer, error) {
+	var a core.ShelfAnswer
+	if err := r.outside(ctx, "registry", core.ShelfWait, q, &a); err != nil {
+		return a, err
+	}
+	if a.Refused != "" {
+		return a, core.Refusal(a.Refused)
+	}
+	return a, nil
+}
+
 // Post publie des messages sur Discord, et nulle part ailleurs.
 func (r *Reader) Post(ctx context.Context, p core.Post) (core.Posted, error) {
 	if !discord.Valid(p.Webhook) {
 		return core.Posted{}, core.Refusal("Cette adresse n'est pas celle d'un webhook Discord.")
 	}
 	var a core.Posted
-	err := r.outside(ctx, "discord", p, &a)
+	err := r.outside(ctx, "discord", 40*time.Second, p, &a)
 	return a, err
 }
 
 // outside confie une demande à un conteneur jetable qui a accès à Internet :
 // l'agent, qui commande Docker, n'y a lui-même aucun accès.
-func (r *Reader) outside(ctx context.Context, role string, question, answer any) error {
-	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+func (r *Reader) outside(ctx context.Context, role string, wait time.Duration, question, answer any) error {
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	image, err := r.ownImage(ctx)
 	if err != nil {

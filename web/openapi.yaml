@@ -772,6 +772,37 @@ components:
       required:
         - closed
       type: object
+    Flaw:
+      additionalProperties: false
+      properties:
+        fixed:
+          type: string
+        id:
+          type: string
+        installed:
+          type: string
+        link:
+          type: string
+        package:
+          type: string
+        severity:
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - severity
+        - package
+        - installed
+        - fixed
+        - title
+        - link
+      type: object
     HostUsage:
       additionalProperties: false
       properties:
@@ -1650,6 +1681,26 @@ components:
         - username
         - password
       type: object
+    RegistryShelf:
+      additionalProperties: false
+      properties:
+        notes:
+          items:
+            type: string
+          type: array
+        repos:
+          items:
+            $ref: "#/components/schemas/ShelfRepo"
+          type: array
+        rights:
+          items:
+            type: string
+          type: array
+      required:
+        - repos
+        - rights
+        - notes
+      type: object
     Relaunch:
       additionalProperties: false
       properties:
@@ -1763,6 +1814,64 @@ components:
         - done
         - failed
         - notes
+      type: object
+    Scan:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        critical:
+          format: int64
+          type: integer
+        ended:
+          type: boolean
+        fixable:
+          format: int64
+          type: integer
+        flaws:
+          items:
+            $ref: "#/components/schemas/Flaw"
+          type: array
+        high:
+          format: int64
+          type: integer
+        image:
+          type: string
+        known:
+          type: boolean
+        low:
+          format: int64
+          type: integer
+        medium:
+          format: int64
+          type: integer
+        system:
+          type: string
+      required:
+        - image
+        - at
+        - known
+        - critical
+        - high
+        - medium
+        - low
+        - fixable
+        - system
+        - ended
+        - flaws
+      type: object
+    ScanInBody:
+      additionalProperties: false
+      properties:
+        images:
+          items:
+            type: string
+          maxItems: 500
+          minItems: 1
+          type: array
+      required:
+        - images
       type: object
     Sealed:
       additionalProperties: false
@@ -2097,6 +2206,118 @@ components:
         - snapshots
         - size
       type: object
+    ShelfClean:
+      additionalProperties: false
+      properties:
+        host:
+          maxLength: 253
+          type: string
+        ids:
+          items:
+            type: string
+          maxItems: 400
+          minItems: 1
+          type: array
+        path:
+          maxLength: 300
+          minLength: 1
+          pattern: ^[a-z0-9]+([._/-]+[a-z0-9]+)*$
+          type: string
+      required:
+        - host
+        - path
+        - ids
+      type: object
+    ShelfPage:
+      additionalProperties: false
+      properties:
+        canDelete:
+          type: boolean
+        link:
+          type: string
+        note:
+          type: string
+        partial:
+          type: boolean
+        versions:
+          items:
+            $ref: "#/components/schemas/ShelfVersion"
+          type: array
+      required:
+        - versions
+        - canDelete
+        - partial
+        - note
+        - link
+      type: object
+    ShelfRepo:
+      additionalProperties: false
+      properties:
+        path:
+          type: string
+        private:
+          type: boolean
+        services:
+          items:
+            type: string
+          type: array
+        updated:
+          format: date-time
+          type: string
+        versions:
+          format: int64
+          type: integer
+      required:
+        - path
+        - private
+        - updated
+        - versions
+        - services
+      type: object
+    ShelfVersion:
+      additionalProperties: false
+      properties:
+        created:
+          format: date-time
+          type: string
+        digest:
+          type: string
+        former:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        parts:
+          items:
+            type: string
+          type: array
+        platforms:
+          items:
+            type: string
+          type: array
+        services:
+          items:
+            type: string
+          type: array
+        size:
+          format: int64
+          type: integer
+        tags:
+          items:
+            type: string
+          type: array
+      required:
+        - id
+        - tags
+        - digest
+        - created
+        - size
+        - platforms
+        - parts
+        - services
+        - former
+      type: object
     Snapshot:
       additionalProperties: false
       properties:
@@ -2132,6 +2353,33 @@ components:
         - path
         - text
         - masked
+      type: object
+    Status:
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+        image:
+          type: string
+        result:
+          $ref: "#/components/schemas/Scan"
+        services:
+          items:
+            type: string
+          type: array
+        state:
+          enum:
+            - never
+            - waiting
+            - running
+            - done
+            - failed
+          type: string
+      required:
+        - image
+        - services
+        - state
+        - error
       type: object
     Swarm:
       additionalProperties: false
@@ -3519,6 +3767,29 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Enregistrer l'accès à un registre privé
+  /api/registries/clean:
+    post:
+      operationId: shelf-clean
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShelfClean"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cleaned"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer d'anciennes versions d'une image
   /api/registries/{host}:
     delete:
       operationId: registry-delete
@@ -3539,6 +3810,100 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Oublier un registre privé
+  /api/registries/{host}/images:
+    get:
+      operationId: shelf
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryShelf"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Images d'un registre et droits du compte
+  /api/registries/{host}/versions:
+    get:
+      operationId: shelf-versions
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema:
+            maxLength: 253
+            type: string
+        - explode: false
+          in: query
+          name: path
+          required: true
+          schema:
+            maxLength: 300
+            minLength: 1
+            pattern: ^[a-z0-9]+([._/-]+[a-z0-9]+)*$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShelfPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Versions d'une image et services qui s'en servent
+  /api/scans:
+    get:
+      operationId: scans
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Status"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Failles connues des images en service
+    post:
+      operationId: scan-ask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanInBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Chercher les failles de ces images
   /api/secrets:
     post:
       operationId: secret-create

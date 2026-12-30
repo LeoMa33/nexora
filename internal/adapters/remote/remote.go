@@ -55,6 +55,8 @@ var (
 	_ core.LocalKeeper    = (*Client)(nil)
 	_ core.ClusterKeeper  = (*Client)(nil)
 	_ core.Cleaner        = (*Client)(nil)
+	_ core.ShelfKeeper    = (*Client)(nil)
+	_ core.Scanner        = (*Client)(nil)
 	_ core.FirewallKeeper = (*Client)(nil)
 )
 
@@ -253,6 +255,19 @@ func (c *Client) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Cre
 
 func (c *Client) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Versions, error) {
 	return send[core.Versions](ctx, c, http.MethodPost, "/v1/images/versions", q)
+}
+
+func (c *Client) AskShelf(ctx context.Context, q core.ShelfQuery) (core.ShelfAnswer, error) {
+	return send[core.ShelfAnswer](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/registry", q)
+}
+
+func (c *Client) Scan(ctx context.Context, o core.ScanOrder) (core.Scan, error) {
+	return send[core.Scan](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/scan", o)
+}
+
+func (c *Client) EndScans(ctx context.Context) error {
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/scan", struct{}{})
+	return err
 }
 
 func (c *Client) Restore(ctx context.Context, id string, o core.RestoreOrder) error {

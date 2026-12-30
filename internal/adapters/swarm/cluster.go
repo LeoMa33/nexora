@@ -23,6 +23,8 @@ import (
 var (
 	_ core.ClusterKeeper = (*Reader)(nil)
 	_ core.Cleaner       = (*Reader)(nil)
+	_ core.ShelfKeeper   = (*Reader)(nil)
+	_ core.Scanner       = (*Reader)(nil)
 )
 
 func (r *Reader) manager(ctx context.Context) (client.SystemInfoResult, error) {

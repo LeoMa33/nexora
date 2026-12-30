@@ -91,19 +91,25 @@ func (c composeProject) mounts(readOnly bool) []mount.Mount {
 	return out
 }
 
-// job est une commande lancée dans un conteneur jetable, sans réseau.
+// job est une commande lancée dans un conteneur jetable.
 type job struct {
-	entry  string // /nexora par défaut
-	args   []string
-	mounts []mount.Mount
-	stdin  string
-	docker bool // Compose a besoin de parler à Docker
+	image   string // celle de Nexora par défaut
+	entry   string // /nexora par défaut
+	args    []string
+	mounts  []mount.Mount
+	stdin   io.Reader
+	docker  bool   // Compose a besoin de parler à Docker
+	network string // aucun par défaut
+	memory  int64
+	env     []string
 }
 
 func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code int64, err error) {
-	image, err := r.ownImage(ctx)
-	if err != nil {
-		return "", "", 0, err
+	image := j.image
+	if image == "" {
+		if image, err = r.ownImage(ctx); err != nil {
+			return "", "", 0, err
+		}
 	}
 	conf := &container.Config{
 		Image: image, Cmd: j.args, User: "0:0", Labels: map[string]string{labelStack: ownStack},
@@ -115,7 +121,12 @@ func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code in
 		CapDrop: []string{"ALL"}, CapAdd: []string{"DAC_OVERRIDE", "CHOWN", "FOWNER"},
 		SecurityOpt: []string{"no-new-privileges"},
 		LogConfig:   container.LogConfig{Type: "none"},
+		Resources:   container.Resources{Memory: j.memory},
 	}
+	if j.network != "" {
+		host.NetworkMode = container.NetworkMode(j.network)
+	}
+	conf.Env = j.env
 	if j.entry != "" {
 		conf.Entrypoint = []string{j.entry}
 	}
@@ -144,8 +155,10 @@ func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code in
 	if _, err := r.docker.ContainerStart(ctx, made.ID, client.ContainerStartOptions{}); err != nil {
 		return "", "", 0, err
 	}
-	if _, err := io.WriteString(pipe.Conn, j.stdin); err != nil {
-		return "", "", 0, err
+	if j.stdin != nil {
+		if _, err := io.Copy(pipe.Conn, j.stdin); err != nil {
+			return "", "", 0, err
+		}
 	}
 	if err := pipe.CloseWrite(); err != nil {
 		return "", "", 0, err
@@ -171,7 +184,7 @@ func (r *Reader) runTool(ctx context.Context, c composeProject, at int, candidat
 	}
 	for i, p := range c.paths {
 		if candidate != "" && i == at {
-			p, j.stdin = "-", candidate
+			p, j.stdin = "-", strings.NewReader(candidate)
 		}
 		j.args = append(j.args, "-f", p)
 	}
@@ -319,7 +332,7 @@ func (r *Reader) writeCompose(ctx context.Context, c composeProject, at int, old
 	if err != nil {
 		return err
 	}
-	_, problems, code, err := r.job(ctx, job{args: []string{"compose-file", "write"}, mounts: c.mounts(false), stdin: string(b)})
+	_, problems, code, err := r.job(ctx, job{args: []string{"compose-file", "write"}, mounts: c.mounts(false), stdin: bytes.NewReader(b)})
 	if err != nil {
 		return err
 	}

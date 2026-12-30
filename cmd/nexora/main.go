@@ -27,6 +27,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/composefile"
 	"github.com/LeoMa33/nexora/internal/discord"
 	"github.com/LeoMa33/nexora/internal/firewall"
+	"github.com/LeoMa33/nexora/internal/flaws"
 	"github.com/LeoMa33/nexora/internal/gate"
 	"github.com/LeoMa33/nexora/internal/install"
 	"github.com/LeoMa33/nexora/internal/pki"
@@ -47,7 +48,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, relay, versions, vault, tidy, cluster-copy, compose-file, discord, host, firewall
+Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall
 `
 
 func main() {
@@ -107,6 +108,10 @@ func run(ctx context.Context, args []string) error {
 		return gate.Check(ctx, *dir, *port, *target)
 	case "versions":
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
+	case "registry":
+		return registry.ServeShelf(ctx, os.Stdin, os.Stdout)
+	case "flaws":
+		return flaws.Serve(args[1:], os.Stdin, os.Stdout)
 	case "vault":
 		return vault.Serve(ctx, os.Stdin, os.Stdout)
 	case "discord":
@@ -198,6 +203,8 @@ func runServer(ctx context.Context) error {
 	go alerts.Run(ctx)
 	backups := &backup.Keeper{Store: st, Seal: seal, Infra: infra, Record: accounts.Record, Alert: alerts.Backup}
 	go backups.Run(ctx)
+	scans := &flaws.Keeper{Store: st, Infra: infra}
+	go scans.Run(ctx)
 
 	var hosts []string
 	for h := range strings.SplitSeq(os.Getenv("NEXORA_HOSTS"), ",") {
@@ -205,7 +212,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: &registry.Book{Store: st, Seal: seal}, State: infra, Backups: backups, Flaws: scans, Alerts: alerts, Logos: &api.Logos{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

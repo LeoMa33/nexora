@@ -5,6 +5,7 @@ package registry
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,44 +83,88 @@ type session struct {
 }
 
 func (s *session) get(ctx context.Context, u *url.URL, into any) (string, error) {
+	res, err := s.send(ctx, http.MethodGet, u.String(), "")
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if err := s.judge(res); err != nil || into == nil {
+		return "", err
+	}
+	return res.Header.Get("Link"), json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(into)
+}
+
+// manifest lit le contenu d'une version et son empreinte.
+func (s *session) manifest(ctx context.Context, address string, into any) (string, error) {
+	res, err := s.send(ctx, http.MethodGet, address, manifestsOK)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if err := s.judge(res); err != nil {
+		return "", err
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(b)), json.Unmarshal(b, into)
+}
+
+func (s *session) delete(ctx context.Context, address string) (int, error) {
+	res, err := s.send(ctx, http.MethodDelete, address, "")
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	return res.StatusCode, nil
+}
+
+// send se connecte si le registre le demande, puis renvoie sa réponse.
+func (s *session) send(ctx context.Context, method, address, accept string) (*http.Response, error) {
 	for try := 0; ; try++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		req, err := http.NewRequestWithContext(ctx, method, address, nil)
 		if err != nil {
-			return "", err
+			return nil, err
+		}
+		if accept != "" {
+			req.Header.Set("Accept", accept)
 		}
 		if s.header != "" {
 			req.Header.Set("Authorization", s.header)
 		}
 		res, err := s.client.Do(req)
 		if err != nil {
-			return "", core.Refusal("Le registre " + u.Host + " ne répond pas. Vous pouvez écrire la version à la main.")
+			return nil, core.Refusal("Le registre " + req.URL.Host + " ne répond pas. Vous pouvez écrire la version à la main.")
 		}
-		if res.StatusCode == http.StatusUnauthorized && try == 0 {
-			challenge := res.Header.Get("WWW-Authenticate")
-			res.Body.Close()
-			if err := s.login(ctx, challenge); err != nil {
-				return "", err
-			}
-			continue
+		if res.StatusCode != http.StatusUnauthorized || try > 0 {
+			return res, nil
 		}
-		defer res.Body.Close()
-		switch res.StatusCode {
-		case http.StatusOK:
-			return res.Header.Get("Link"), json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(into)
-		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-			return "", s.denied()
-		case http.StatusTooManyRequests:
-			return "", core.Refusal("Le registre limite les demandes. Réessayez dans quelques minutes.")
+		challenge := res.Header.Get("WWW-Authenticate")
+		res.Body.Close()
+		if err := s.login(ctx, challenge); err != nil {
+			return nil, err
 		}
-		return "", core.Refusal("Le registre a répondu " + res.Status + ".")
 	}
+}
+
+func (s *session) judge(res *http.Response) error {
+	switch res.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return s.denied()
+	case http.StatusTooManyRequests:
+		return core.Refusal("Le registre limite les demandes. Réessayez dans quelques minutes.")
+	}
+	return core.Refusal("Le registre a répondu " + res.Status + ".")
 }
 
 func (s *session) denied() error {
 	if s.auth != nil {
 		return core.Refusal("Image introuvable, ou identifiants refusés par le registre.")
 	}
-	return core.Refusal("Image introuvable, ou privée. Pour une image privée, ajoutez son registre dans « Connexion ».")
+	return core.Refusal("Image introuvable, ou privée. Pour une image privée, ajoutez son registre sur la page « Registres ».")
 }
 
 var param = regexp.MustCompile(`([a-z]+)="([^"]*)"`)

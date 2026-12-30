@@ -19,6 +19,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/alert"
 	"github.com/LeoMa33/nexora/internal/auth"
 	"github.com/LeoMa33/nexora/internal/backup"
+	"github.com/LeoMa33/nexora/internal/flaws"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store/db"
@@ -37,6 +38,7 @@ type Server struct {
 	// Registries garde les accès aux registres privés.
 	Registries *registry.Book
 	Backups    *backup.Keeper
+	Flaws      *flaws.Keeper
 	Alerts     *alert.Keeper
 	Logos      *Logos
 	Web        fs.FS
@@ -90,6 +92,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.logoRoutes(api)
 	s.manageRoutes(api)
 	s.buildRoutes(api)
+	s.shelfRoutes(api)
 	return api
 }
 
