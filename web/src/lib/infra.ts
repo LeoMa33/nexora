@@ -128,6 +128,22 @@ export function namesOn(view: View, n: Network | undefined, joining: Service[], 
   return [...new Set(names)].filter((x) => x && x !== s.name)
 }
 
+/** Un réseau de `proxy` que `guest` peut rejoindre, pour ne pas relancer le reverse proxy. Le moins peuplé d'abord. */
+export function calmNetwork(view: View, proxy: Service, guest: Service): Network | undefined {
+  const crowd = (n: Network) => view.services.filter((s) => s.networks.includes(n.id)).length
+  return view.networks
+    .filter((n) => !isOwn(n) && !n.ingress && proxy.networks.includes(n.id) && !guest.networks.includes(n.id))
+    .filter((n) => joinable(n, guest) === '')
+    .sort((a, b) => crowd(a) - crowd(b))[0]
+}
+
+/** Nexora sait régler les domaines de Nginx Proxy Manager. */
+export const isNPM = (s: Service) => /nginx-proxy-manager/.test(s.image)
+
+/** Un certificat couvre un domaine, au besoin par un joker qui ne vaut que pour un niveau. */
+export const covers = (names: string[], domain: string) =>
+  names.some((n) => n === domain || (n.startsWith('*.') && domain.split('.').slice(1).join('.') === n.slice(2)))
+
 /** Un domaine tel quel, ou le port d'un flux. */
 export const entryLabel = (entry: string) => (entry.startsWith(':') ? `port ${entry.slice(1)}` : entry)
 

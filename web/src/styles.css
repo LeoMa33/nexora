@@ -1682,3 +1682,14 @@ input:read-only:not([type="checkbox"]) {
 .diff.full {
   max-height: none;
 }
+
+/* Domaines */
+.page > header > .acts {
+  margin-top: 14px;
+}
+dialog .pair {
+  align-items: start;
+}
+.narrow {
+  max-width: 460px;
+}

@@ -43,6 +43,7 @@ type Cluster interface {
 	core.Builder
 	core.Keeper
 	core.Importer
+	core.DomainKeeper
 }
 
 type Agent struct {
@@ -79,6 +80,10 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/stacks/{name}/file", a.stackFile)
 	mux.HandleFunc("POST /v1/import/plan", a.plan)
 	mux.HandleFunc("POST /v1/import", a.deploy)
+	mux.HandleFunc("POST /v1/npm/{id}/login", a.npmLogin)
+	mux.HandleFunc("POST /v1/npm/{id}/list", a.domains)
+	mux.HandleFunc("POST /v1/npm/{id}/add", a.addDomain)
+	mux.HandleFunc("POST /v1/npm/{id}/drop/{domain}", a.dropDomain)
 	return mux
 }
 
@@ -214,8 +219,12 @@ func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {
 // order lit une demande de modification et lui donne le temps d'aller au bout,
 // même si le navigateur se ferme.
 func order[T any](w http.ResponseWriter, r *http.Request, limit int64) (T, context.Context, context.CancelFunc, bool) {
+	return patient[T](w, r, limit, time.Minute)
+}
+
+func patient[T any](w http.ResponseWriter, r *http.Request, limit int64, wait time.Duration) (T, context.Context, context.CancelFunc, bool) {
 	var in T
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), wait)
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&in); err != nil {
 		respond(w, nil, core.Refusal("Demande illisible."))
 		return in, ctx, cancel, false
@@ -378,6 +387,46 @@ func (a *Agent) stackFile(w http.ResponseWriter, r *http.Request) {
 	respond(w, v, err)
 }
 
+func (a *Agent) npmLogin(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.NPMLogin](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.LoginNPM(ctx, r.PathValue("id"), in)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) domains(w http.ResponseWriter, r *http.Request) {
+	token, ctx, cancel, ok := order[string](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.Domains(ctx, r.PathValue("id"), token)
+		respond(w, v, err)
+	}
+}
+
+func (a *Agent) addDomain(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.DomainOrder](w, r, smallOrder, core.CertificateWait)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.AddDomain(ctx, r.PathValue("id"), in))
+	}
+}
+
+func (a *Agent) dropDomain(w http.ResponseWriter, r *http.Request) {
+	token, ctx, cancel, ok := order[string](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	id, err := strconv.Atoi(r.PathValue("domain"))
+	if err != nil {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.DropDomain(ctx, r.PathValue("id"), token, id))
+}
+
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.
 func lineSender(w http.ResponseWriter) func(any) error {
 	w.Header().Set("Content-Type", "application/x-ndjson")
@@ -397,6 +446,8 @@ func respond(w http.ResponseWriter, v any, err error) {
 	switch {
 	case errors.As(err, &refusal):
 		status = http.StatusUnprocessableEntity
+	case errors.Is(err, core.ErrLogin):
+		status = http.StatusUnauthorized
 	case errors.Is(err, core.ErrNotManager):
 		status = http.StatusConflict
 	case errors.Is(err, core.ErrNotFound):

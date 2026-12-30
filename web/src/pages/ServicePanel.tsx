@@ -8,6 +8,7 @@ import {
   entryLabel,
   groupServices,
   idleMembers,
+  isNPM,
   isOwn,
   MODES,
   portLabel,
@@ -165,6 +166,11 @@ export function ServicePanel({
       <Link to="/logs" search={{ service: s.id }} className="btn">
         Voir les logs
       </Link>
+      {!isOwn(s) && !isNPM(s) && view.services.some(isNPM) && (
+        <Link to="/domaines" search={{ service: s.id }} className="btn">
+          Publier sur un domaine
+        </Link>
+      )}
       <ServiceActions service={s} />
       <div className="pair">
         <section className="gauge">

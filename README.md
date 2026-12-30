@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête, gère leurs secrets et déploie vos fichiers Compose dans Swarm.
+Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête, gère leurs secrets, déploie vos fichiers Compose dans Swarm et publie vos services sur un domaine avec Nginx Proxy Manager.
 
 ## Installer
 
@@ -67,7 +67,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 | Service | Rôle | Accès |
 | --- | --- | --- |
-| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les services et les secrets. |
+| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les services, les secrets et les domaines de NPM. |
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
 | `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
 
@@ -79,6 +79,8 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Un appel trouvé dans la configuration mais impossible, faute de réseau commun, est tracé en tirets rouges avec une alerte. La fiche du service donne la raison. Un clic sur la ligne propose de créer le réseau manquant.
 - Pour relier deux services, tirez un trait de l'un à l'autre depuis le point bleu qui apparaît au survol. Nexora montre ce qui sera relancé, puis attend votre confirmation.
 - Pour relier un service à Nginx Proxy Manager, Nexora propose d'abord de le faire entrer dans un réseau où NPM est déjà : NPM n'est pas relancé.
+- La page « Domaines » crée et supprime des domaines dans Nginx Proxy Manager, avec un certificat existant, un nouveau certificat Let's Encrypt ou aucun. Si Let's Encrypt refuse, le domaine n'est pas créé.
+- Pour cela, Nexora se connecte avec un compte de NPM. Le mot de passe n'est pas gardé : il est échangé contre un accès temporaire, gardé en mémoire. L'agent parle à NPM depuis l'intérieur de son conteneur, le port 81 peut donc rester fermé.
 - Une relance Swarm démarre la nouvelle copie avant d'arrêter l'ancienne. Nexora garde l'ancien ordre, et annonce la coupure avant de confirmer, dans trois cas : une base de données, un port pris directement sur le serveur, un volume que deux copies partageraient. Ce dernier cas se force d'une case à cocher.
 - L'image de NPM ne dit pas à Swarm quand elle est prête. À la première relance, Nexora ajoute au service le contrôle de santé fourni par cette image.
 - Supprimer un service garde ses volumes. Pour un service Compose, Nexora supprime ses conteneurs.

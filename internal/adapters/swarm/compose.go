@@ -64,6 +64,7 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 	used := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
 		svc, src := mapCompose(id, node, groups[id], r.imageEnv(ctx, groups[id][0].Image), time.Now())
+		svc.Exposes = append([]int{}, r.image(ctx, groups[id][0].Image).ports...)
 		if c, ok := r.memory.get(recordKey(svc.Name, true)); ok {
 			now := func() facets {
 				joined := map[string]bool{}
@@ -121,6 +122,7 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 type imageInfo struct {
 	env    []string
 	health bool
+	ports  []int
 }
 
 func (r *Reader) image(ctx context.Context, image string) imageInfo {
@@ -136,6 +138,13 @@ func (r *Reader) image(ctx context.Context, image string) imageInfo {
 	}
 	if c := res.Config; c != nil {
 		info.env = c.Env
+		for p := range c.ExposedPorts {
+			number, proto, _ := strings.Cut(p, "/")
+			if n, err := strconv.Atoi(number); err == nil && (proto == "" || proto == "tcp") {
+				info.ports = append(info.ports, n)
+			}
+		}
+		slices.Sort(info.ports)
 		info.health = c.Healthcheck != nil && len(c.Healthcheck.Test) > 0 && c.Healthcheck.Test[0] != "NONE"
 	}
 	r.mu.Lock()

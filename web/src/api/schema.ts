@@ -328,6 +328,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/npm/{id}/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Domaines et certificats de NPM */
+        get: operations["npm-domains"];
+        put?: never;
+        /** Créer un domaine vers un service */
+        post: operations["npm-add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/npm/{id}/domains/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Supprimer un domaine */
+        delete: operations["npm-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/npm/{id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connecter Nexora à NPM */
+        post: operations["npm-login"];
+        /** Oublier l'accès à NPM */
+        delete: operations["npm-logout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registries": {
         parameters: {
             query?: never;
@@ -612,6 +665,11 @@ export interface components {
             name: string;
             stack: string;
         };
+        AccessList: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
         AccountInfo: {
             journal: components["schemas"]["JournalEntry"][];
             passkeys: components["schemas"]["PasskeyInfo"][];
@@ -626,6 +684,15 @@ export interface components {
             id: string;
             name?: string;
         };
+        Certificate: {
+            /** Format: date-time */
+            expires: string;
+            /** Format: int64 */
+            id: number;
+            label: string;
+            names: string[];
+            provider: string;
+        };
         Container: {
             image: string;
             name: string;
@@ -638,6 +705,20 @@ export interface components {
         Credentials: {
             digits: string;
             password: string;
+        };
+        Domain: {
+            /** Format: int64 */
+            certificate: number;
+            enabled: boolean;
+            error: string;
+            host: string;
+            /** Format: int64 */
+            id: number;
+            names: string[];
+            /** Format: int64 */
+            port: number;
+            scheme: string;
+            service: string;
         };
         Draft: {
             autoRollback: boolean;
@@ -870,6 +951,21 @@ export interface components {
             overlap?: string[];
             remove: string[];
         };
+        NewDomain: {
+            /**
+             * Format: int64
+             * @description 0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt
+             */
+            certificate: number;
+            /** Format: int64 */
+            list: number;
+            names: string[];
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            scheme: "http" | "https";
+            service: string;
+        };
         NewPassword: {
             password: string;
         };
@@ -938,6 +1034,20 @@ export interface components {
             /** Format: int64 */
             target: number;
         };
+        ProxyAccess: {
+            needCode: boolean;
+        };
+        ProxyDomains: {
+            certificates: components["schemas"]["Certificate"][];
+            connected: boolean;
+            domains: components["schemas"]["Domain"][];
+            lists: components["schemas"]["AccessList"][];
+        };
+        ProxyLogin: {
+            code?: string;
+            identity: string;
+            secret: string;
+        };
         RegistryLogin: {
             host: string;
             password: string;
@@ -985,6 +1095,7 @@ export interface components {
             desired: number;
             digest: string;
             env: components["schemas"]["EnvVar"][];
+            exposes: number[];
             id: string;
             image: string;
             issue: string;
@@ -1674,6 +1785,166 @@ export interface operations {
         };
     };
     "network-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyDomains"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDomain"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-drop": {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                domain: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxyLogin"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyAccess"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "npm-logout": {
         parameters: {
             query?: never;
             header?: never;

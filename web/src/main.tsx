@@ -11,6 +11,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, api, messageOf, unwrap } from './api/client'
 import { Account } from './pages/Account'
+import { Domains } from './pages/Domains'
 import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
 import { Import } from './pages/Import'
@@ -51,6 +52,12 @@ const service = createRoute({
     stack: text(s.stack),
   }),
 })
+const domains = createRoute({
+  getParentRoute: () => app,
+  path: '/domaines',
+  component: Domains,
+  validateSearch: (s: Record<string, unknown>): { service?: string } => ({ service: text(s.service) }),
+})
 const importing = createRoute({
   getParentRoute: () => app,
   path: '/import',
@@ -64,6 +71,7 @@ const router = createRouter({
       logs,
       service,
       importing,
+      domains,
       page('/services', Services),
       page('/stacks', Stacks),
       page('/reseaux', Networks),

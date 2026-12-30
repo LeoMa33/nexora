@@ -69,6 +69,7 @@ type Peer interface {
 	core.Builder
 	core.Keeper
 	core.Importer
+	core.DomainKeeper
 	Close()
 }
 
@@ -92,6 +93,9 @@ type Store struct {
 	subs     map[chan Event]struct{}
 	lastView []byte
 	kick     chan struct{}
+
+	directory []core.LinkSource
+	npm       map[string]string // accès temporaire à chaque NPM, jamais écrit sur disque
 }
 
 // Event est envoyé aux écrans ouverts. Name vaut « view » ou « metrics ».
@@ -103,7 +107,7 @@ type Event struct {
 func New(lookup func(context.Context) ([]string, error), dial func(string) Peer) *Store {
 	s := &Store{
 		lookup: lookup, dial: dial, peers: map[string]*peer{}, points: map[string][]Point{},
-		subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
+		subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1), npm: map[string]string{},
 	}
 	s.view = View{
 		Problem:       "Connexion à l'agent en cours.",
@@ -620,6 +624,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 				composed = composed || len(p.report.Compose.Services) > 0
 			}
 		}
+		s.directory = directory
 		if composed {
 			v.Orchestrators = append(v.Orchestrators, core.Orchestrator{
 				Kind: core.KindCompose, Name: "Docker Compose", Version: cluster.Orchestrator.Version,

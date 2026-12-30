@@ -73,6 +73,8 @@ type Service struct {
 	Previous string `json:"previous"`
 	// Relaunch dit ce que provoque une relance de ce service.
 	Relaunch RelaunchPlan `json:"relaunch"`
+	// Exposes liste les ports annoncés par l'image, si elle est connue ici.
+	Exposes []int `json:"exposes"`
 	// Lost liste les réglages de Nexora que le service n'a plus.
 	Lost      []Lost    `json:"lost"`
 	CreatedAt time.Time `json:"createdAt"`

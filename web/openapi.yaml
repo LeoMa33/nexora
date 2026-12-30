@@ -18,6 +18,18 @@ components:
         - image
         - at
       type: object
+    AccessList:
+      additionalProperties: false
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
     AccountInfo:
       additionalProperties: false
       properties:
@@ -62,6 +74,30 @@ components:
         - id
         - credential
       type: object
+    Certificate:
+      additionalProperties: false
+      properties:
+        expires:
+          format: date-time
+          type: string
+        id:
+          format: int64
+          type: integer
+        label:
+          type: string
+        names:
+          items:
+            type: string
+          type: array
+        provider:
+          type: string
+      required:
+        - id
+        - names
+        - label
+        - provider
+        - expires
+      type: object
     Container:
       additionalProperties: false
       properties:
@@ -99,6 +135,43 @@ components:
       required:
         - password
         - digits
+      type: object
+    Domain:
+      additionalProperties: false
+      properties:
+        certificate:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+        error:
+          type: string
+        host:
+          type: string
+        id:
+          format: int64
+          type: integer
+        names:
+          items:
+            type: string
+          type: array
+        port:
+          format: int64
+          type: integer
+        scheme:
+          type: string
+        service:
+          type: string
+      required:
+        - id
+        - names
+        - host
+        - port
+        - scheme
+        - certificate
+        - enabled
+        - error
+        - service
       type: object
     Draft:
       additionalProperties: false
@@ -748,6 +821,45 @@ components:
         - add
         - remove
       type: object
+    NewDomain:
+      additionalProperties: false
+      properties:
+        certificate:
+          description: "0 : sans HTTPS, -1 : nouveau certificat Let's Encrypt"
+          format: int64
+          minimum: -1
+          type: integer
+        list:
+          format: int64
+          minimum: 0
+          type: integer
+        names:
+          items:
+            type: string
+          maxItems: 20
+          minItems: 1
+          type: array
+        port:
+          format: int64
+          maximum: 65535
+          minimum: 1
+          type: integer
+        scheme:
+          enum:
+            - http
+            - https
+          type: string
+        service:
+          pattern: ^[a-z0-9]{10,64}$
+          type: string
+      required:
+        - service
+        - names
+        - port
+        - scheme
+        - certificate
+        - list
+      type: object
     NewPassword:
       additionalProperties: false
       properties:
@@ -927,6 +1039,55 @@ components:
         - address
         - local
       type: object
+    ProxyAccess:
+      additionalProperties: false
+      properties:
+        needCode:
+          type: boolean
+      required:
+        - needCode
+      type: object
+    ProxyDomains:
+      additionalProperties: false
+      properties:
+        certificates:
+          items:
+            $ref: "#/components/schemas/Certificate"
+          type: array
+        connected:
+          type: boolean
+        domains:
+          items:
+            $ref: "#/components/schemas/Domain"
+          type: array
+        lists:
+          items:
+            $ref: "#/components/schemas/AccessList"
+          type: array
+      required:
+        - connected
+        - domains
+        - certificates
+        - lists
+      type: object
+    ProxyLogin:
+      additionalProperties: false
+      properties:
+        code:
+          maxLength: 12
+          type: string
+        identity:
+          maxLength: 200
+          minLength: 1
+          type: string
+        secret:
+          maxLength: 500
+          minLength: 1
+          type: string
+      required:
+        - identity
+        - secret
+      type: object
     RegistryLogin:
       additionalProperties: false
       properties:
@@ -1076,6 +1237,11 @@ components:
           items:
             $ref: "#/components/schemas/EnvVar"
           type: array
+        exposes:
+          items:
+            format: int64
+            type: integer
+          type: array
         id:
           type: string
         image:
@@ -1166,6 +1332,7 @@ components:
         - tasks
         - previous
         - relaunch
+        - exposes
         - lost
         - createdAt
         - updatedAt
@@ -1814,6 +1981,137 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Supprimer un réseau inutilisé
+  /api/npm/{id}/domains:
+    get:
+      operationId: npm-domains
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxyDomains"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Domaines et certificats de NPM
+    post:
+      operationId: npm-add
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewDomain"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Créer un domaine vers un service
+  /api/npm/{id}/domains/{domain}:
+    delete:
+      operationId: npm-drop
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - in: path
+          name: domain
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: name
+          schema:
+            maxLength: 300
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer un domaine
+  /api/npm/{id}/login:
+    delete:
+      operationId: npm-logout
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Oublier l'accès à NPM
+    post:
+      operationId: npm-login
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxyLogin"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxyAccess"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Connecter Nexora à NPM
   /api/registries:
     get:
       operationId: registries

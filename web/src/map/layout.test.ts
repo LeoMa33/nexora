@@ -27,6 +27,7 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   tasks: [],
   previous: '',
   lost: [],
+  exposes: [],
   relaunch: { mode: 'brief', reason: '', optional: false },
   createdAt: '',
   updatedAt: '',

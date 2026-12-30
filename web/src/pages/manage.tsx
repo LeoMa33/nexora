@@ -15,7 +15,7 @@ type Change = {
   overlap: string[]
 }
 
-async function send(view: View, c: Change) {
+export async function send(view: View, c: Change) {
   const target = view.networks.find((n) => n.id === c.network)
   const res = await unwrap(
     api.POST('/api/networks', {
@@ -89,7 +89,7 @@ export function RelaunchNote({
 }
 
 /** Ce que le changement provoque, dit avant de l'appliquer. */
-function Effects({ add, remove, overlap }: { add: Service[]; remove: Service[]; overlap: Overlap }) {
+export function Effects({ add, remove, overlap }: { add: Service[]; remove: Service[]; overlap: Overlap }) {
   const all = [...add, ...remove]
   if (all.length === 0) return null
   const swarm = all.filter((s) => s.orchestrator === 'swarm')

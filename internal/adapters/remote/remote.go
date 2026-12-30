@@ -26,17 +26,21 @@ const silence = 40 * time.Second
 type Client struct {
 	addr string
 	http *http.Client
+	slow *http.Client // pour ce qui dépend d'un service extérieur
 }
 
 func New(addr string, conf *tls.Config) *Client {
-	return &Client{addr: addr, http: &http.Client{Transport: &http.Transport{
+	transport := &http.Transport{
 		TLSClientConfig:       conf,
 		DialContext:           (&net.Dialer{Timeout: 4 * time.Second}).DialContext,
 		TLSHandshakeTimeout:   4 * time.Second,
 		ResponseHeaderTimeout: 65 * time.Second,
 		MaxIdleConnsPerHost:   4,
 		IdleConnTimeout:       time.Minute,
-	}}}
+	}
+	patient := transport.Clone()
+	patient.ResponseHeaderTimeout = core.CertificateWait + 5*time.Second
+	return &Client{addr: addr, http: &http.Client{Transport: transport}, slow: &http.Client{Transport: patient}}
 }
 
 var (
@@ -46,10 +50,11 @@ var (
 	_ core.Builder       = (*Client)(nil)
 	_ core.Keeper        = (*Client)(nil)
 	_ core.Importer      = (*Client)(nil)
+	_ core.DomainKeeper  = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
-func (c *Client) Close() { c.http.CloseIdleConnections() }
+func (c *Client) Close() { c.http.CloseIdleConnections(); c.slow.CloseIdleConnections() }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values) (*http.Response, error) {
 	return c.call(ctx, http.MethodGet, path, q, nil)
@@ -70,6 +75,8 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
+	case http.StatusUnauthorized:
+		return nil, core.ErrLogin
 	case http.StatusConflict:
 		return nil, core.ErrNotManager
 	case http.StatusNotFound:
@@ -201,6 +208,28 @@ func (c *Client) PlanImport(ctx context.Context, o core.ImportOrder) (core.Impor
 
 func (c *Client) Import(ctx context.Context, o core.ImportOrder) (core.ImportResult, error) {
 	return send[core.ImportResult](ctx, c, http.MethodPost, "/v1/import", o)
+}
+
+func npmPath(service, rest string) string {
+	return "/v1/npm/" + url.PathEscape(service) + "/" + rest
+}
+
+func (c *Client) LoginNPM(ctx context.Context, service string, l core.NPMLogin) (core.NPMAccess, error) {
+	return send[core.NPMAccess](ctx, c, http.MethodPost, npmPath(service, "login"), l)
+}
+
+func (c *Client) Domains(ctx context.Context, service, token string) (core.NPMState, error) {
+	return send[core.NPMState](ctx, c, http.MethodPost, npmPath(service, "list"), token)
+}
+
+func (c *Client) AddDomain(ctx context.Context, service string, o core.DomainOrder) error {
+	_, err := send[struct{}](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, npmPath(service, "add"), o)
+	return err
+}
+
+func (c *Client) DropDomain(ctx context.Context, service, token string, id int) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, npmPath(service, "drop/"+strconv.Itoa(id)), token)
+	return err
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {
