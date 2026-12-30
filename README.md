@@ -80,7 +80,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Une ligne de réseau devient pointillée vers un service dont Nexora ne repère aucun usage, ni dans les variables ni dans NPM. Ce n'est pas une erreur : un appel réglé dans l'application elle-même reste invisible.
 - Les redirections de Nginx Proxy Manager sont lues dans ses fichiers, sans identifiant. Seuls les domaines, les adresses et les ports quittent l'agent. NPM doit tourner dans Swarm ou Compose.
 - Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.
-- Les liens de la carte sont déduits des variables d'environnement et des ports publiés. Ils ne mesurent pas le trafic réel.
+- Les liens de la carte sont déduits des variables d'environnement, de NPM et des ports publiés. Ils ne mesurent pas le trafic réel.
 
 ## Développer
 
