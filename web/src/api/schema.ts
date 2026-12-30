@@ -347,6 +347,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/logos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Logos choisis, par service */
+        get: operations["logos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logos/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choisir le logo d'un service */
+        put: operations["logo-set"];
+        post?: never;
+        /** Remettre le logo d'origine d'un service */
+        delete: operations["logo-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logout": {
         parameters: {
             query?: never;
@@ -1073,6 +1108,9 @@ export interface components {
             state: "running" | "done" | "failed";
             to: string;
         };
+        LogoEdit: {
+            image: string;
+        };
         Lost: {
             conflict: boolean;
             drop: boolean;
@@ -1249,6 +1287,12 @@ export interface components {
             optional: boolean;
             reason: string;
         };
+        Release: {
+            /** Format: date-time */
+            at: string;
+            digest: string;
+            image: string;
+        };
         Report: {
             hasKey: boolean;
             last?: components["schemas"]["Run"];
@@ -1318,6 +1362,7 @@ export interface components {
             ports: components["schemas"]["Port"][];
             previous: string;
             relaunch: components["schemas"]["RelaunchPlan"];
+            releases: components["schemas"]["Release"][];
             /** Format: int64 */
             running: number;
             secrets: components["schemas"]["FileRef"][];
@@ -2146,6 +2191,99 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Ceremony"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    logos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "logo-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogoEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "logo-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

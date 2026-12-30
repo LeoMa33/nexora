@@ -9,7 +9,7 @@ const route = getRouteApi('/app/logs')
 const KEEP = 3000
 type Line = LogLine & { key: number }
 
-function useLogs(service: string | undefined) {
+export function useLogs(service: string | undefined, tail = 400) {
   const [lines, setLines] = useState<Line[]>([])
   const [status, setStatus] = useState<'attente' | 'ouvert' | string>('attente')
   useEffect(() => {
@@ -17,7 +17,7 @@ function useLogs(service: string | undefined) {
     setStatus('attente')
     if (!service) return
     let key = 0
-    const source = new EventSource(`/api/services/${service}/logs?tail=400`)
+    const source = new EventSource(`/api/services/${service}/logs?tail=${tail}`)
     // Après une coupure, le serveur renvoie les dernières lignes : repartir de zéro évite les doublons.
     source.addEventListener('open', () => {
       setLines([])
@@ -33,7 +33,7 @@ function useLogs(service: string | undefined) {
     })
     source.onerror = () => setStatus('attente')
     return () => source.close()
-  }, [service])
+  }, [service, tail])
   return { lines, status }
 }
 

@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
-import { api, type Point, type Service, unwrap, type View } from '../api/client'
+import { type ReactNode, useMemo, useState } from 'react'
+import { api, messageOf, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
-import { ago, bytes, percent } from '../lib/format'
+import { useChooseLogo, useLogos } from '../lib/chosen'
+import { adviceFor, changesOf, type Draft, type Form, splitImage, toDraft, toForm } from '../lib/draft'
+import { ago, bytes, known, percent, plural, time } from '../lib/format'
 import {
   entryLabel,
   groupNetworks,
@@ -17,9 +19,11 @@ import {
   TOOLS,
 } from '../lib/infra'
 import { Icon } from '../ui/Icon'
-import { Dot, ServiceLogo, Spark, StateText } from '../ui/parts'
+import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
+import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
 import { lostLabel, RestoreDialog } from './keep'
-import { type Pair, ServiceActions } from './manage'
+import { useLogs } from './Logs'
+import { ActionDialog, type Pair, ServiceActions } from './manage'
 
 const TASKS: Record<string, string> = {
   running: 'en marche',
@@ -39,16 +43,91 @@ const TASKS: Record<string, string> = {
   orphaned: 'perdue',
 }
 
-function Section({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'orch'
+
+/**
+ * Les réglages d'un service Swarm, modifiables depuis sa fiche. Rien ne part
+ * avant l'aperçu : les modifications s'accumulent ici, d'une rubrique à l'autre.
+ */
+function useEditing(s: Service, view: View) {
+  const allowed = s.orchestrator === 'swarm' && !isOwn(s)
+  const draft = useQuery({
+    queryKey: ['draft', s.id, s.updatedAt],
+    enabled: allowed,
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: () => unwrap(api.GET('/api/services/{id}/draft', { params: { path: { id: s.id } } })),
+  })
+  const clean = useMemo(() => draft.data && { start: draft.data, form: toForm(draft.data) }, [draft.data])
+  const [touched, setTouched] = useState<{ start: Draft; form: Form }>()
+  const now = touched ?? clean
+  const setForm = (change: (f: Form) => Form) =>
+    setTouched((t) => {
+      const from = t ?? clean
+      return from && { start: from.start, form: change(from.form) }
+    })
+  const name = (id: string) => view.networks.find((n) => n.id === id)?.name ?? id
+  return {
+    allowed,
+    form: now?.form,
+    start: now?.start,
+    set: (part: Partial<Form>) => setForm((f) => ({ ...f, ...part })),
+    setForm,
+    touched: touched !== undefined,
+    changes: touched ? changesOf(touched.start, toDraft(touched.form), name) : [],
+    reset: () => setTouched(undefined),
+  }
+}
+
+function LogoPicker({ service: s }: { service: Service }) {
+  const chosen = useLogos().data?.[s.name]
+  const change = useChooseLogo(s.name)
   return (
-    <details>
-      <summary>
-        <b>{title}</b>
-        <span>{summary}</span>
-        <Icon name="chevron" />
-      </summary>
-      <div>{children}</div>
-    </details>
+    <div className="logo-pick">
+      <ServiceLogo service={s} size={56} />
+      <label className="btn small">
+        {change.isPending ? 'Envoi' : 'Changer le logo'}
+        <input
+          type="file"
+          accept=".svg,.png,.webp,image/svg+xml,image/png,image/webp"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) change.mutate(file)
+            e.target.value = ''
+          }}
+        />
+      </label>
+      {chosen && (
+        <button type="button" className="btn small" onClick={() => change.mutate(undefined)}>
+          Remettre l’original
+        </button>
+      )}
+      <small className="mute">SVG, PNG ou WebP. Il sert dans Nexora, sans relancer le service.</small>
+      <Failure>{change.isError && messageOf(change.error)}</Failure>
+    </div>
+  )
+}
+
+/** Les dernières lignes, lues seulement quand la rubrique est ouverte. */
+function LastLogs({ service }: { service: Service }) {
+  const { lines, status } = useLogs(service.id, 12)
+  const last = [...lines].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.key - b.key)).slice(-12)
+  return (
+    <>
+      <div className="tail mono">
+        {last.map((l) => (
+          <p key={l.key} className={l.stream === 'stderr' ? 'err' : undefined}>
+            <time>{known(l.at) ? time(new Date(l.at)) : ''}</time> {l.text}
+          </p>
+        ))}
+        {last.length === 0 && (
+          <p className="mute">{status === 'ouvert' ? 'Ce service n’a encore rien écrit.' : 'Lecture des logs.'}</p>
+        )}
+      </div>
+      <Link to="/logs" search={{ service: service.id }} className="btn">
+        Suivre tous les logs
+      </Link>
+    </>
   )
 }
 
@@ -69,6 +148,11 @@ export function ServicePanel({
 }) {
   const usage = useLive((l) => l.metrics?.services[s.id])
   const [restoring, setRestoring] = useState(false)
+  const [open, setOpen] = useState<Part>()
+  const [review, setReview] = useState(false)
+  const [rolling, setRolling] = useState(false)
+  const edit = useEditing(s, view)
+  const { form, start, set } = edit
   const history = useQuery({
     queryKey: ['history', s.id],
     queryFn: () => unwrap(api.GET('/api/services/{id}/history', { params: { path: { id: s.id } } })),
@@ -114,6 +198,27 @@ export function ServicePanel({
         )
       })
     )
+
+  const hosts = [...new Set(s.tasks.filter((t) => t.state === 'running').map((t) => nodeName(t.nodeId)))]
+  const advice = form ? adviceFor(form, view) : []
+  const file = !isOwn(s) && s.orchestrator === 'compose' && (
+    <p className="mute">Un service Compose se règle dans son fichier. Nexora ne le modifie pas.</p>
+  )
+  // La rubrique peut être sous le bas de la fiche : l'amener à l'écran.
+  const reveal = (id: Part) => {
+    setOpen(id)
+    requestAnimationFrame(() => document.getElementById(`part-${id}`)?.scrollIntoView({ behavior: 'smooth' }))
+  }
+  const part = (id: Part, title: string, summary: string, children: ReactNode) => (
+    <div id={`part-${id}`} className={`part${open === id ? ' open' : ''}`}>
+      <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>
+        <b>{title}</b>
+        <span>{summary}</span>
+        <Icon name="chevron" />
+      </button>
+      {open === id && <div>{children}</div>}
+    </div>
+  )
 
   return (
     <aside className="panel" aria-label={`Fiche de ${s.name}`}>
@@ -178,15 +283,22 @@ export function ServicePanel({
         </div>
       )}
       {restoring && <RestoreDialog services={[s]} onClose={() => setRestoring(false)} />}
-      <Link to="/logs" search={{ service: s.id }} className="btn">
-        Voir les logs
-      </Link>
-      {!isOwn(s) && !isNPM(s) && view.services.some(isNPM) && (
-        <Link to="/domaines" search={{ service: s.id }} className="btn">
-          Publier sur un domaine
-        </Link>
+      <ServiceActions
+        service={s}
+        onLink={() => onLink({ from: s.id })}
+        onUpdate={edit.allowed ? () => reveal('ver') : undefined}
+      >
+        {!isNPM(s) && view.services.some(isNPM) && (
+          <Link to="/domaines" search={{ service: s.id }} className="btn small">
+            Publier
+          </Link>
+        )}
+      </ServiceActions>
+      {isOwn(s) && (
+        <p className="mute">
+          Ce service fait marcher Nexora. Il ne se modifie pas d’ici, pour ne pas vous couper l’accès.
+        </p>
       )}
-      <ServiceActions service={s} />
       <div className="pair">
         <section className="gauge">
           <span>Processeur</span>
@@ -203,11 +315,40 @@ export function ServicePanel({
           />
         </section>
       </div>
+      <div className="stepper">
+        <h3>{MODES[s.mode] ?? s.mode}</h3>
+        {form?.mode === 'replicated' && (
+          <button
+            type="button"
+            className="btn small"
+            aria-label="Une réplique de moins"
+            disabled={form.replicas === 0}
+            onClick={() => set({ replicas: form.replicas - 1 })}
+          >
+            −
+          </button>
+        )}
+        <b>
+          {s.running} sur {form?.mode === 'replicated' ? form.replicas : s.desired}
+        </b>
+        {form?.mode === 'replicated' && (
+          <button
+            type="button"
+            className="btn small"
+            aria-label="Une réplique de plus"
+            onClick={() => set({ replicas: form.replicas + 1 })}
+          >
+            +
+          </button>
+        )}
+      </div>
       <dl>
-        <dt>{MODES[s.mode] ?? s.mode}</dt>
-        <dd>
-          {s.running} sur {s.desired}
-        </dd>
+        {hosts.length > 0 && (
+          <>
+            <dt>Serveur</dt>
+            <dd>{hosts.join(', ')}</dd>
+          </>
+        )}
         <dt>{s.orchestrator === 'compose' ? 'Projet' : 'Stack'}</dt>
         <dd>
           {s.stack ? (
@@ -220,18 +361,12 @@ export function ServicePanel({
         </dd>
         <dt>Image</dt>
         <dd className="mono">{s.image}</dd>
-        {domains.length > 0 && (
-          <>
-            <dt>Exposé par NPM</dt>
-            <dd>{domains.map(entryLabel).join(', ')}</dd>
-          </>
-        )}
         <dt>Modifié</dt>
         <dd>{ago(s.updatedAt)}</dd>
       </dl>
       <div className="pair">
         <section>
-          <h3>Appelé par</h3>
+          <h3>Reçoit de</h3>
           {list(callers, 'from')}
         </section>
         <section>
@@ -239,83 +374,280 @@ export function ServicePanel({
           {list(calls, 'to')}
         </section>
       </div>
-      <div className="sections">
-        <Section title="Répliques" summary={`${s.tasks.length} au total`}>
-          {s.tasks.map((t) => (
-            <p key={t.id} className="row">
-              <span>
-                {TASKS[t.state] ?? t.state} sur {nodeName(t.nodeId)}
-                {t.error && <small className="bad">{t.error}</small>}
-              </span>
-              <span className="mute">{ago(t.since)}</span>
-            </p>
+      {advice.length > 0 && (
+        <section className="tips">
+          <h3>{advice.length > 1 ? 'Conseils' : 'Conseil'}</h3>
+          {advice.map((a) => (
+            <details key={a.id} className={`advice ${a.tone}`}>
+              <summary>
+                <b>{a.title}</b>
+                <Icon name="chevron" />
+              </summary>
+              <p>{a.text}</p>
+              {a.fix && (
+                <button type="button" className="btn small" onClick={() => a.fix && edit.setForm(a.fix.apply)}>
+                  {a.fix.label}
+                </button>
+              )}
+            </details>
           ))}
-          {s.tasks.length === 0 && <p className="mute">Aucune réplique.</p>}
-        </Section>
-        <Section title="Ports" summary={published(s).map(portLabel).join(', ') || 'aucun port ouvert'}>
-          {s.ports.map((p) => (
-            <p key={`${p.address}${p.published}${p.protocol}${p.target}`} className="row">
-              <span className="mono">
-                {p.address && `${p.address}:`}
-                {p.published || 'aucun'} vers {p.target}
-              </span>
-              <span className="mute">
-                {p.protocol}, {p.local ? 'serveur seul' : p.mode === 'host' ? 'direct' : 'tous les serveurs'}
-              </span>
-            </p>
-          ))}
-          {s.ports.length === 0 && <p className="mute">Ce service n’est joignable que par ses réseaux internes.</p>}
-        </Section>
-        <Section title="Variables" summary={s.env.length ? String(s.env.length) : 'aucune'}>
-          {s.env.map((e) => (
-            <p key={e.name} className="var mono">
-              <span>{e.name}</span>
-              {e.hidden ? <em>valeur masquée</em> : <span className="mute">{e.value || 'vide'}</span>}
-            </p>
-          ))}
-          {s.env.some((e) => e.hidden) && (
-            <p className="mute small">
-              Une valeur qui ressemble à un secret n’est jamais envoyée à Nexora. Un secret Swarm la protégerait mieux
-              qu’une variable.
-            </p>
-          )}
-        </Section>
-        <Section title="Volumes" summary={s.mounts.length ? String(s.mounts.length) : 'aucun'}>
-          {s.mounts.map((m) => (
-            <p key={m.target} className="var mono">
-              <span>{m.target}</span>
-              <span className="mute">
-                {m.source || 'volume anonyme'}
-                {m.readOnly && ', lecture seule'}
-              </span>
-            </p>
-          ))}
-        </Section>
-        <Section
-          title="Secrets et fichiers"
-          summary={s.secrets.length + s.configs.length ? String(s.secrets.length + s.configs.length) : 'aucun'}
-        >
-          {[...s.secrets, ...s.configs].map((f) => (
-            <p key={f.name + f.path} className="var mono">
-              <span>{f.name}</span>
-              <span className="mute">{f.path}</span>
-            </p>
-          ))}
-        </Section>
-        <Section title="Réseaux" summary={networks.length ? String(networks.length) : 'aucun'}>
-          {networks.map((n) => (
-            <p key={n} className="row">
-              <span>{n}</span>
-              {unused.has(n) && <span className="warn">aucun usage repéré</span>}
-            </p>
-          ))}
-          {!isOwn(s) && (
-            <button type="button" className="btn small" onClick={() => onLink({ from: s.id })}>
-              Relier à un autre service
+        </section>
+      )}
+      <form
+        className="sections"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setReview(true)
+        }}
+      >
+        {part(
+          'acces',
+          'Accès',
+          [domains.map(entryLabel).join(', '), published(s).map(portLabel).join(', ')].filter(Boolean).join(', ') ||
+            'interne seulement',
+          <>
+            {domains.length > 0 && (
+              <>
+                <h3>Domaines</h3>
+                {view.links
+                  .filter((l) => l.to === s.id && l.entries.length > 0)
+                  .map((l) => (
+                    <div key={l.from} className="entry">
+                      <span>
+                        {l.entries.map(entryLabel).join(', ')}
+                        <small className="mute">vers le port {l.port || 'inconnu'}</small>
+                      </span>
+                      <button type="button" className="btn small" onClick={() => onEdge(`${l.from}>${l.to}`)}>
+                        Modifier
+                      </button>
+                    </div>
+                  ))}
+              </>
+            )}
+            {form ? (
+              <Ports form={form} set={set} view={view} own={s.id} />
+            ) : (
+              <>
+                {s.ports.map((p) => (
+                  <p key={`${p.address}${p.published}${p.protocol}${p.target}`} className="row">
+                    <span className="mono">
+                      {p.address && `${p.address}:`}
+                      {p.published || 'aucun'} vers {p.target}
+                    </span>
+                    <span className="mute">
+                      {p.protocol}, {p.local ? 'serveur seul' : p.mode === 'host' ? 'direct' : 'tous les serveurs'}
+                    </span>
+                  </p>
+                ))}
+                {s.ports.length === 0 && (
+                  <p className="mute">Ce service n’est joignable que par ses réseaux internes.</p>
+                )}
+                {file}
+              </>
+            )}
+          </>,
+        )}
+        {part(
+          'env',
+          'Variables',
+          s.env.length ? String(s.env.length) : 'aucune',
+          form ? (
+            <Variables form={form} set={set} />
+          ) : (
+            <>
+              {s.env.map((e) => (
+                <p key={e.name} className="var mono">
+                  <span>{e.name}</span>
+                  {e.hidden ? <em>valeur masquée</em> : <span className="mute">{e.value || 'vide'}</span>}
+                </p>
+              ))}
+              {file}
+            </>
+          ),
+        )}
+        {part(
+          'vol',
+          'Volumes',
+          s.mounts.length ? String(s.mounts.length) : 'aucun',
+          form ? (
+            <Volumes form={form} set={set} view={view} />
+          ) : (
+            <>
+              {s.mounts.map((m) => (
+                <p key={m.target} className="var mono">
+                  <span>{m.target}</span>
+                  <span className="mute">
+                    {m.source || 'volume anonyme'}
+                    {m.readOnly && ', lecture seule'}
+                  </span>
+                </p>
+              ))}
+              {file}
+            </>
+          ),
+        )}
+        {part(
+          'ver',
+          'Versions',
+          splitImage(s.image).tag || 'latest',
+          <>
+            {form && (
+              <>
+                <VersionPicker form={form} set={set} />
+                <label className="check">
+                  <input type="checkbox" checked={form.refresh} onChange={(e) => set({ refresh: e.target.checked })} />
+                  Reprendre la dernière image publiée sous cette version
+                </label>
+              </>
+            )}
+            {s.releases.length > 0 && <h3>Historique</h3>}
+            {s.releases.map((r, i) => {
+              const exact = r.digest ? `${r.image}@${r.digest}` : r.image
+              return (
+                <div key={exact} className="entry">
+                  <span>
+                    <b className="mono">{splitImage(r.image).tag || 'latest'}</b>
+                    <small className="mute">
+                      {i === 0 ? 'en service' : 'utilisée'} depuis {ago(r.at)}
+                      {splitImage(r.image).repo !== splitImage(s.image).repo && `, ${splitImage(r.image).repo}`}
+                    </small>
+                  </span>
+                  {i > 0 && form && (
+                    <button
+                      type="button"
+                      className="btn small"
+                      disabled={form.image === exact}
+                      onClick={() => set({ image: exact, refresh: false })}
+                    >
+                      {form.image === exact ? 'Choisie' : 'Revenir à cette version'}
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+            {form && s.releases.length < 2 && (
+              <p className="mute">Nexora retient les 10 dernières versions à partir de maintenant.</p>
+            )}
+            {form && s.previous && (
+              <button type="button" className="btn small" onClick={() => setRolling(true)}>
+                Remettre tous les réglages d’avant
+              </button>
+            )}
+            {form ? <p className="mute">Revenir en arrière change l’application, pas ses données.</p> : file}
+          </>,
+        )}
+        {part(
+          'regl',
+          'Réglages',
+          s.limits.memoryBytes ? `${bytes(s.limits.memoryBytes)} au plus` : 'mémoire sans limite',
+          form && start ? (
+            <>
+              <LogoPicker service={s} />
+              <Running key={start.version} form={form} set={set} start={start} />
+              <Link to="/service" search={{ id: s.id }} className="link">
+                Tous les réglages sur une page
+              </Link>
+            </>
+          ) : (
+            <>
+              <LogoPicker service={s} />
+              {file}
+            </>
+          ),
+        )}
+        {part(
+          'secrets',
+          'Secrets et fichiers',
+          s.secrets.length + s.configs.length ? String(s.secrets.length + s.configs.length) : 'aucun',
+          <>
+            {[...s.secrets, ...s.configs].map((f) => (
+              <p key={f.name + f.path} className="var mono">
+                <span>{f.name}</span>
+                <span className="mute">{f.path}</span>
+              </p>
+            ))}
+            {form && (
+              <Link to="/service" search={{ id: s.id }} className="btn small">
+                Ajouter ou retirer un secret
+              </Link>
+            )}
+          </>,
+        )}
+        {part(
+          'nets',
+          'Réseaux',
+          networks.length ? String(networks.length) : 'aucun',
+          <>
+            {networks.map((n) => (
+              <p key={n} className="row">
+                <span>{n}</span>
+                {unused.has(n) && <span className="warn">aucun usage repéré</span>}
+              </p>
+            ))}
+            {!isOwn(s) && (
+              <button type="button" className="btn small" onClick={() => onLink({ from: s.id })}>
+                Relier à un autre service
+              </button>
+            )}
+          </>,
+        )}
+        {part('logs', 'Logs', 'dernières lignes', <LastLogs service={s} />)}
+        {part(
+          'orch',
+          TOOLS[s.orchestrator].name,
+          s.constraints.length ? plural(s.constraints.length, 'contrainte') : 'répliques et placement',
+          <>
+            {start && (
+              <dl>
+                <dt>Placement</dt>
+                <dd>{s.constraints.join(', ') || 'au choix de Swarm'}</dd>
+                <dt>Mise à jour</dt>
+                <dd>{start.startFirst ? 'la nouvelle copie démarre d’abord' : 'l’ancienne copie s’arrête d’abord'}</dd>
+                <dt>En cas d’échec</dt>
+                <dd>{start.autoRollback ? 'retour à la version précédente' : 'la mise à jour s’arrête'}</dd>
+              </dl>
+            )}
+            {s.tasks.map((t) => (
+              <p key={t.id} className="row">
+                <span>
+                  {TASKS[t.state] ?? t.state} sur {nodeName(t.nodeId)}
+                  {t.error && <small className="bad">{t.error}</small>}
+                </span>
+                <span className="mute">{ago(t.since)}</span>
+              </p>
+            ))}
+          </>,
+        )}
+        {edit.touched && (
+          <div className="send">
+            <span className="mute">
+              {edit.changes.length ? plural(edit.changes.length, 'changement') : 'Aucun changement'}
+            </span>
+            <button type="button" className="btn" onClick={edit.reset}>
+              Annuler
             </button>
-          )}
-        </Section>
-      </div>
+            <button type="submit" className="btn main" disabled={edit.changes.length === 0}>
+              Voir les changements
+            </button>
+          </div>
+        )}
+      </form>
+      {review && form && (
+        <Review
+          id={s.id}
+          draft={toDraft(form)}
+          changes={edit.changes}
+          alerts={adviceFor(form, view)
+            .filter((a) => a.tone === 'bad')
+            .map((a) => a.title)}
+          onClose={() => setReview(false)}
+          onDone={() => {
+            setReview(false)
+            edit.reset()
+          }}
+        />
+      )}
+      {rolling && <ActionDialog service={s} action="rollback" onClose={() => setRolling(false)} />}
     </aside>
   )
 }

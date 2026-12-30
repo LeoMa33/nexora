@@ -174,7 +174,7 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 		ID: id, Name: labels[labelProject] + "_" + labels[labelComposed], ShortName: labels[labelComposed], Stack: labels[labelProject],
 		Orchestrator: core.KindCompose, Mode: "replicated", CreatedAt: created(first), UpdatedAt: created(last),
 		Ports: []core.Port{}, Networks: []string{}, Mounts: []core.Mount{}, Env: []core.EnvVar{},
-		Relaunch: core.RelaunchPlan{Mode: core.RelaunchCut}, Lost: []core.Lost{},
+		Relaunch: core.RelaunchPlan{Mode: core.RelaunchCut}, Lost: []core.Lost{}, Releases: []core.Release{},
 		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
 	}
 	out.Image, out.Digest, _ = strings.Cut(last.Config.Image, "@")

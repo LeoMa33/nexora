@@ -888,7 +888,7 @@ svg.warn {
 
 /* Fiche d'un service */
 .panel {
-  width: 400px;
+  width: 430px;
   flex: none;
   overflow: auto;
   background: var(--panel);
@@ -1860,4 +1860,163 @@ dialog .pair {
 .certs .push {
   flex: none;
   white-space: nowrap;
+}
+
+/* Fiche d'un service */
+.part {
+  border-bottom: 1px solid var(--line);
+}
+.part > button {
+  display: grid;
+  grid-template-columns: auto 1fr 18px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  font: 500 16px var(--title);
+  text-align: left;
+}
+.part > button:hover {
+  background: var(--hover);
+}
+.part > button:focus-visible {
+  outline-offset: -3px;
+}
+.part > button span {
+  text-align: right;
+  color: var(--mute);
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.part.open > button svg {
+  transform: rotate(180deg);
+}
+.part > div {
+  display: grid;
+  gap: 10px;
+  padding: 4px 16px 16px;
+  justify-items: start;
+}
+.part > div > :not(.btn, .link) {
+  width: 100%;
+}
+.part small {
+  display: block;
+}
+/* Les rubriques de l'éditeur, dans la largeur de la fiche. */
+.part .block {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+}
+.part .block > h2 {
+  display: none;
+}
+.part .line.ports,
+.part .line.mounts {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--soft);
+}
+.part .line.ports > :nth-child(3),
+.part .line.mounts > .check {
+  grid-column: 1 / 3;
+  grid-row: 2;
+  margin-top: 0;
+}
+.part .line > .icon {
+  grid-column: 3;
+  grid-row: 1;
+}
+.part .line.env {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stepper h3 {
+  flex: 1;
+}
+.stepper b {
+  min-width: 64px;
+  text-align: center;
+  font-weight: 600;
+}
+.tips {
+  display: grid;
+  gap: 6px;
+}
+.tips .advice {
+  display: block;
+  padding: 0 12px;
+  border: 0;
+}
+.tips summary {
+  width: 100%;
+  grid-template-columns: 1fr 18px;
+  height: auto;
+  min-height: 38px;
+  padding: 7px 0;
+  font-size: 14.5px;
+}
+.tips summary:hover {
+  background: none;
+}
+.tips .advice > p {
+  padding-bottom: 10px;
+}
+.tips .advice > .btn {
+  margin-bottom: 12px;
+}
+.tail {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.tail p {
+  overflow-wrap: anywhere;
+}
+.tail time {
+  color: var(--mute);
+}
+.tail .err {
+  color: #ffb3aa;
+}
+.panel .send {
+  position: sticky;
+  bottom: 0;
+  background: var(--raised);
+  border-top: 1px solid var(--line);
+}
+.tile .own {
+  position: absolute;
+  left: 23%;
+  top: 19%;
+  width: 54%;
+  height: 54%;
+  filter: none;
+}
+.logo-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.logo-pick small {
+  flex-basis: 100%;
+}
+.logo-pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.logo-pick label:focus-within {
+  outline: 2px solid var(--link);
 }

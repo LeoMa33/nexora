@@ -3,8 +3,10 @@ package swarm
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/swarm"
@@ -173,5 +175,32 @@ func TestPurge(t *testing.T) {
 		if strings.Contains(string(data), "site_web") || strings.Contains(string(data), "secrete") || name == "stacks/site.yml" {
 			t.Errorf("%s garde encore le service : %s", name, data)
 		}
+	}
+}
+
+func TestVersions(t *testing.T) {
+	m := newMemory(fakeDisk{})
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if got := m.releases("a_site", "a", "site:1@sha256:x", at); len(got) != 0 || len(m.list) != 0 {
+		t.Fatal("rien ne se retient avant la lecture du disque")
+	}
+	_ = m.load(t.Context())
+	m.releases("a_site", "a", "site:1@sha256:x", at)
+	m.releases("a_site", "a", "site:1@sha256:x", at.Add(time.Hour)) // une relance n'est pas une version
+	got := m.releases("a_site", "a", "site:2@sha256:y", at.Add(2*time.Hour))
+	if len(got) != 2 || got[0].Image != "site:2" || got[1].Digest != "sha256:x" || !got[1].At.Equal(at) {
+		t.Fatalf("versions : %+v", got)
+	}
+	// Un réglage changé ensuite ne fait pas perdre l'historique.
+	before, after := site([]string{"A=1"}), site([]string{"A=2"})
+	m.note(record{Name: "a_site", Stack: "a"}, facetsOf(before, known), facetsOf(after, known))
+	if got = m.releases("a_site", "a", "site:1@sha256:x", at.Add(3*time.Hour)); len(got) != 2 || got[0].Image != "site:1" {
+		t.Fatalf("un retour remonte la version : %+v", got)
+	}
+	for i := range 20 {
+		got = m.releases("a_site", "a", fmt.Sprint("site:", i+10), at)
+	}
+	if len(got) != releasesMax {
+		t.Errorf("%d versions gardées", len(got))
 	}
 }

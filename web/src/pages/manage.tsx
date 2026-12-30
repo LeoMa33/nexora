@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { create } from 'zustand'
 import { ApiError, api, type LinkWork, type Service, unwrap, type View } from '../api/client'
@@ -607,7 +606,18 @@ export function Removal() {
   )
 }
 
-export function ServiceActions({ service: s }: { service: Service }) {
+export function ServiceActions({
+  service: s,
+  onUpdate,
+  onLink,
+  children,
+}: {
+  service: Service
+  /** Ouvre le choix de la version, pour un service que Nexora peut modifier. */
+  onUpdate?: () => void
+  onLink: () => void
+  children?: ReactNode
+}) {
   const [action, setAction] = useState<Action>()
   if (isOwn(s)) return null
   const swarm = s.orchestrator === 'swarm'
@@ -624,15 +634,17 @@ export function ServiceActions({ service: s }: { service: Service }) {
   )
   return (
     <div className="acts">
-      {swarm && (
-        <Link to="/service" search={{ id: s.id }} className="btn small">
-          Modifier
-        </Link>
-      )}
-      {(sized || !swarm) && off ? button('start', 'Démarrer') : button('restart', 'Relancer')}
+      {(sized || !swarm) && off ? button('start', 'Démarrer') : button('restart', 'Redémarrer')}
       {(sized || !swarm) && !off && button('stop', 'Arrêter')}
-      {sized && button('scale', 'Répliques')}
-      {s.previous && button('rollback', 'Version précédente')}
+      {onUpdate && (
+        <button type="button" className="btn small" onClick={onUpdate}>
+          Mettre à jour
+        </button>
+      )}
+      <button type="button" className="btn small" onClick={onLink}>
+        Relier à…
+      </button>
+      {children}
       {button('remove', 'Supprimer')}
       {action && <ActionDialog key={action} service={s} action={action} onClose={() => setAction(undefined)} />}
     </div>
@@ -679,8 +691,8 @@ export function ActionDialog({
   })
   const text: Record<Action, { title: string; label: string; body: ReactNode }> = {
     restart: {
-      title: `Relancer ${s.name}`,
-      label: 'Relancer',
+      title: `Redémarrer ${s.name}`,
+      label: 'Redémarrer',
       body: swarm ? (
         <>
           <RelaunchNote services={[s]} overlap={overlap} />

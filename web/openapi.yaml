@@ -816,6 +816,16 @@ components:
         - to
         - name
       type: object
+    LogoEdit:
+      additionalProperties: false
+      properties:
+        image:
+          maxLength: 60000
+          pattern: ^data:image/(webp|png);base64,[A-Za-z0-9+/=]+$
+          type: string
+      required:
+        - image
+      type: object
     Lost:
       additionalProperties: false
       properties:
@@ -1342,6 +1352,21 @@ components:
         - reason
         - optional
       type: object
+    Release:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        digest:
+          type: string
+        image:
+          type: string
+      required:
+        - image
+        - digest
+        - at
+      type: object
     Report:
       additionalProperties: false
       properties:
@@ -1543,6 +1568,10 @@ components:
           type: string
         relaunch:
           $ref: "#/components/schemas/RelaunchPlan"
+        releases:
+          items:
+            $ref: "#/components/schemas/Release"
+          type: array
         running:
           format: int64
           type: integer
@@ -1594,6 +1623,7 @@ components:
         - constraints
         - tasks
         - previous
+        - releases
         - relaunch
         - closed
         - exposes
@@ -2424,6 +2454,70 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Commencer une connexion par passkey
+  /api/logos:
+    get:
+      operationId: logos
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Logos choisis, par service
+  /api/logos/{name}:
+    delete:
+      operationId: logo-drop
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Remettre le logo d'origine d'un service
+    put:
+      operationId: logo-set
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Choisir le logo d'un service
   /api/logout:
     post:
       operationId: logout

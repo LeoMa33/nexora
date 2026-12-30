@@ -67,7 +67,8 @@ export const toDraft = (f: Form): Draft => ({
 export const fullName = (d: Pick<Draft, 'name' | 'stack'>) => (d.stack ? `${d.stack}_${d.name}` : d.name)
 
 /** Sépare « registre:5000/app:1.2 » en nom et version. */
-export function splitImage(image: string): { repo: string; tag: string } {
+export function splitImage(full: string): { repo: string; tag: string } {
+  const image = full.split('@')[0] ?? ''
   const at = image.lastIndexOf(':')
   return at > image.lastIndexOf('/') ? { repo: image.slice(0, at), tag: image.slice(at + 1) } : { repo: image, tag: '' }
 }
@@ -329,7 +330,7 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
     for (const [k, v] of to) if (from.get(k) !== v) out.push({ label: `${label} ${k}`, before: from.get(k), after: v })
   }
   const yes = (v: boolean) => (v ? 'oui' : 'non')
-  one('Image', a.image, b.image)
+  one('Image', shortImage(a.image), shortImage(b.image))
   if (b.refresh) out.push({ label: 'Image', after: 'dernière publication de cette version' })
   one('Répliques', String(a.replicas), String(b.replicas))
   if (a.commandHidden && !b.commandHidden)
@@ -381,5 +382,7 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
   one('Retour automatique en cas d’échec', yes(a.autoRollback), yes(b.autoRollback))
   return out
 }
+/** Une image rappelée par son empreinte reste lisible. */
+const shortImage = (x: string) => x.replace(/@sha256:(.{12}).*/, ' (exemplaire $1)')
 const limit = (n: number) => (n ? bytes(n) : 'aucune')
 const cores = (n: number) => (n ? `${n.toLocaleString('fr-FR')} cœur${n >= 2 ? 's' : ''}` : 'aucune')

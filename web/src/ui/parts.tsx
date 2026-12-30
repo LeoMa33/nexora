@@ -1,12 +1,22 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef } from 'react'
 import type { Service } from '../api/client'
+import { useLogos } from '../lib/chosen'
 import { STATES } from '../lib/infra'
 import { initials, logoFor, special } from '../lib/logos'
 import { Icon } from './Icon'
 
 /** Le logo du logiciel, ou les initiales du service quand il est inconnu. */
 export function ServiceLogo({ service, size }: { service: Service; size: number }) {
+  const chosen = useLogos().data?.[service.name]
   const url = logoFor(service.image)
+  // Un logo choisi se pose sur la même tuile que les autres.
+  if (chosen)
+    return (
+      <span className="tile" style={{ width: size, height: size }}>
+        <img src={special('vide')} width={size} height={size} alt="" draggable={false} />
+        <img className="own" src={chosen} alt="" draggable={false} />
+      </span>
+    )
   return (
     <span className="tile" style={{ width: size, height: size }}>
       <img src={url ?? special('vide')} width={size} height={size} alt="" draggable={false} />

@@ -133,7 +133,7 @@ function Sheet({ view, id, start }: { view: View; id?: string; start: Draft }) {
   )
 }
 
-function Review({
+export function Review({
   id,
   draft,
   changes,
@@ -242,7 +242,8 @@ const Drop = ({ label, onClick }: { label: string; onClick: () => void }) => (
   </button>
 )
 
-function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolean }) {
+/** La version de l'image, à choisir parmi celles du registre. */
+export function VersionPicker({ form, set }: Part) {
   const { repo, tag } = splitImage(form.image)
   const [asked, setAsked] = useState('')
   const versions = useQuery({
@@ -252,8 +253,6 @@ function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolea
     retry: false,
     queryFn: () => unwrap(api.GET('/api/images/versions', { params: { query: { image: asked } } })),
   })
-  const stacks = [...new Set(view.services.filter((s) => s.orchestrator === 'swarm' && !isOwn(s)).map((s) => s.stack))]
-  const images = [...new Set(view.services.filter((s) => !isOwn(s)).map((s) => splitImage(s.image).repo))].sort()
   const mine = asked === repo.trim()
   const note = !repo
     ? 'Écrivez d’abord le nom de l’image.'
@@ -264,6 +263,23 @@ function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolea
         : versions.data?.partial
           ? 'Le registre en a d’autres : écrivez la version si elle manque.'
           : undefined
+  return (
+    <Combo
+      label="Version"
+      placeholder="latest"
+      value={tag}
+      options={mine ? (versions.data?.versions ?? []) : []}
+      note={note}
+      onOpen={() => setAsked(repo.trim())}
+      onChange={(v) => set({ image: v ? `${repo}:${v.trim()}` : repo })}
+    />
+  )
+}
+
+function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolean }) {
+  const { repo } = splitImage(form.image)
+  const stacks = [...new Set(view.services.filter((s) => s.orchestrator === 'swarm' && !isOwn(s)).map((s) => s.stack))]
+  const images = [...new Set(view.services.filter((s) => !isOwn(s)).map((s) => splitImage(s.image).repo))].sort()
   const preview = { image: form.image, shortName: form.name || repo.split('/').at(-1) || '?' } as Service
   return (
     <Block title="Service">
@@ -278,18 +294,11 @@ function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolea
           onChange={(v) => {
             // Une image collée avec sa version remplit les deux champs.
             const next = splitImage(v)
+            const { tag } = splitImage(form.image)
             set({ image: next.tag || v.endsWith(':') ? v : tag ? `${v}:${tag}` : v })
           }}
         />
-        <Combo
-          label="Version"
-          placeholder="latest"
-          value={tag}
-          options={mine ? (versions.data?.versions ?? []) : []}
-          note={note}
-          onOpen={() => setAsked(repo.trim())}
-          onChange={(v) => set({ image: v ? `${repo}:${v.trim()}` : repo })}
-        />
+        <VersionPicker form={form} set={set} />
       </div>
       {fixed ? (
         <label className="check">
@@ -393,7 +402,7 @@ function edit<T>(rows: Row<T>[], k: number, part?: Partial<T>): Row<T>[] {
   return part ? rows.map((r) => (r.k === k ? { ...r, ...part } : r)) : rows.filter((r) => r.k !== k)
 }
 
-function Ports({ form, set, view, own }: Part & { view: View; own?: string }) {
+export function Ports({ form, set, view, own }: Part & { view: View; own?: string }) {
   const change = (k: number, p?: Partial<Form['ports'][number]>) => set({ ports: edit(form.ports, k, p) })
   const taken = (n: number, protocol: string) =>
     n > 0 &&
@@ -457,7 +466,7 @@ function Ports({ form, set, view, own }: Part & { view: View; own?: string }) {
   )
 }
 
-function Variables({ form, set }: Part) {
+export function Variables({ form, set }: Part) {
   const change = (k: number, p?: Partial<Form['env'][number]>) => set({ env: edit(form.env, k, p) })
   const paste = (k: number) => (e: React.ClipboardEvent) => {
     const found = parseEnv(e.clipboardData.getData('text'))
@@ -514,7 +523,7 @@ function Variables({ form, set }: Part) {
   )
 }
 
-function Volumes({ form, set, view }: Part & { view: View }) {
+export function Volumes({ form, set, view }: Part & { view: View }) {
   const change = (k: number, p?: Partial<Form['mounts'][number]>) => set({ mounts: edit(form.mounts, k, p) })
   const known = [...new Set(view.volumes.map((v) => v.name))].filter(
     (n) => !/^[0-9a-f]{64}$/.test(n) && !isOwn({ name: n, stack: '' }),
@@ -708,7 +717,7 @@ function Files({
   )
 }
 
-function Running({ form, set, start }: Part & { start: Draft }) {
+export function Running({ form, set, start }: Part & { start: Draft }) {
   const [command, setCommand] = useState(() => joinCommand(start.command))
   const mib = form.limits.memoryBytes / 2 ** 20
   return (

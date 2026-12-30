@@ -71,6 +71,8 @@ type Service struct {
 	Tasks        []ServiceTask `json:"tasks"`
 	// Previous est l'image de la version que Swarm peut remettre, si elle existe.
 	Previous string `json:"previous"`
+	// Releases liste les images que ce service a utilisées, la plus récente d'abord.
+	Releases []Release `json:"releases"`
 	// Relaunch dit ce que provoque une relance de ce service.
 	Relaunch RelaunchPlan `json:"relaunch"`
 	// Closed explique pourquoi Docker ne peut l'ajouter à aucun réseau, le cas échéant.
@@ -91,6 +93,14 @@ const (
 	RelaunchBrief  RelaunchMode = "brief"  // elle prend le relais dès son lancement, prête ou non
 	RelaunchCut    RelaunchMode = "cut"    // l'ancienne s'arrête d'abord
 )
+
+// Release est une image utilisée par un service, avec l'empreinte qui permet de
+// remettre exactement la même.
+type Release struct {
+	Image  string    `json:"image"`
+	Digest string    `json:"digest"`
+	At     time.Time `json:"at"`
+}
 
 type RelaunchPlan struct {
 	Mode RelaunchMode `json:"mode" enum:"smooth,brief,cut"`

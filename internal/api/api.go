@@ -36,6 +36,7 @@ type Server struct {
 	// Registries garde les accès aux registres privés.
 	Registries *registry.Book
 	Backups    *backup.Keeper
+	Logos      *Logos
 	Web        fs.FS
 	Version    string
 	// Hosts sont les noms acceptés en plus de localhost.
@@ -81,6 +82,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.importRoutes(api)
 	s.domainRoutes(api)
 	s.backupRoutes(api)
+	s.logoRoutes(api)
 	s.manageRoutes(api)
 	s.buildRoutes(api)
 	return api
@@ -115,9 +117,10 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
-			limit := int64(maxBody)
-			if strings.HasPrefix(r.URL.Path, "/api/secrets/") {
-				limit = maxSecretBody
+			// Sans session, rien de long à recevoir. Ensuite, chaque route a sa limite.
+			limit := int64(maxSecretBody)
+			if slices.Contains(public, r.URL.Path) {
+				limit = maxBody
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}

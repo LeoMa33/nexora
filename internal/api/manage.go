@@ -92,6 +92,7 @@ func (s *Server) manageRoutes(api huma.API) {
 				detail = fmt.Sprintf("%s, %d répliques", name, in.Body.Replicas)
 			}
 			if in.Body.Purge {
+				_ = s.Logos.set(context.WithoutCancel(ctx), name, "")
 				detail += ", avec sa configuration"
 			}
 			if n := len(in.Body.Volumes); n > 0 {

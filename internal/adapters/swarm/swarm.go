@@ -135,6 +135,9 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	}
 	for i, s := range services.Items {
 		out.Services[i].Lost = r.memory.lost(recordKey(s.Spec.Name, false), func() facets { return facetsOf(s.Spec, known) })
+		if c := s.Spec.TaskTemplate.ContainerSpec; c != nil && !isOwn(s.Spec.Name, s.Spec.Labels) {
+			out.Services[i].Releases = r.memory.releases(s.Spec.Name, s.Spec.Labels[labelStack], c.Image, s.UpdatedAt)
+		}
 	}
 	out.Absent = r.memory.absent(services.Items)
 	secretNames := map[string]string{}
@@ -193,7 +196,7 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 		ID: s.ID, Name: spec.Name, ShortName: spec.Name, Stack: spec.Labels[labelStack],
 		Orchestrator: core.KindSwarm, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		Ports: []core.Port{}, Networks: []string{}, Mounts: []core.Mount{}, Env: []core.EnvVar{},
-		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{}, Lost: []core.Lost{},
+		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{}, Lost: []core.Lost{}, Releases: []core.Release{},
 	}
 	if out.Stack != "" {
 		out.ShortName = strings.TrimPrefix(spec.Name, out.Stack+"_")

@@ -47,7 +47,16 @@ type record struct {
 	Spec     *swarm.ServiceSpec `json:"description,omitempty"`
 	Networks map[string]string  `json:"reseaux,omitempty"`
 	Secrets  map[string]string  `json:"secrets,omitempty"`
+	// Releases garde les images utilisées : Swarm ne retient que la précédente.
+	Releases []release `json:"versions,omitempty"`
 }
+
+type release struct {
+	Image string    `json:"image"` // avec son empreinte
+	At    time.Time `json:"date"`
+}
+
+const releasesMax = 10
 
 func (c *record) key() string { return recordKey(c.Name, c.Compose) }
 
@@ -184,6 +193,7 @@ func (m *memory) note(c record, before, after facets) {
 	c.At, c.Changes = time.Now(), map[string]change{}
 	if old != nil {
 		maps.Copy(c.Changes, old.Changes)
+		c.Releases = old.Releases
 	}
 	for _, k := range keysOf(before, after) {
 		if string(before[k]) == string(after[k]) {
@@ -270,6 +280,37 @@ func (m *memory) forget(key string, keys []string) {
 		m.list[key] = &next
 	}
 	m.touch()
+}
+
+// releases retient l'image d'un service si elle est nouvelle, et rend les
+// versions connues, la plus récente d'abord.
+func (m *memory) releases(name, stack, image string, at time.Time) []core.Release {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []core.Release{}
+	// Avant la première lecture du disque, écrire effacerait l'historique.
+	if !m.loaded || image == "" {
+		return out
+	}
+	key := recordKey(name, false)
+	next := record{Name: name, Stack: stack, At: at}
+	if c := m.list[key]; c != nil {
+		next = *c
+	}
+	if len(next.Releases) == 0 || next.Releases[0].Image != image {
+		tag, _, _ := strings.Cut(image, "@")
+		// Sans empreinte, rien ne distingue une ancienne entrée de celle-ci.
+		rest := slices.DeleteFunc(slices.Clone(next.Releases), func(x release) bool { return x.Image == image || x.Image == tag })
+		rest = slices.Insert(rest, 0, release{Image: image, At: at})
+		next.Releases = rest[:min(len(rest), releasesMax)]
+		m.list[key] = &next
+		m.touch()
+	}
+	for _, x := range next.Releases {
+		img, digest, _ := strings.Cut(x.Image, "@")
+		out = append(out, core.Release{Image: img, Digest: digest, At: x.At})
+	}
+	return out
 }
 
 func (m *memory) get(key string) (record, bool) {
