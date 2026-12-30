@@ -43,7 +43,7 @@ func composeID(node string, labels map[string]string) string {
 
 // compose décrit les projets Compose lancés sur ce serveur.
 func (r *Reader) compose(ctx context.Context, node string, manager bool, list []container.Summary) (core.Compose, error) {
-	out := core.Compose{Services: []core.Service{}, Networks: []core.Network{}, Links: []core.Link{}, Missed: []core.Link{}}
+	out := core.Compose{Services: []core.Service{}, Networks: []core.Network{}, Links: []core.Link{}, Missed: []core.Link{}, Directory: []core.LinkSource{}}
 	groups := map[string][]container.InspectResponse{}
 	for _, c := range list {
 		id := composeID(node, c.Labels)
@@ -70,6 +70,8 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 			used[n] = true
 		}
 	}
+
+	out.Directory = slices.Clone(sources)
 
 	networks, err := r.docker.NetworkList(ctx, client.NetworkListOptions{})
 	if err != nil {

@@ -39,6 +39,8 @@ type Reader struct {
 	host    hostSample
 	images  map[string][]string // variables par défaut, par image
 
+	npm map[string]routeCache
+
 	secrets secretWork
 }
 
@@ -47,7 +49,7 @@ func New() (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{docker: docker, samples: map[string]sample{}, images: map[string][]string{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
+	return &Reader{docker: docker, samples: map[string]sample{}, images: map[string][]string{}, npm: map[string]routeCache{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
 }
 
 var (
@@ -134,6 +136,7 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 		out.Configs = append(out.Configs, core.Sealed{Outdated: []string{}, ID: c.ID, Name: c.Spec.Name, Stack: c.Spec.Labels[labelStack], CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt})
 	}
 	out.Links, out.Missed = core.InferLinks(sources)
+	out.Directory = sources
 
 	slices.SortFunc(out.Services, func(a, b core.Service) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(out.Nodes, func(a, b core.Node) int { return cmp.Compare(a.Name, b.Name) })

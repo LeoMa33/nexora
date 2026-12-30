@@ -1,7 +1,17 @@
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Metrics, Service, View } from '../api/client'
 import { bytes, percent, plural } from '../lib/format'
-import { exposed, type Grouping, groupServices, portLabel, STATES, TOOLS, troubled } from '../lib/infra'
+import {
+  entryLabel,
+  exposed,
+  type Grouping,
+  groupServices,
+  idleMembers,
+  portLabel,
+  STATES,
+  TOOLS,
+  troubled,
+} from '../lib/infra'
 import { special } from '../lib/logos'
 import { ServiceLogo } from '../ui/parts'
 import { type Edge, layout, VISITORS } from './layout'
@@ -42,12 +52,16 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
   const ratio = size.h > 0 ? Math.round((size.w / size.h) * 5) / 5 : 1.7
   // La disposition ne dépend pas de l'état des services : une panne ne fait rien bouger.
   const shape =
-    view.services.map((s) => `${s.id}${s.name}${s.stack}${s.image}${exposed(s).map((p) => p.published)}`).join() +
-    view.links.map((l) => l.from + l.to).join()
+    view.services
+      .map((s) => `${s.id}${s.name}${s.orchestrator}${s.stack}${s.image}${exposed(s).map((p) => p.published)}`)
+      .join() +
+    [...view.links, ...view.missed].map((l) => l.from + l.to).join() +
+    view.links.length
   const { groups, colors } = useMemo(() => groupServices(view, by), [view, by])
   const wired = by === 'networks'
   const wiring = wired ? groups.map((g) => g.name + g.members.map((s) => s.id)).join() : ''
   const map = useMemo(() => layout(view, ratio, wired ? groups : []), [shape, wiring, ratio])
+  const idle = useMemo(() => new Map(groups.map((g) => [g.name, idleMembers(view, g)])), [view, groups])
   const services = useMemo(() => new Map(view.services.map((s) => [s.id, s])), [view])
 
   const fit = useCallback(() => {
@@ -145,16 +159,18 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
           } as React.CSSProperties
         }
       >
-        <div className="frame" style={place(map.frame)}>
-          <b>{view.orchestrators.map((o) => o.name).join(' et ')}</b>
-          <span>{clusterTitle(view, metrics)}</span>
-        </div>
+        {map.frames.map((f, i) => (
+          <div key={f.kind} className={`frame ${f.kind}`} style={place(f)}>
+            <b>{TOOLS[f.kind].name}</b>
+            {i === 0 && <span>{clusterTitle(view, metrics)}</span>}
+          </div>
+        ))}
         {map.boxes.map((b) => {
           const c = wired ? '#9CA1AD' : (colors.get(b.stack) ?? '#C3C8D4')
           const on = !wired && focus === b.stack
           return (
             <div
-              key={b.stack || 'sans'}
+              key={`${b.kind}/${b.stack}`}
               className="stack"
               style={{
                 ...place(b),
@@ -181,16 +197,21 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
             const on = focus === w.name
             return (
               <g key={w.name} opacity={focused && !on ? 0.07 : wireLit(w.name) ? 1 : 0.15}>
-                <path d={w.d} fill="none" stroke="#0F1013" strokeWidth={strong || on ? 8 : 6} />
-                <path
-                  d={w.d}
-                  fill="none"
-                  stroke={colors.get(w.name)}
-                  strokeWidth={strong || on ? 4 : 2.8}
-                  strokeLinecap="round"
-                />
-                {w.plugs.map(([x, y]) => (
-                  <rect key={x + y} x={x - 4} y={y - 3} width="8" height="7" rx="2" fill={colors.get(w.name)} />
+                {/* Le pointillé d'abord : le trait plein recouvre la partie utilisée. */}
+                {[w.d, w.used].map((d, i) => (
+                  <g key={i === 0 ? 'tout' : 'utile'} fill="none">
+                    <path d={d} stroke="#0F1013" strokeWidth={strong || on ? 8 : 6} />
+                    <path
+                      d={d}
+                      stroke={colors.get(w.name)}
+                      strokeWidth={strong || on ? 4 : 2.8}
+                      strokeLinecap="round"
+                      strokeDasharray={i === 0 ? '0.1 7' : undefined}
+                    />
+                  </g>
+                ))}
+                {w.plugs.map((p) => (
+                  <rect key={p.id} x={p.x - 4} y={p.y - 3} width="8" height="7" rx="2" fill={colors.get(w.name)} />
                 ))}
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: le même choix existe dans la liste au-dessus de la carte */}
                 <path
@@ -208,13 +229,19 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
           })}
           {map.edges.map((e) => {
             // Les couleurs désignent les réseaux : les appels restent gris.
-            const c = wired ? '#8A909E' : (colors.get(e.stack) ?? '#ECEEF2')
-            const line = wired ? 1.6 : 2.4
+            const c = e.broken ? BROKEN : wired ? '#8A909E' : (colors.get(e.stack) ?? '#ECEEF2')
+            const line = wired && !e.broken ? 1.6 : 2.4
             const strong = target !== undefined && near(e)
             return (
               <g key={e.id} opacity={inFocus(e.from) && inFocus(e.to) ? (near(e) ? 1 : 0.18) : 0.07}>
                 <path d={e.d} fill="none" stroke="#0F1013" strokeWidth={strong ? 9 : 7} />
-                <path d={e.d} fill="none" stroke={c} strokeWidth={strong ? line * 1.5 : line} strokeLinecap="round" />
+                <path
+                  d={e.d}
+                  fill="none"
+                  stroke={c}
+                  strokeWidth={strong ? line * 1.5 : line}
+                  strokeDasharray={e.broken ? '11 7' : undefined}
+                />
                 <path d={`M${e.end[0] + 5} ${e.end[1]}l-13 -6.500v13z`} fill={c} />
                 <path
                   className="hit"
@@ -228,6 +255,38 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
               </g>
             )
           })}
+          {map.wires.map((w) => {
+            const unused = idle.get(w.name) ?? []
+            // Un réseau entièrement inutilisé porte un seul avertissement.
+            const at =
+              unused.length === w.plugs.length
+                ? [{ id: w.name, x: w.mid[0], y: w.mid[1] }]
+                : w.plugs.filter((p) => unused.some((s) => s.id === p.id)).map((p) => ({ ...p, y: p.y - 6 }))
+            return at.map((p) => (
+              <g
+                key={w.name + p.id}
+                className="caution"
+                transform={`translate(${p.x} ${p.y}) scale(${text})`}
+                opacity={focused && focus !== w.name ? 0.07 : wireLit(w.name) ? 1 : 0.15}
+              >
+                <path d="M0 -8.500L9 7H-9z" />
+                <path d="M0 -3v5M0 4.200v.6" />
+              </g>
+            ))
+          })}
+          {map.edges
+            .filter((e) => e.broken)
+            .map((e) => (
+              <g
+                key={e.id}
+                className="caution broken"
+                transform={`translate(${e.mid[0]} ${e.mid[1]}) scale(${text * 1.5})`}
+                opacity={inFocus(e.from) && inFocus(e.to) ? (near(e) ? 1 : 0.18) : 0.07}
+              >
+                <path d="M0 -8.500L9 7H-9z" />
+                <path d="M0 -3v5M0 4.200v.6" />
+              </g>
+            ))}
         </svg>
         {map.nodes.map((n) => {
           const s = services.get(n.id)
@@ -265,6 +324,7 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
                 ?.members.map((s) => s.shortName)
                 .join(', ')}
             </span>
+            <Unused all={isWire.plugs.length} idle={idle.get(isWire.name) ?? []} />
           </div>
         )}
         {isEdge && <Tip edge={isEdge} services={services} />}
@@ -287,9 +347,12 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
         </button>
       </div>
       <p className="legend">
-        {wired
-          ? 'Ligne de couleur : réseau partagé. Flèche grise : un service en appelle un autre.'
-          : 'Liens lus dans la configuration des services'}
+        {wired && (
+          <>
+            <Key /> réseau utilisé <Key dash="0.1 6" /> aucun usage repéré
+          </>
+        )}
+        <Key color="#8A909E" /> appel <Key color={BROKEN} dash="9 5" /> appel impossible
       </p>
     </div>
   )
@@ -330,7 +393,6 @@ function ServiceNode({
         <b>{title}</b>
         <span className={state.tone}>{detail}</span>
       </div>
-      {s.orchestrator !== 'swarm' && <span className={`kind ${s.orchestrator}`}>{TOOLS[s.orchestrator].short}</span>}
       {s.desired > 1 && (
         <span className="count">×{s.running === s.desired ? s.desired : `${s.running}/${s.desired}`}</span>
       )}
@@ -363,6 +425,32 @@ function VisitorNode() {
   )
 }
 
+const BROKEN = '#FF6A5C'
+
+function Key({ color = '#5CC3F2', dash }: { color?: string; dash?: string }) {
+  return (
+    <svg width="30" height="6" aria-hidden="true">
+      <path
+        d="M2 3h26"
+        stroke={color}
+        strokeWidth="2.800"
+        strokeDasharray={dash}
+        strokeLinecap={dash === '9 5' ? 'butt' : 'round'}
+      />
+    </svg>
+  )
+}
+
+function Unused({ all, idle }: { all: number; idle: Service[] }) {
+  if (idle.length === 0) return null
+  return (
+    <span className="warn">
+      Aucun usage repéré dans les variables ni dans NPM
+      {idle.length < all && ` pour ${idle.map((s) => s.shortName).join(', ')}`}
+    </span>
+  )
+}
+
 function Tip({ edge, services }: { edge: Edge; services: Map<string, Service> }) {
   const to = services.get(edge.to)
   const outside = edge.from === VISITORS
@@ -375,8 +463,10 @@ function Tip({ edge, services }: { edge: Edge; services: Map<string, Service> })
       <span>
         {outside
           ? `${ports.length > 1 ? 'ports' : 'port'} ${ports.join(', ')}`
-          : `${edge.port ? `port ${edge.port}, ` : ''}d’après la variable ${edge.via}`}
+          : `${edge.port ? `port ${edge.port}, ` : ''}d’après ${edge.via ? `la variable ${edge.via}` : 'la configuration de NPM'}`}
       </span>
+      {edge.broken && <span className="bad">Appel impossible : ces deux services ne peuvent pas se joindre</span>}
+      {edge.entries.length > 0 && <span>{edge.entries.map(entryLabel).join(', ')}</span>}
     </div>
   )
 }

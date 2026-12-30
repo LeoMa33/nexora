@@ -1,5 +1,5 @@
 import type { Service, View } from '../api/client'
-import { exposed, type Group, proxyOf } from '../lib/infra'
+import { exposed, type Group, idleMembers, proxyOf } from '../lib/infra'
 
 /** Disposition automatique de la carte. Fonction pure : même vue, même dessin. */
 
@@ -15,29 +15,42 @@ const GUTTER = 96
 const GAP = 26
 const FRAME_HEAD = 46
 const LANE = 9
+const APART = 68 // entre deux cadres, marge intérieure comprise
 const NODE = 47 // du centre au bord d'une icône
 const RADIUS = 14
 const WIRE = 7 // écart entre deux lignes de réseau voisines
 
 export type Placed = { id: string; x: number; y: number; hub: boolean }
-export type Box = { stack: string; x: number; y: number; w: number; h: number }
+export type Kind = Service['orchestrator']
+export type Box = { kind: Kind; stack: string; x: number; y: number; w: number; h: number }
 export type Edge = {
   id: string
   from: string
   to: string
   port: number
   via: string
+  entries: string[]
+  /** L'appel est configuré, mais aucun réseau commun ne le permet. */
+  broken: boolean
   stack: string
   d: string
   end: [number, number]
   mid: [number, number]
 }
 /** La ligne d'un réseau : un tracé principal, ses branches, et une prise par service. */
-export type Wire = { name: string; d: string; plugs: [number, number][]; mid: [number, number] }
+export type Wire = {
+  name: string
+  d: string
+  /** La partie du tracé qui relie les services dont un usage est repéré. */
+  used: string
+  plugs: { id: string; x: number; y: number }[]
+  mid: [number, number]
+}
 export type Layout = {
   w: number
   h: number
-  frame: Box
+  /** Un cadre par orchestrateur. */
+  frames: Omit<Box, 'stack'>[]
   boxes: Box[]
   nodes: Placed[]
   edges: Edge[]
@@ -46,8 +59,15 @@ export type Layout = {
 
 export const VISITORS = 'visiteurs'
 
-type Pair = { from: string; to: string; port: number; via: string }
-type Block = { stack: string; w: number; h: number; rows: number; cells: { id: string; col: number; row: number }[] }
+type Pair = { from: string; to: string; port: number; via: string; entries: string[]; broken: boolean }
+type Block = {
+  kind: Kind
+  stack: string
+  w: number
+  h: number
+  rows: number
+  cells: { id: string; col: number; row: number }[]
+}
 // `above` : la hauteur où une ligne peut passer au-dessus du service.
 type Spot = {
   x: number
@@ -105,6 +125,7 @@ export function arrange(services: Service[], pairs: Pair[]): Block {
   const cols = Math.max(...cells.map((c) => c.col + 1))
   const rows = Math.max(...cells.map((c) => c.row + 1))
   return {
+    kind: services[0]?.orchestrator ?? 'swarm',
     stack: services[0]?.stack ?? '',
     cells,
     rows,
@@ -154,19 +175,21 @@ export function rounded(points: [number, number][]): string {
   return d
 }
 
-/** Le milieu du plus long segment : l'endroit le plus lisible pour une étiquette. */
-function middle(points: [number, number][]): [number, number] {
-  let best: [number, number] = points[0] ?? [0, 0]
-  let longest = -1
+/** Le milieu du plus long segment, décalé si une autre étiquette s'y trouve déjà. */
+function middle(points: [number, number][], taken: [number, number][] = []): [number, number] {
+  let from: [number, number] = points[0] ?? [0, 0]
+  let to = from
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1], points[i]]
-    if (!a || !b) continue
-    const len = Math.hypot(a[0] - b[0], a[1] - b[1])
-    if (len > longest) {
-      longest = len
-      best = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    }
+    if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) > Math.hypot(from[0] - to[0], from[1] - to[1]))
+      [from, to] = [a, b]
   }
+  const at = (t: number): [number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]
+  const free = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]
+    .map(at)
+    .find((p) => taken.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 44))
+  const best = free ?? at(0.5)
+  taken.push(best)
   return best
 }
 
@@ -178,22 +201,26 @@ const span = (points: [number, number][]) =>
 
 /** `networks` ajoute une ligne par réseau d'au moins deux services. */
 export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout {
-  const pairs: Pair[] = view.links.map((l) => ({ ...l }))
+  const pairs: Pair[] = [
+    ...view.links.map((l) => ({ ...l, broken: false })),
+    ...view.missed
+      .filter((m) => !view.links.some((l) => l.from === m.from && l.to === m.to))
+      .map((l) => ({ ...l, broken: true })),
+  ]
   const hub = proxyOf(view)
   // Le proxy sort de sa stack seulement s'il y est seul, sinon elle serait coupée en deux.
-  const hubAlone = hub && view.services.filter((s) => s.stack === hub.stack).length === 1 ? hub : undefined
+  const home = (s: Service) => `${s.orchestrator}/${s.stack}`
+  const hubAlone = hub && view.services.filter((s) => home(s) === home(hub)).length === 1 ? hub : undefined
 
   const groups = new Map<string, Service[]>()
-  for (const s of view.services) if (s !== hubAlone) groups.set(s.stack, [...(groups.get(s.stack) ?? []), s])
+  for (const s of view.services) if (s !== hubAlone) groups.set(home(s), [...(groups.get(home(s)) ?? []), s])
   const blocks = [...groups.values()].map((g) => arrange(g, pairs))
 
   // Les lignes d'un réseau passent au-dessus des services. Chaque rangée a donc
   // besoin d'autant de place que de réseaux qui la traversent.
-  const nets = networks
-    .filter((n) => n.members.length > 1)
-    .map((n) => ({ name: n.name, ids: n.members.map((s) => s.id) }))
+  const nets = networks.filter((n) => n.members.length > 1).map((n) => ({ ...n, ids: n.members.map((s) => s.id) }))
   const rowKey = new Map<string, string>()
-  for (const b of blocks) for (const c of b.cells) rowKey.set(c.id, `${b.stack}/${c.row}`)
+  for (const b of blocks) for (const c of b.cells) rowKey.set(c.id, `${b.kind}/${b.stack}/${c.row}`)
   if (hubAlone) rowKey.set(hubAlone.id, 'proxy')
   const inRow = new Map<string, string[]>()
   for (const n of nets)
@@ -213,17 +240,31 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
       a.stack.localeCompare(b.stack),
   )
 
-  const candidates = [1, 2, 3, 4, 5, 6].filter((n) => n <= Math.max(1, blocks.length)).map((n) => pack(blocks, n))
+  // Chaque orchestrateur a son cadre. Celui du proxy passe en premier, près de l'extérieur.
+  const present = new Set(view.services.map((s) => s.orchestrator))
+  const order: Kind[] = [...(hubAlone ? [hubAlone.orchestrator] : []), 'kubernetes', 'swarm', 'compose']
+  const kinds = [...new Set(order)].filter((k) => present.has(k))
   const lead = hubAlone ? 190 : 40
-  const score = (p: { w: number; h: number }) => Math.max((p.w + lead + 260) / ratio, p.h + 120)
-  const packed = candidates.reduce((a, b) => (score(b) < score(a) ? b : a), candidates[0] ?? pack([], 1))
+  type Zone = ReturnType<typeof pack>
+  const score = (zones: Zone[]) =>
+    Math.max(
+      (zones.reduce((sum, z) => sum + z.w + GUTTER + APART, 0) + lead + 100) / ratio,
+      Math.max(0, ...zones.map((z) => z.h)) + 120,
+    )
+  // Essayer tous les nombres de colonnes et garder ce qui remplit le mieux l'écran.
+  const zones = kinds
+    .map((k) => blocks.filter((b) => b.kind === k))
+    .map((mine) => [1, 2, 3, 4, 5, 6].filter((n) => n <= Math.max(1, mine.length)).map((n) => pack(mine, n)))
+    .reduce<Zone[][]>((all, options) => all.flatMap((head) => options.map((o) => [...head, o])), [[]])
+    .reduce((a, b) => (score(b) < score(a) ? b : a))
+  const columns = zones.flatMap((z, zone) => z.columns.map((blocks, i) => ({ blocks, zone, w: z.widths[i] ?? 0 })))
 
   const entries = view.services.filter((s) => exposed(s).length > 0)
   const frameX = 190
 
   // Les liens qui changent de colonne passent par des couloirs au-dessus des stacks.
   const columnOf = new Map<string, number>()
-  packed.columns.forEach((blocks, i) => {
+  columns.forEach(({ blocks }, i) => {
     for (const b of blocks) for (const c of b.cells) columnOf.set(c.id, i)
   })
   // Le proxy se branche dans la gouttière de la première colonne.
@@ -239,14 +280,21 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
   const originX = frameX + lead + GUTTER / 2 + spare
   if (hubAlone) columnOf.set(hubAlone.id, -1)
   const all: Pair[] = [
-    ...entries.map((s) => ({ from: VISITORS, to: s.id, port: exposed(s)[0]?.published ?? 0, via: '' })),
+    ...entries.map((s) => ({
+      from: VISITORS,
+      to: s.id,
+      port: exposed(s)[0]?.published ?? 0,
+      via: '',
+      entries: [],
+      broken: false,
+    })),
     ...pairs,
   ]
-  const stackOf = new Map(view.services.map((s) => [s.id, s.stack]))
+  const homeOf = new Map(view.services.map((s) => [s.id, home(s)]))
   const far = all.filter((p) => {
     const a = p.from === VISITORS ? -1 : (columnOf.get(p.from) ?? 0)
     const b = columnOf.get(p.to) ?? 0
-    return b !== a + 1 && stackOf.get(p.from) !== stackOf.get(p.to)
+    return b !== a + 1 && homeOf.get(p.from) !== homeOf.get(p.to)
   }).length
   const lanes = far * LANE + wide.length * WIRE + (far + wide.length > 0 ? 14 : 0)
 
@@ -256,12 +304,18 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
   const top = FRAME_HEAD + lanes
   let x = originX
   const lefts: number[] = []
-  packed.columns.forEach((column, i) => {
+  const edgesOf = zones.map((_, i) => ({ left: frameX, right: i === 0 ? frameX + lead - 10 : frameX }))
+  columns.forEach(({ blocks: column, zone, w: width }, i) => {
     let y = top
-    const width = packed.widths[i] ?? 0
+    const side = edgesOf[zone]
+    if (zone > 0 && columns[i - 1]?.zone !== zone) {
+      x += APART
+      if (side) side.left = x - spare - GUTTER / 2 - 40
+    }
+    if (side) side.right = x + width + GUTTER / 2
     lefts.push(x)
     for (const b of column) {
-      boxes.push({ stack: b.stack, x, y, w: width, h: b.h })
+      boxes.push({ kind: b.kind, stack: b.stack, x, y, w: width, h: b.h })
       const last = Math.max(...b.cells.map((c) => c.col))
       for (const c of b.cells) {
         const at = { x: x + PAD_X + c.col * COL, y: y + head + PAD_TOP + c.row * row }
@@ -280,15 +334,15 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
     }
     x += width + gutter
   })
-  const contentH = Math.max(packed.h, 200)
-  const frame: Box = {
-    stack: '',
-    x: frameX,
+  const tall = (z: Zone | undefined) => Math.max(z?.h ?? 0, 200)
+  const frames = zones.map((z, i) => ({
+    kind: kinds[i] ?? 'swarm',
+    x: edgesOf[i]?.left ?? frameX,
     y: 0,
-    w: Math.max(420, x - gutter + GUTTER / 2 - frameX),
-    h: top + contentH + 28,
-  }
-  const middleY = top + contentH / 2
+    w: (edgesOf[i]?.right ?? 0) - (edgesOf[i]?.left ?? 0),
+    h: top + tall(z) + 28,
+  }))
+  const middleY = top + tall(zones[0]) / 2
   if (hubAlone) {
     const at = { x: frameX + 96, y: middleY }
     nodes.push({ id: hubAlone.id, ...at, hub: true })
@@ -325,13 +379,14 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
     return ((n % 9) - 4) * LANE
   }
   const edges: Edge[] = []
+  const signs: [number, number][] = []
   for (const p of all) {
     const a = spots.get(p.from)
     const b = spots.get(p.to)
     if (!a || !b || a === b) continue
     const end: [number, number] = [b.x - NODE - 6, b.y]
     const points: [number, number][] = [[a.x + NODE + 2, a.y]]
-    const sameBox = a.column === b.column && stackOf.get(p.from) === stackOf.get(p.to) && p.from !== VISITORS
+    const sameBox = a.column === b.column && homeOf.get(p.from) === homeOf.get(p.to) && p.from !== VISITORS
     if (sameBox && b.x - a.x === COL) {
       const turn = a.x + COL / 2
       if (a.y !== b.y) points.push([turn, a.y], [turn, b.y])
@@ -372,30 +427,16 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
     edges.push({
       id: `${p.from}>${p.to}`,
       ...p,
-      stack: stackOf.get(p.to) ?? '',
+      stack: view.services.find((s) => s.id === p.to)?.stack ?? '',
       d: rounded(points),
       end,
-      mid: middle(points),
+      mid: p.broken ? middle(points, signs) : middle(points),
     })
   }
 
-  const wires = nets.map((n): Wire => {
-    // Un service présent dans plusieurs réseaux a une prise pour chacun.
-    const stops = n.ids.flatMap((id) => {
-      const at = spots.get(id)
-      if (!at) return []
-      const mine = nets.filter((x) => x.ids.includes(id))
-      const isHub = id === hubAlone?.id
-      const key = rowKey.get(id) ?? ''
-      const top = at.y - (isHub ? 55 : NODE)
-      return {
-        x: at.x + (mine.findIndex((x) => x.name === n.name) - (mine.length - 1) / 2) * Math.min(12, 70 / mine.length),
-        top,
-        y: top - 9 - (inRow.get(key) ?? []).indexOf(n.name) * WIRE,
-        key,
-        column: wireColumn(id),
-      }
-    })
+  type Stop = { id: string; x: number; top: number; y: number; key: string; column: number }
+  const trace = (name: string, stops: Stop[]): [number, number][][] => {
+    if (stops.length === 0) return []
     const lines = [...new Set(stops.map((s) => s.key))].map((key) => stops.filter((s) => s.key === key))
     const strokes: [number, number][][] = []
     if (lines.length === 1) {
@@ -407,8 +448,11 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
         [last.x, last.top],
       ])
     } else {
-      const corridor = wide.includes(n.name) ? FRAME_HEAD + 6 + far * LANE + wide.indexOf(n.name) * WIRE : undefined
-      const trunkX = (column: number) => (lefts[column] ?? 0) - 10 - (trunks.get(column) ?? []).indexOf(n.name) * WIRE
+      const corridor =
+        new Set(stops.map((s) => s.column)).size > 1
+          ? FRAME_HEAD + 6 + far * LANE + wide.indexOf(name) * WIRE
+          : undefined
+      const trunkX = (column: number) => (lefts[column] ?? 0) - 10 - (trunks.get(column) ?? []).indexOf(name) * WIRE
       const columns = [...new Set(stops.map((s) => s.column))].sort((a, b) => a - b)
       const chains = columns.map((column) => {
         const x = trunkX(column)
@@ -450,12 +494,52 @@ export function layout(view: View, ratio = 1.7, networks: Group[] = []): Layout 
         [s.x, s.y],
         [s.x, s.top],
       ])
+    return strokes
+  }
+  const wires = nets.map((n): Wire => {
+    // Un service présent dans plusieurs réseaux a une prise pour chacun.
+    const stops = n.ids.flatMap((id) => {
+      const at = spots.get(id)
+      if (!at) return []
+      const mine = nets.filter((x) => x.ids.includes(id))
+      const isHub = id === hubAlone?.id
+      const key = rowKey.get(id) ?? ''
+      const top = at.y - (isHub ? 55 : NODE)
+      return {
+        id,
+        x: at.x + (mine.findIndex((x) => x.name === n.name) - (mine.length - 1) / 2) * Math.min(12, 70 / mine.length),
+        top,
+        y: top - 9 - (inRow.get(key) ?? []).indexOf(n.name) * WIRE,
+        key,
+        column: wireColumn(id),
+      }
+    })
+    const idle = new Set(idleMembers(view, n).map((s) => s.id))
+    const strokes = trace(n.name, stops)
+    const used = trace(
+      n.name,
+      stops.filter((s) => !idle.has(s.id)),
+    )
     return {
       name: n.name,
       d: strokes.map(rounded).join(''),
-      plugs: stops.map((s) => [s.x, s.top]),
-      mid: middle(strokes.reduce((a, b) => (span(b) > span(a) ? b : a), strokes[0] ?? [])),
+      used: used.map(rounded).join(''),
+      plugs: stops.map((s) => ({ id: s.id, x: s.x, y: s.top })),
+      mid: middle(
+        strokes.reduce((a, b) => (span(b) > span(a) ? b : a), strokes[0] ?? []),
+        signs,
+      ),
     }
   })
-  return { w: frame.x + frame.w + 30, h: frame.h + 10, frame, boxes, nodes, edges, wires }
+  // Les appels impossibles passent dessous, pour ne pas cacher ceux qui marchent.
+  edges.sort((a, b) => Number(b.broken) - Number(a.broken))
+  return {
+    w: Math.max(frameX + 420, ...frames.map((f) => f.x + f.w)) + 30,
+    h: Math.max(200, ...frames.map((f) => f.h)) + 10,
+    frames,
+    boxes,
+    nodes,
+    edges,
+    wires,
+  }
 }

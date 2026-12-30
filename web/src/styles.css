@@ -523,6 +523,12 @@ nav .host b {
 .frame span {
   color: var(--mute);
 }
+.frame.compose {
+  border-color: #1d444c;
+}
+.frame.compose b {
+  color: #8fe3f0;
+}
 .stack {
   position: absolute;
   border: 1px solid;
@@ -619,19 +625,6 @@ nav .host b {
 .label .bad {
   color: var(--bad);
 }
-.kind {
-  position: absolute;
-  left: 0;
-  bottom: -41px;
-  transform: translateX(-50%);
-  padding: 0 7px;
-  border-radius: 5px;
-  background: #0f2a30;
-  color: #8fe3f0;
-  box-shadow: 0 0 0 2px #111317;
-  font: 600 calc(11px * var(--u)) / 1.4 var(--title);
-  pointer-events: none;
-}
 .count {
   position: absolute;
   left: -50px;
@@ -666,6 +659,15 @@ svg.warn {
   white-space: nowrap;
   pointer-events: none;
   box-shadow: 0 10px 26px #0009;
+}
+.legend svg {
+  margin: 0 4px 3px 12px;
+}
+.tip .bad {
+  color: #ff8d81;
+}
+.tip .warn {
+  color: #ffc845;
 }
 .tip span {
   max-width: 420px;
@@ -1222,4 +1224,23 @@ dialog footer {
 button.link {
   color: var(--link);
   text-decoration: underline;
+}
+.caution {
+  pointer-events: none;
+}
+.caution path:first-child {
+  fill: #ffc845;
+  stroke: #0f1013;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.caution path:last-child {
+  stroke: #2a2106;
+  stroke-width: 1.8;
+}
+.broken path:first-child {
+  fill: #ff6a5c;
+}
+.broken path:last-child {
+  stroke: #2b0d09;
 }

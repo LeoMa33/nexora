@@ -92,6 +92,15 @@ export function groupServices(view: View, by: Grouping): { groups: Group[]; colo
   return { groups, colors: colorsOf(groups.map((g) => g.name)) }
 }
 
+/** Les membres d'un réseau dont ni les variables ni NPM ne montrent d'usage. */
+export function idleMembers(view: View, group: Group): Service[] {
+  const ids = new Set(group.members.map((s) => s.id))
+  const used = new Set(view.links.filter((l) => ids.has(l.from) && ids.has(l.to)).flatMap((l) => [l.from, l.to]))
+  return ids.size < 2 ? [] : group.members.filter((s) => !used.has(s.id))
+}
+/** Un domaine tel quel, ou le port d'un flux. */
+export const entryLabel = (entry: string) => (entry.startsWith(':') ? `port ${entry.slice(1)}` : entry)
+
 /** Le reverse proxy principal, dessiné à part car il relie tout le reste. */
 export const proxyOf = (view: View): Service | undefined =>
   view.services.filter(isProxy).sort((a, b) => exposed(b).length - exposed(a).length)[0]

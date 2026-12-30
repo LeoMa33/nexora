@@ -453,6 +453,7 @@ export interface components {
             memoryBytes: number;
         };
         Link: {
+            entries: string[];
             from: string;
             /** Format: int64 */
             port: number;

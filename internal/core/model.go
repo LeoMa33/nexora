@@ -183,6 +183,19 @@ type Link struct {
 	To   string `json:"to"`
 	Port int    `json:"port"`
 	Via  string `json:"via"`
+	// Entries liste les domaines, ou les ports (« :2222 »), que le reverse
+	// proxy redirige vers la cible.
+	Entries []string `json:"entries"`
+}
+
+// Route est une redirection lue dans la configuration d'un reverse proxy.
+type Route struct {
+	From     string   `json:"from"`
+	Entries  []string `json:"entries"`
+	Host     string   `json:"host"`
+	Port     int      `json:"port"`
+	OnHost   bool     `json:"onHost"`   // Host désigne le serveur lui-même
+	Loopback bool     `json:"loopback"` // y compris ses ports réservés
 }
 
 // Cluster est la vue complète d'un orchestrateur, lue depuis un manager.
@@ -195,6 +208,7 @@ type Cluster struct {
 	Configs      []Sealed     `json:"configs"`
 	Links        []Link       `json:"links"`
 	Missed       []Link       `json:"missed"`
+	Directory    []LinkSource `json:"directory"`
 }
 
 // Compose décrit les projets Docker Compose d'un serveur.
@@ -203,6 +217,8 @@ type Compose struct {
 	Networks []Network `json:"networks"`
 	Links    []Link    `json:"links"`
 	Missed   []Link    `json:"missed"`
+
+	Directory []LinkSource `json:"directory"`
 }
 
 // NodeReport est ce qu'un serveur sait de lui-même.
@@ -215,6 +231,7 @@ type NodeReport struct {
 	Volumes    []Volume         `json:"volumes"`
 	Containers []Container      `json:"containers"`
 	Compose    Compose          `json:"compose"`
+	Routes     []Route          `json:"routes"`
 }
 
 // Container est un conteneur lancé à la main, sans Swarm ni Compose.

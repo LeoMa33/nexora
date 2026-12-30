@@ -316,7 +316,7 @@ func (s *Store) collectReports(ctx context.Context) (changed bool) {
 		if r == nil || peers[i].report == nil {
 			changed = changed || r != peers[i].report
 		} else {
-			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose)
+			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose) || !reflect.DeepEqual(r.Routes, peers[i].report.Routes)
 		}
 		peers[i].report = r
 		if r == nil {
@@ -385,7 +385,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Orchestrators = []core.Orchestrator{cluster.Orchestrator}
 		v.Nodes, v.Services, v.Networks = cluster.Nodes, cluster.Services, cluster.Networks
 		v.Secrets, v.Configs, v.Links, v.Missed = cluster.Secrets, cluster.Configs, cluster.Links, cluster.Missed
-		composed := false
+		composed, directory, routes := false, slices.Clone(cluster.Directory), []core.Route{}
 		v.Volumes, v.Containers, v.Agents = []core.Volume{}, []core.Container{}, []string{}
 		for _, p := range s.peers {
 			if p.report != nil {
@@ -396,6 +396,8 @@ func (s *Store) collectCluster(ctx context.Context) {
 				v.Networks = append(v.Networks, p.report.Compose.Networks...)
 				v.Links = append(v.Links, p.report.Compose.Links...)
 				v.Missed = append(v.Missed, p.report.Compose.Missed...)
+				directory = append(directory, p.report.Compose.Directory...)
+				routes = append(routes, p.report.Routes...)
 				composed = composed || len(p.report.Compose.Services) > 0
 			}
 		}
@@ -412,6 +414,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Missed = slices.DeleteFunc(append([]core.Link{}, v.Missed...), func(m core.Link) bool {
 			return slices.ContainsFunc(v.Links, func(l core.Link) bool { return l.From == m.From && l.Via == m.Via })
 		})
+		v.Links, v.Missed = core.AddRoutes(v.Links, v.Missed, routes, directory, v.Services)
 		core.SortLinks(v.Links)
 		core.SortLinks(v.Missed)
 		slices.SortFunc(v.Volumes, func(a, b core.Volume) int {

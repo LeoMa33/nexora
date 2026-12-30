@@ -73,10 +73,12 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 - Swarm reste la seule source de vérité. Si Nexora s'arrête, vos services continuent.
 - La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
-- Les projets Docker Compose des serveurs du Swarm apparaissent sur la carte, avec leurs états et leurs logs. Nexora lui-même s'installe toujours dans Swarm.
+- Les projets Docker Compose des serveurs du Swarm apparaissent dans leur propre cadre, avec leurs états et leurs logs. Nexora lui-même s'installe toujours dans Swarm.
 - Un port ouvert sur `127.0.0.1` n'est pas relié à « Extérieur », car seul le serveur peut le joindre.
 - La carte range les services par stack. En vue « Réseaux », une ligne de couleur relie les services de chaque réseau et une flèche grise montre qui appelle qui.
-- Une flèche n'apparaît que si les deux services peuvent se joindre. Sinon, la fiche du service signale l'appel impossible et la variable concernée.
+- Un appel trouvé dans la configuration mais impossible, faute de réseau commun, est tracé en tirets rouges avec une alerte. La fiche du service donne la raison.
+- Une ligne de réseau devient pointillée vers un service dont Nexora ne repère aucun usage, ni dans les variables ni dans NPM. Ce n'est pas une erreur : un appel réglé dans l'application elle-même reste invisible.
+- Les redirections de Nginx Proxy Manager sont lues dans ses fichiers, sans identifiant. Seuls les domaines, les adresses et les ports quittent l'agent. NPM doit tourner dans Swarm ou Compose.
 - Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.
 - Les liens de la carte sont déduits des variables d'environnement et des ports publiés. Ils ne mesurent pas le trafic réel.
 

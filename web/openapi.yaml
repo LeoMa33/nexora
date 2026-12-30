@@ -220,6 +220,10 @@ components:
     Link:
       additionalProperties: false
       properties:
+        entries:
+          items:
+            type: string
+          type: array
         from:
           type: string
         port:
@@ -234,6 +238,7 @@ components:
         - to
         - port
         - via
+        - entries
       type: object
     Metrics:
       additionalProperties: false

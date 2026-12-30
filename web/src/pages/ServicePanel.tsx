@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { api, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, percent } from '../lib/format'
-import { MODES, portLabel, published, stackColors, TOOLS } from '../lib/infra'
+import { entryLabel, groupServices, idleMembers, MODES, portLabel, published, stackColors, TOOLS } from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Dot, ServiceLogo, Spark, StateText } from '../ui/parts'
 
@@ -63,6 +63,12 @@ export function ServicePanel({
   const missed = view.missed.filter((l) => l.from === s.id)
   const shares = (x: Service | undefined) => x?.networks.some((n) => s.networks.includes(n))
   const networks = s.networks.map((id) => view.networks.find((n) => n.id === id)?.name ?? id)
+  const unused = new Set(
+    groupServices(view, 'networks')
+      .groups.filter((g) => idleMembers(view, g).some((x) => x.id === s.id))
+      .map((g) => g.name),
+  )
+  const domains = view.links.filter((l) => l.to === s.id).flatMap((l) => l.entries)
   const nodeName = (id: string) => view.nodes.find((n) => n.id === id)?.name ?? 'serveur inconnu'
   const list = (items: (Service | undefined)[]) =>
     items.length === 0 ? (
@@ -104,7 +110,14 @@ export function ServicePanel({
             <div key={l.to} className="failure soft">
               <b>Appel impossible</b>
               <p>
-                La variable <span className="mono">{l.via}</span> désigne {to.name}, mais{' '}
+                {l.via ? (
+                  <>
+                    La variable <span className="mono">{l.via}</span> désigne
+                  </>
+                ) : (
+                  <>NPM redirige {l.entries.map(entryLabel).join(', ')} vers</>
+                )}{' '}
+                {to.name}, mais{' '}
                 {shares(to)
                   ? 'ce nom n’existe pas sur leur réseau commun.'
                   : 'les deux services n’ont aucun réseau commun.'}
@@ -149,6 +162,12 @@ export function ServicePanel({
         </dd>
         <dt>Image</dt>
         <dd className="mono">{s.image}</dd>
+        {domains.length > 0 && (
+          <>
+            <dt>Exposé par NPM</dt>
+            <dd>{domains.map(entryLabel).join(', ')}</dd>
+          </>
+        )}
         <dt>Modifié</dt>
         <dd>{ago(s.updatedAt)}</dd>
       </dl>
@@ -227,7 +246,10 @@ export function ServicePanel({
         </Section>
         <Section title="Réseaux" summary={networks.length ? String(networks.length) : 'aucun'}>
           {networks.map((n) => (
-            <p key={n}>{n}</p>
+            <p key={n} className="row">
+              <span>{n}</span>
+              {unused.has(n) && <span className="warn">aucun usage repéré</span>}
+            </p>
           ))}
         </Section>
       </div>

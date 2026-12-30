@@ -9,17 +9,17 @@ import (
 )
 
 // LinkSource est ce qu'il faut savoir d'un service pour déduire ses liens.
-// Env contient les valeurs complètes : cette structure ne sort pas de l'agent.
+// Env contient les valeurs complètes : il ne sort jamais de l'agent.
 //
 // Names donne, pour chaque réseau, les noms sous lesquels le service y répond.
 // Un alias posé sur un réseau n'existe pas sur les autres.
 type LinkSource struct {
-	ID    string
-	Stack string
-	Names map[string][]string
+	ID    string              `json:"id"`
+	Stack string              `json:"stack"`
+	Names map[string][]string `json:"names"`
 	// Known réunit tous ses noms, même ceux qu'aucun réseau ne permet de joindre.
-	Known []string
-	Env   []string
+	Known []string `json:"known"`
+	Env   []string `json:"-"`
 }
 
 var hostKey = regexp.MustCompile(`(?i)(host|hostname|url|uri|addr|address|server|servers|endpoint|dsn|broker|brokers|upstream|backend|link|connection_?string|redis)$`)
@@ -48,13 +48,56 @@ func InferLinks(sources []LinkSource) (links, missed []Link) {
 					continue
 				}
 				seen[[2]string{from.ID, to}] = true
-				*list = append(*list, Link{From: from.ID, To: to, Port: target.port, Via: key})
+				*list = append(*list, Link{From: from.ID, To: to, Port: target.port, Via: key, Entries: []string{}})
 			}
 		}
 	}
 	SortLinks(links)
 	SortLinks(missed)
 	return links, missed
+}
+
+// AddRoutes ajoute les redirections d'un reverse proxy aux liens connus.
+func AddRoutes(links, missed []Link, routes []Route, sources []LinkSource, services []Service) ([]Link, []Link) {
+	links, missed = slices.Clone(links), slices.Clone(missed)
+	for _, r := range routes {
+		i := slices.IndexFunc(sources, func(s LinkSource) bool { return s.ID == r.From })
+		if i < 0 {
+			continue
+		}
+		list, to := &links, ""
+		if r.OnHost {
+			to = publisher(services, r)
+		} else if to = resolve(sources[i], r.Host, sources); to == "" {
+			list, to = &missed, unreachable(sources[i], r.Host, sources)
+		}
+		if to == "" || to == r.From {
+			continue
+		}
+		at := slices.IndexFunc(*list, func(l Link) bool { return l.From == r.From && l.To == to })
+		if at < 0 {
+			at = len(*list)
+			*list = append(*list, Link{From: r.From, To: to, Port: r.Port})
+		}
+		// Une nouvelle liste : celle d'origine appartient au rapport de l'agent.
+		l := &(*list)[at]
+		entries := append(append([]string{}, l.Entries...), r.Entries...)
+		slices.Sort(entries)
+		l.Entries = slices.Compact(entries)
+	}
+	return links, missed
+}
+
+// publisher trouve le service qui ouvre un port sur le serveur.
+func publisher(services []Service, r Route) string {
+	for _, s := range services {
+		for _, p := range s.Ports {
+			if p.Published == r.Port && p.Protocol == "tcp" && (!p.Local || r.Loopback) {
+				return s.ID
+			}
+		}
+	}
+	return ""
 }
 
 func SortLinks(links []Link) {

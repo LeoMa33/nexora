@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,6 +80,37 @@ func TestMissedLinks(t *testing.T) {
 		if len(links) != 0 || got != want {
 			t.Errorf("%s : %v, %v", entry, links, missed)
 		}
+	}
+}
+
+func TestAddRoutes(t *testing.T) {
+	names := func(net, name string) map[string][]string { return map[string][]string{net: {name}} }
+	sources := []LinkSource{
+		{ID: "npm", Names: names("web", "npm"), Known: []string{"npm"}},
+		{ID: "blog", Names: names("web", "blog"), Known: []string{"blog"}},
+		{ID: "loin", Names: names("autre", "loin"), Known: []string{"loin"}},
+	}
+	services := []Service{
+		{ID: "ouvert", Ports: []Port{{Published: 8080, Protocol: "tcp"}}},
+		{ID: "ferme", Ports: []Port{{Published: 9000, Protocol: "tcp", Local: true}}},
+	}
+	known := []Link{{From: "npm", To: "blog", Via: "X"}}
+	links, missed := AddRoutes(known, nil, []Route{
+		{From: "npm", Host: "blog", Port: 80, Entries: []string{"b.fr"}},
+		{From: "npm", Host: "blog", Port: 80, Entries: []string{"a.fr", "b.fr"}},
+		{From: "npm", Host: "loin", Port: 80, Entries: []string{"c.fr"}},
+		{From: "npm", Host: "172.17.0.1", Port: 8080, OnHost: true},
+		{From: "npm", Host: "172.17.0.1", Port: 9000, OnHost: true},
+		{From: "npm", Host: "exemple.org", Port: 443},
+	}, sources, services)
+	if len(links) != 2 || links[0].Via != "X" || strings.Join(links[0].Entries, " ") != "a.fr b.fr" || links[1].To != "ouvert" {
+		t.Errorf("liens : %+v", links)
+	}
+	if len(missed) != 1 || missed[0].To != "loin" {
+		t.Errorf("impossibles : %+v", missed)
+	}
+	if known[0].Entries != nil {
+		t.Error("les liens d'origine ont changé")
 	}
 }
 

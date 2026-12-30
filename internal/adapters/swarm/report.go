@@ -52,6 +52,8 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 		return core.NodeReport{}, err
 	}
 
+	out.Routes = r.routes(ctx, out.NodeID, info.Info.Swarm.NodeAddr, list.Items)
+
 	var (
 		mu    sync.Mutex
 		wg    sync.WaitGroup

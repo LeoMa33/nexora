@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Service, View } from '../api/client'
-import { groupServices } from '../lib/infra'
+import { groupServices, idleMembers } from '../lib/infra'
 import { layout, VISITORS } from './layout'
 
 const service = (id: string, stack: string, more: Partial<Service> = {}): Service => ({
@@ -30,7 +30,7 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   ...more,
 })
 const port = (n: number) => ({ target: n, published: n, protocol: 'tcp', mode: 'ingress', address: '', local: false })
-const link = (from: string, to: string) => ({ from, to, port: 0, via: '' })
+const link = (from: string, to: string) => ({ from, to, port: 0, via: '', entries: [] })
 const view = (services: Service[], links: View['links'] = []): View => ({
   ready: true,
   online: true,
@@ -75,6 +75,34 @@ describe('layout', () => {
     expect(l.nodes.map((n) => n.id)).toEqual(['portainer'])
   })
 
+  it('montre un appel impossible, sauf si un lien existe déjà', () => {
+    const v = view([service('a', 's'), service('b', 't'), service('c', 't')], [link('a', 'c')])
+    v.missed = [link('a', 'b'), link('a', 'c')]
+    expect(layout(v).edges.map((e) => [e.id, e.broken])).toEqual([
+      ['a>b', true],
+      ['a>c', false],
+    ])
+  })
+
+  it('donne un cadre à chaque orchestrateur, même pour une stack du même nom', () => {
+    const l = layout(
+      view([
+        service('proxy', 'npm', { ports: [port(443)], orchestrator: 'compose' }),
+        service('a', 's'),
+        service('b', 's', { orchestrator: 'compose' }),
+        service('c', 't'),
+      ]),
+    )
+    expect(l.frames.map((f) => f.kind)).toEqual(['compose', 'swarm'])
+    const [first, second] = l.frames
+    expect((first?.x ?? 0) + (first?.w ?? 0)).toBeLessThan(second?.x ?? 0)
+    for (const b of l.boxes) {
+      const f = l.frames.find((x) => x.kind === b.kind)
+      expect(f && b.x > f.x && b.x + b.w < f.x + f.w && b.y + b.h < f.h).toBe(true)
+    }
+    expect(l.boxes.length).toBe(3)
+  })
+
   it('termine sur une boucle de liens', () => {
     const l = layout(
       view([service('a', 's'), service('b', 's'), service('c', 's')], [link('a', 'b'), link('b', 'c'), link('c', 'a')]),
@@ -110,8 +138,14 @@ describe('layout', () => {
       ['b', 3],
     ])
     for (const w of l.wires) expect(w.d).not.toMatch(/NaN|Infinity/)
-    const plugs = l.wires.flatMap((w) => w.plugs.map(String))
+    const plugs = l.wires.flatMap((w) => w.plugs.map((p) => `${p.x},${p.y}`))
     expect(new Set(plugs).size).toBe(plugs.length)
+    v.links = [link('proxy', 'blog')]
+    // Le trait plein ne relie que les services dont l'usage est repéré.
+    const drawn = Object.fromEntries(layout(v, 1.7, groups).wires.map((w) => [w.name, w.used !== '' && w.used !== w.d]))
+    expect(drawn).toEqual({ web: true, b: false })
+    const idle = Object.fromEntries(groups.map((g) => [g.name, idleMembers(v, g).map((s) => s.id)]))
+    expect(idle).toEqual({ web: ['az', 'ae', 'wiki'], b: ['proxy', 'az', 'ae'], seul: [] })
   })
 
   it('ne superpose jamais deux services ni deux stacks', () => {
