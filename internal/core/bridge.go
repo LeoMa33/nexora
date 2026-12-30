@@ -19,6 +19,13 @@ const passageMark = "passage:"
 
 func PassageLink(id string) string { return passageMark + id }
 
+// PassageOf rend le passage qu'un lien désigne.
+func PassageOf(link string) (id string, ok bool) { return strings.CutPrefix(link, passageMark) }
+
+// KubeHost est le nom complet d'un service du cluster, écrit « nom.espace ».
+// nginx ne connaît pas les noms courts de Kubernetes.
+func KubeHost(place string) string { return place + ".svc.cluster.local" }
+
 // KubeDoor est l'adresse fixe d'un service Kubernetes. Elle n'est pas ouverte à
 // Internet et ne change ni au redémarrage du serveur, ni à celui de K3s.
 type KubeDoor struct {
@@ -162,7 +169,7 @@ func Bridge(directory []LinkSource, calls []Link, k Kube, passages []Passage, ne
 	// Les appels d'un service Kubernetes vers un passage mènent à sa cible.
 	turn := func(list, out []Link) []Link {
 		for _, l := range list {
-			id, ok := strings.CutPrefix(l.To, passageMark)
+			id, ok := PassageOf(l.To)
 			if ok {
 				i := slices.IndexFunc(passages, func(p Passage) bool { return p.ID == id })
 				if i < 0 || passages[i].To == "" {
@@ -178,8 +185,14 @@ func Bridge(directory []LinkSource, calls []Link, k Kube, passages []Passage, ne
 }
 
 func addLink(list []Link, l Link) []Link {
-	if slices.ContainsFunc(list, func(x Link) bool { return x.From == l.From && x.To == l.To }) {
-		return list
+	i := slices.IndexFunc(list, func(x Link) bool { return x.From == l.From && x.To == l.To })
+	if i < 0 {
+		return append(list, l)
 	}
-	return append(list, l)
+	for _, e := range l.Entries {
+		if !slices.Contains(list[i].Entries, e) {
+			list[i].Entries = append(slices.Clone(list[i].Entries), e)
+		}
+	}
+	return list
 }

@@ -4,6 +4,7 @@ import { api, messageOf, type Service, unwrap, type View } from '../api/client'
 import type { components } from '../api/schema'
 import { plural } from '../lib/format'
 import { calmNetwork, covers, exposed, isDatabase, isKube, isNPM, linkable, portsOf } from '../lib/infra'
+import { keepersOf } from '../lib/moves'
 import { Dialog, Failure, Field } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { Effects, freeName, send } from './manage'
@@ -34,7 +35,7 @@ export const targetOf = (view: View, npm: Service, d: Domain) =>
 
 /** Le NPM à proposer pour un service : celui qui le joint déjà, sinon le premier en marche. */
 export function npmFor(view: View, s?: Service): Service | undefined {
-  const list = view.services.filter(isNPM)
+  const list = keepersOf(view)
   return (
     list.find((n) => s && view.links.some((l) => l.from === n.id && l.to === s.id)) ??
     list.find((n) => n.running > 0) ??

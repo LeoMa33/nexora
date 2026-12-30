@@ -122,6 +122,7 @@ type Store struct {
 	kube      kube
 	directory []core.LinkSource
 	relays    []core.Local      // ouverts à Kubernetes
+	routes    []core.Route      // redirections lues dans les NPM
 	npm       map[string]string // accès temporaire à chaque NPM, jamais écrit sur disque
 }
 
@@ -744,6 +745,13 @@ func (s *Store) collectCluster(ctx context.Context) {
 				directory = append(directory, p.report.Compose.Directory...)
 				routes = append(routes, p.report.Routes...)
 				calls = append(calls, p.report.Compose.Calls...)
+				if k := p.report.Kube; k != nil {
+					for _, r := range k.Routes {
+						if r.OnHost { // les autres, l'agent les a déjà reconnues
+							routes = append(routes, r)
+						}
+					}
+				}
 				composed = composed || len(p.report.Compose.Services) > 0
 			}
 		}
@@ -773,6 +781,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Missed = slices.DeleteFunc(append([]core.Link{}, v.Missed...), func(m core.Link) bool {
 			return slices.ContainsFunc(v.Links, func(l core.Link) bool { return l.From == m.From && l.Via == m.Via })
 		})
+		s.routes = routes
 		v.Links, v.Missed = core.AddRoutes(v.Links, v.Missed, routes, s.directory, v.Services)
 		core.SortLinks(v.Links)
 		core.SortLinks(v.Missed)

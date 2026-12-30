@@ -1,4 +1,4 @@
-package swarm
+package npm
 
 import (
 	"archive/tar"
@@ -43,7 +43,7 @@ func TestReadNPM(t *testing.T) {
 		_, _ = w.Write([]byte(text))
 	}
 	_ = w.Close()
-	routes, err := parseNPM(&buf)
+	routes, err := Parse(&buf)
 	if err != nil || len(routes) != 2 {
 		t.Fatalf("%+v, %v", routes, err)
 	}
@@ -53,7 +53,7 @@ func TestReadNPM(t *testing.T) {
 	if r := routes[1]; r.Host != "boutique_api" || r.Port != 3000 {
 		t.Errorf("chemin particulier : %+v", r)
 	}
-	if r := parseNPMFile(stream); len(r) != 1 || r[0].Host != "outils_gitea" || r[0].Port != 22 || r[0].Entries[0] != ":2222" {
+	if r := parseFile(stream); len(r) != 1 || r[0].Host != "outils_gitea" || r[0].Port != 22 || r[0].Entries[0] != ":2222" {
 		t.Errorf("flux : %+v", r)
 	}
 }

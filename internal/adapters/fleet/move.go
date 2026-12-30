@@ -57,6 +57,8 @@ type job struct {
 	m core.Move
 	// silent sert à un import : ce n'est pas un passage, il ne se montre pas.
 	silent bool
+	// proxies porte les accès aux NPM déplacés. Ils ne sont jamais enregistrés.
+	proxies []core.MoveProxy
 }
 
 // show annonce l'avancement aux écrans, sans les inonder.
@@ -81,6 +83,7 @@ func (j *job) show(step string, percent int) {
 // snapshot copie ce que le travail continue de modifier.
 func snapshot(m core.Move) *core.Move {
 	m.Services, m.Domains, m.Passages = slices.Clone(m.Services), slices.Clone(m.Domains), slices.Clone(m.Passages)
+	m.Turns, m.Sites = slices.Clone(m.Turns), slices.Clone(m.Sites)
 	return &m
 }
 
@@ -150,7 +153,7 @@ func (f *Fleet) StartMove(ctx context.Context, o core.MoveOrder) error {
 		return core.Refusal("Quelque chose a changé depuis l'aperçu. Vérifiez-le de nouveau avant de confirmer.")
 	}
 	m := core.Move{ID: strconv.FormatInt(time.Now().UnixMilli(), 36), Space: o.Space, State: core.MoveCopying, At: time.Now(),
-		Services: []core.MoveService{}, Volumes: t.plan.Volumes, Passages: []core.MovePassage{}, Domains: []core.MovedDomain{}}
+		Services: []core.MoveService{}, Volumes: t.plan.Volumes, Passages: []core.MovePassage{}, Domains: []core.MovedDomain{}, Turns: t.plan.Turns, Sites: sitesOf(o.Proxies, nil)}
 	for _, p := range t.parts {
 		m.Services = append(m.Services, core.MoveService{From: p.from.ID, Name: p.from.Name, As: p.draft.Name, Replicas: p.from.Replicas,
 			Global: p.from.Global, Try: slices.Contains(o.Try, p.from.ID), Published: append([]core.DraftPort{}, p.from.Published...), Print: p.from.Print})
@@ -160,7 +163,7 @@ func (f *Fleet) StartMove(ctx context.Context, o core.MoveOrder) error {
 		if err != nil {
 			return err
 		}
-		j.m.Fresh = fresh
+		j.m.Fresh, j.proxies = fresh, o.Proxies
 		return j.save(ctx, core.MoveCopying)
 	}, func(ctx context.Context, j *job) error {
 		err := j.copy(ctx, t)
@@ -259,11 +262,15 @@ func (j *job) try(ctx context.Context) error {
 	j.m.State = core.MoveTrial
 	j.show("Démarrage de la copie", 0)
 	// Un service qui ne démarre pas se corrige pendant l'essai : la copie reste.
+	if err := j.retarget(ctx, true); err != nil {
+		j.m.Problem = err.Error()
+	}
 	for _, n := range tried {
 		if err := j.b.Ready(ctx, n); err != nil {
 			j.m.Problem = strings.TrimSpace(j.m.Problem + " " + err.Error())
 		}
 	}
+	j.check(ctx, true)
 	return ctx.Err()
 }
 
@@ -347,7 +354,7 @@ func (f *Fleet) StepMove(ctx context.Context, o core.MoveStep) error {
 	nothing := func(context.Context, *job) error { return nil }
 	switch {
 	case o.Action == core.MoveSwitch && m.State == core.MoveTrial:
-		return f.work(m, func(ctx context.Context, j *job) error { return j.ready(ctx) }, func(ctx context.Context, j *job) error { return j.swap(ctx, o) })
+		return f.work(m, func(ctx context.Context, j *job) error { return j.ready(ctx, o) }, func(ctx context.Context, j *job) error { return j.swap(ctx, o) })
 	case o.Action == core.MoveReturn && m.State == core.MoveLive:
 		return f.work(m, nothing, func(ctx context.Context, j *job) error { return j.back(ctx, o) })
 	case o.Action == core.MoveReturn && m.State == core.MoveSwitching:
@@ -371,7 +378,7 @@ func (f *Fleet) StepMove(ctx context.Context, o core.MoveStep) error {
 			return nil
 		})
 	case o.Action == core.MoveFinish && m.State == core.MoveLive:
-		return f.work(m, nothing, func(ctx context.Context, j *job) error { return j.finish(ctx, o.Volumes) })
+		return f.work(m, nothing, func(ctx context.Context, j *job) error { return j.finish(ctx, o) })
 	}
 	return core.Refusal("Cette étape n'est plus possible. Rechargez la page.")
 }
@@ -389,13 +396,13 @@ func (f *Fleet) dismiss(o core.MoveStep) error {
 }
 
 // ready contrôle que rien n'a changé depuis la copie.
-func (j *job) ready(ctx context.Context) error {
+func (j *job) ready(ctx context.Context, o core.MoveStep) error {
 	for _, s := range j.m.Services {
 		if !j.f.Reader.Unchanged(ctx, s.From, s.Print) {
 			return core.Refusal(s.Name + " a été modifié ou supprimé dans Swarm depuis la copie. Retirez la copie, puis recommencez.")
 		}
 	}
-	return nil
+	return j.catchUp(ctx, o.Proxies)
 }
 
 func (j *job) froms() (ids, names []string) {
@@ -408,6 +415,7 @@ func (j *job) froms() (ids, names []string) {
 // swap passe la main à Kubernetes. Au moindre échec, Swarm reprend.
 func (j *job) swap(ctx context.Context, o core.MoveStep) error {
 	j.m.Problem = ""
+	j.before(ctx)
 	err := j.save(ctx, core.MoveSwitching)
 	if err != nil {
 		return err
@@ -467,11 +475,17 @@ func (j *job) launch(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := j.retarget(ctx, false); err != nil {
+		return err
+	}
 	for _, s := range j.m.Services {
 		j.show("Démarrage de "+s.As, 0)
 		if err := j.b.Ready(ctx, s.As); err != nil {
 			return err
 		}
+	}
+	if err := j.check(ctx, false); err != nil {
+		return err
 	}
 	for _, s := range j.m.Services {
 		if len(s.Published) > 0 {
@@ -512,12 +526,18 @@ func (j *job) give(ctx context.Context, data bool) error {
 			return err
 		}
 	}
+	if data {
+		// Avant d'attendre : avec les noms de Kubernetes, NPM ne démarrerait pas.
+		if err := j.restore(ctx); err != nil {
+			return err
+		}
+	}
 	return j.f.Reader.Serving(ctx, ids)
 }
 
 // back revient à Swarm sur demande. Les domaines attendent que Swarm réponde.
 func (j *job) back(ctx context.Context, o core.MoveStep) error {
-	j.m.Problem = ""
+	j.m.Problem, j.proxies = "", o.Proxies
 	if err := j.save(ctx, core.MoveReturning); err != nil {
 		return err
 	}
@@ -570,9 +590,12 @@ func (j *job) route(ctx context.Context, list []core.MoveDomain) error {
 				return err
 			}
 		}
+		if j.f.kube.Has(d.NPM) {
+			host = core.KubeHost(j.m.Services[i].As + "." + j.m.Space)
+		}
 		order := d.Order
 		order.Host = host
-		if err := j.f.Reader.SaveDomain(ctx, d.NPM, order); err != nil {
+		if err := j.f.SaveDomain(ctx, d.NPM, order); err != nil {
 			return core.Refusal("NPM n'a pas changé la cible de " + strings.Join(order.Names, ", ") + " : " + err.Error())
 		}
 	}
@@ -589,7 +612,7 @@ func (j *job) unroute(ctx context.Context, list []core.MoveDomain) error {
 		j.show("Retour de "+strings.Join(d.Order.Names, ", "), 0)
 		order := d.Order
 		order.Host, order.Port = j.m.Domains[i].Host, j.m.Domains[i].Port
-		if err := j.f.Reader.SaveDomain(ctx, d.NPM, order); err != nil {
+		if err := j.f.SaveDomain(ctx, d.NPM, order); err != nil {
 			return core.Refusal(strings.Join(order.Names, ", ") + " : " + err.Error())
 		}
 		j.m.Domains = slices.Delete(j.m.Domains, i, i+1)
@@ -598,7 +621,7 @@ func (j *job) unroute(ctx context.Context, list []core.MoveDomain) error {
 }
 
 // finish retire les originaux de Swarm. Leurs volumes restent, sauf ceux choisis.
-func (j *job) finish(ctx context.Context, volumes []string) error {
+func (j *job) finish(ctx context.Context, o core.MoveStep) error {
 	fail := func(err error) error {
 		j.m.Problem = err.Error()
 		return errors.Join(err, j.save(ctx, core.MoveLive))
@@ -609,7 +632,7 @@ func (j *job) finish(ctx context.Context, volumes []string) error {
 			return fail(err)
 		}
 	}
-	for _, v := range volumes {
+	for _, v := range o.Volumes {
 		if !slices.ContainsFunc(j.m.Volumes, func(x core.MoveVolume) bool { return x.From == v && !x.Folder }) {
 			continue
 		}
@@ -618,6 +641,7 @@ func (j *job) finish(ctx context.Context, volumes []string) error {
 			return fail(err)
 		}
 	}
+	j.sweep(ctx, o.Spare)
 	return j.b.Forget(ctx)
 }
 

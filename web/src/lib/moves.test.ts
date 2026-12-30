@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { View } from '../api/client'
-import { movingOf, trialCommand } from './moves'
+import { movingOf, sitesOf, trialCommand } from './moves'
 
 const service = (from: string, to: string, tried: boolean) => ({ from, to, try: tried })
 const move = { services: [service('s1', 'k1', true), service('s2', 'k2', false), service('s3', 'k3', true)] }
@@ -20,4 +20,13 @@ test('un service est reconnu des deux côtés de son passage', () => {
   expect(movingOf(view, { id: 's2' })).toBe(move)
   expect(movingOf(view, { id: 'k3' })).toBe(move)
   expect(movingOf(view, { id: 'autre' })).toBeUndefined()
+})
+
+test('un site déjà en panne ne compte pas comme perdu', () => {
+  const site = (before: number, after: number) => ({ proxy: 'a', name: 'x', path: '', tls: false, before, after })
+  const move = { sites: [site(200, 200), site(200, 502), site(502, 502), site(-1, -1)] } as unknown as Parameters<
+    typeof sitesOf
+  >[0]
+  const { live, lost, dead } = sitesOf(move)
+  expect([live, lost.length, dead.length]).toEqual([2, 1, 1])
 })

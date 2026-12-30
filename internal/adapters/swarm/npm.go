@@ -1,17 +1,12 @@
 package swarm
 
 import (
-	"archive/tar"
 	"cmp"
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net"
-	"path"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,17 +15,10 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/npm"
 )
 
-// Nginx Proxy Manager écrit un fichier par redirection active. Les lire évite
-// de demander un identifiant. Seuls les noms, les adresses et les ports en
-// sortent : ces fichiers peuvent aussi contenir des réglages privés.
-var npmFolders = []string{"/data/nginx/proxy_host", "/data/nginx/stream"}
-
-const (
-	routesEvery = 15 * time.Second
-	routesLimit = 16 << 20
-)
+const routesEvery = 15 * time.Second
 
 type routeCache struct {
 	at     time.Time
@@ -92,6 +80,15 @@ func (r *Reader) routes(ctx context.Context, node, addr string, list []container
 	return out
 }
 
+// HostNames réunit les adresses de ce serveur.
+func (r *Reader) HostNames(ctx context.Context) []string {
+	info, err := r.docker.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return nil
+	}
+	return r.hostNames(ctx, info.Info.Swarm.NodeAddr)
+}
+
 // hostNames réunit les adresses qui désignent ce serveur depuis un conteneur.
 func (r *Reader) hostNames(ctx context.Context, addr string) []string {
 	out := []string{"host.docker.internal"}
@@ -120,7 +117,7 @@ func (r *Reader) readNPM(ctx context.Context, id string) ([]core.Route, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	var out []core.Route
-	for _, folder := range npmFolders {
+	for _, folder := range npm.Folders {
 		res, err := r.docker.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: folder})
 		if errdefs.IsNotFound(err) {
 			continue // pas encore de redirection
@@ -128,7 +125,7 @@ func (r *Reader) readNPM(ctx context.Context, id string) ([]core.Route, error) {
 		if err != nil {
 			return nil, err
 		}
-		routes, err := parseNPM(io.LimitReader(res.Content, routesLimit))
+		routes, err := npm.Parse(io.LimitReader(res.Content, npm.Limit))
 		res.Content.Close()
 		if err != nil {
 			return nil, err
@@ -136,63 +133,4 @@ func (r *Reader) readNPM(ctx context.Context, id string) ([]core.Route, error) {
 		out = append(out, routes...)
 	}
 	return out, nil
-}
-
-func parseNPM(archive io.Reader) ([]core.Route, error) {
-	var out []core.Route
-	files := tar.NewReader(archive)
-	for {
-		h, err := files.Next()
-		if errors.Is(err, io.EOF) {
-			return out, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		if h.Typeflag != tar.TypeReg || path.Ext(h.Name) != ".conf" {
-			continue
-		}
-		text, err := io.ReadAll(files)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, parseNPMFile(string(text))...)
-	}
-}
-
-var (
-	npmNames  = regexp.MustCompile(`(?m)^\s*server_name\s+([^;]+);`)
-	npmServer = regexp.MustCompile(`(?m)^\s*set\s+\$server\s+"?([^";\s]+)"?\s*;`)
-	npmPort   = regexp.MustCompile(`(?m)^\s*set\s+\$port\s+"?(\d+)"?\s*;`)
-	npmPass   = regexp.MustCompile(`(?m)^\s*proxy_pass\s+(?:https?://)?(\[[^\]]+\]|[^:/;\s$]+):(\d+)`)
-	npmListen = regexp.MustCompile(`(?m)^\s*listen\s+(\d+)`)
-	npmMain   = regexp.MustCompile(`(?m)^\s*include\s+conf\.d/include/proxy\.conf;`)
-)
-
-// parseNPMFile lit une redirection : sa cible principale, puis celles des
-// chemins particuliers.
-func parseNPMFile(text string) []core.Route {
-	var out []core.Route
-	entries := []string{}
-	if m := npmNames.FindStringSubmatch(text); m != nil {
-		entries = strings.Fields(m[1])
-	} else if m := npmListen.FindStringSubmatch(text); m != nil {
-		entries = []string{":" + m[1]}
-	}
-	add := func(host, port string) {
-		n, _ := strconv.Atoi(port)
-		host = strings.Trim(host, "[]")
-		if !slices.ContainsFunc(out, func(r core.Route) bool { return r.Host == host && r.Port == n }) {
-			out = append(out, core.Route{Entries: entries, Host: host, Port: n})
-		}
-	}
-	server, port := npmServer.FindStringSubmatch(text), npmPort.FindStringSubmatch(text)
-	// Sans ce bloc, la cible principale est écrite mais jamais utilisée.
-	if server != nil && port != nil && npmMain.MatchString(text) {
-		add(server[1], port[1])
-	}
-	for _, m := range npmPass.FindAllStringSubmatch(text, -1) {
-		add(m[1], m[2])
-	}
-	return out
 }

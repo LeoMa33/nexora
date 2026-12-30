@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/LeoMa33/nexora/internal/core"
@@ -16,6 +18,12 @@ const asleep = core.Refusal("NPM ne tourne pas, ou l'agent de son serveur ne ré
 
 const askLogin = core.Refusal("Reconnectez Nexora à NPM, son accès a expiré.")
 
+func moving(list []core.Move, id string) bool {
+	return slices.ContainsFunc(list, func(m core.Move) bool {
+		return slices.ContainsFunc(m.Services, func(x core.MoveService) bool { return x.From == id || x.To == id })
+	})
+}
+
 // host trouve l'agent du serveur où tourne un service.
 func (s *Store) host(id string) (*peer, error) {
 	if s.isCompose(id) {
@@ -25,6 +33,12 @@ func (s *Store) host(id string) (*peer, error) {
 	i := slices.IndexFunc(view.Services, func(x core.Service) bool { return x.ID == id })
 	if i < 0 {
 		return nil, core.ErrNotFound
+	}
+	if view.Services[i].Orchestrator == core.KindKubernetes {
+		if view.Services[i].Running == 0 {
+			return nil, asleep
+		}
+		return s.gated()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -41,7 +55,26 @@ func (s *Store) host(id string) (*peer, error) {
 	return nil, asleep
 }
 
-func (s *Store) npmToken(id string) string { s.mu.Lock(); defer s.mu.Unlock(); return s.npm[id] }
+// npmToken rend l'accès à un NPM. Pendant un transfert, l'original et la copie
+// partagent leurs clés : l'accès de l'un vaut pour l'autre.
+func (s *Store) npmToken(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.npm[id] != "" {
+		return s.npm[id]
+	}
+	for _, m := range s.view.Moves {
+		for _, x := range m.Services {
+			if x.To == id {
+				return s.npm[x.From]
+			}
+			if x.From == id {
+				return s.npm[x.To]
+			}
+		}
+	}
+	return ""
+}
 func (s *Store) setToken(id, token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -87,15 +120,72 @@ func (s *Store) Domains(ctx context.Context, id string) (out core.Domains, conne
 		return out, true, err
 	}
 	s.mu.Lock()
-	directory := s.directory
-	if s.npm[id] == token { // sauf si l'accès a été oublié entre-temps
+	if s.npm[id] == token || s.npm[id] == "" && moving(s.view.Moves, id) { // sauf si l'accès a été oublié entre-temps
 		s.npm[id] = got.Token
 	}
 	s.mu.Unlock()
 	for i, d := range got.Domains.Domains {
-		got.Domains.Domains[i].Service = core.TargetOf(id, d.Host, directory)
+		got.Domains.Domains[i].Service = s.targetOf(id, d.Host)
+		for n, x := range d.Paths {
+			got.Domains.Domains[i].Paths[n].Service = s.targetOf(id, x.Host)
+		}
+	}
+	for i, x := range got.Streams {
+		got.Streams[i].Service = s.targetOf(id, x.Host)
 	}
 	return got.Domains, true, nil
+}
+
+// targetOf reconnaît le service qu'un NPM désigne par ce nom. Un NPM de
+// Kubernetes a son propre annuaire.
+func (s *Store) targetOf(npm, host string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k, _ := s.readKube()
+	if k == nil || !slices.ContainsFunc(k.Services, func(x core.Service) bool { return x.ID == npm }) {
+		return core.TargetOf(npm, host, s.directory)
+	}
+	to := core.TargetOf(npm, host, k.Directory)
+	id, ok := core.PassageOf(to)
+	if !ok {
+		return to
+	}
+	for _, p := range s.view.Passages {
+		if p.ID == id {
+			return p.To
+		}
+	}
+	return ""
+}
+
+// kubeReach trouve sous quel nom un NPM de Kubernetes joint un service, et lui
+// ouvre un passage s'il est resté sur Docker.
+func (s *Store) kubeReach(ctx context.Context, npm string, to core.Service, port int) (string, int, error) {
+	if to.Orchestrator == core.KindKubernetes {
+		d, err := s.kubeDoor(ctx, npm, to.ID, port)
+		return core.KubeHost(d.Name), d.Port, err
+	}
+	v := s.View()
+	space, _, _ := strings.Cut(s.find(npm).Name, "/")
+	for _, p := range v.Passages {
+		if p.Space == space && p.To == to.ID && p.Target == port {
+			return core.KubeHost(p.Name + "." + p.Space), port, nil
+		}
+	}
+	taken := func(name string) bool {
+		return slices.ContainsFunc(v.Passages, func(p core.Passage) bool { return p.Space == space && p.Name == name }) ||
+			slices.ContainsFunc(v.Services, func(x core.Service) bool {
+				return x.Orchestrator == core.KindKubernetes && x.Name == space+"/"+name
+			})
+	}
+	name := core.KubeSlug(to.ShortName)
+	for _, next := range []string{to.Name, to.Name + "-" + strconv.Itoa(port)} {
+		if taken(name) {
+			name = core.KubeSlug(next)
+		}
+	}
+	err := s.OpenPassage(ctx, core.PassageOrder{From: npm, To: to.ID, Target: port, Name: name})
+	return core.KubeHost(name + "." + space), port, err
 }
 
 // SaveDomain crée un domaine, ou modifie celui que l'ordre désigne. Sans
@@ -123,16 +213,22 @@ func (s *Store) SaveDomain(ctx context.Context, id, target string, o core.Domain
 		return core.ErrNotFound
 	}
 	full := view.Services[i].Name
-	if view.Services[i].Orchestrator == core.KindKubernetes {
-		door, err := s.kubeDoor(ctx, id, target, o.Port)
-		if err != nil {
-			return err
-		}
+	inside := s.find(id).Orchestrator == core.KindKubernetes
+	if inside || view.Services[i].Orchestrator == core.KindKubernetes {
 		p, err := s.host(id)
 		if err != nil {
 			return err
 		}
-		o.Host, o.Port = door.Host, door.Port
+		if inside {
+			o.Host, o.Port, err = s.kubeReach(ctx, id, view.Services[i], o.Port)
+		} else {
+			var door core.KubeDoor
+			door, err = s.kubeDoor(ctx, id, target, o.Port)
+			o.Host, o.Port = door.Host, door.Port
+		}
+		if err != nil {
+			return err
+		}
 		return s.expired(id, p.SaveDomain(ctx, id, o))
 	}
 	// Le service vient peut-être d'entrer dans le réseau de NPM, ou NPM de

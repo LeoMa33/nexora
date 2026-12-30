@@ -70,6 +70,7 @@ type MoveOrder struct {
 	Links   []Link            `json:"links,omitempty"`
 	Names   map[string]string `json:"names,omitempty"` // nom de chaque service cité dans Links
 	Domains []MoveDomain      `json:"domains,omitempty"`
+	Proxies []MoveProxy       `json:"proxies,omitempty"`
 	// Public est vrai si Kubernetes a le droit d'ouvrir des ports publics.
 	Public bool                     `json:"public,omitempty"`
 	Auths  map[string]*RegistryAuth `json:"auths,omitempty"`
@@ -83,6 +84,47 @@ type MoveDomain struct {
 	Order   DomainOrder `json:"order"`
 }
 
+// MoveProxy est un NPM qui change lui-même de place. Dans Kubernetes, les noms
+// qu'il appelle ne sont plus les mêmes : sa copie doit être corrigée.
+type MoveProxy struct {
+	Service string     `json:"service"`
+	Token   string     `json:"token"`
+	Turns   []MoveTurn `json:"turns"`
+	Sites   []Site     `json:"sites"`
+	// Back sert au retour : les cibles choisies depuis que Kubernetes sert.
+	Back []Turn `json:"back"`
+}
+
+// MoveTurn est une cible de NPM, vers un service de Docker.
+type MoveTurn struct {
+	Service string `json:"service"`
+	Name    string `json:"name"`
+	Host    string `json:"host"`
+	Port    int    `json:"port"`
+}
+
+// MovedTurn dit par quoi cette cible est remplacée dans la copie.
+type MovedTurn struct {
+	Proxy string `json:"proxy"` // NPM, tel que Swarm le connaît
+	Name  string `json:"name"`
+	Turn
+}
+
+// MovedSite compare la réponse d'un site par NPM et par sa copie. Un code vaut
+// zéro sans réponse, et -1 tant qu'il n'a pas été demandé.
+type MovedSite struct {
+	Proxy string `json:"proxy"`
+	Site
+	Before int `json:"before"`
+	After  int `json:"after"`
+}
+
+// Lost est vrai si un site qui répondait ne répond plus par la copie.
+func (s MovedSite) Lost() bool { return s.After >= 0 && Down(s.After) && !Down(s.Before) }
+
+// Down est vrai si NPM ne joint pas la cible d'un site.
+func Down(code int) bool { return code == 0 || code >= 502 && code <= 504 }
+
 // MovePlan est l'aperçu d'un passage. Rien n'est encore modifié.
 type MovePlan struct {
 	Space    string       `json:"space"`
@@ -94,6 +136,9 @@ type MovePlan struct {
 	// Left liste les services restés sur Swarm qui appellent un service déplacé.
 	Left    []MoveCall `json:"left"`
 	Domains []string   `json:"domains"`
+	// Turns liste ce que la copie d'un NPM appellera autrement.
+	Turns []MovedTurn `json:"turns"`
+	Sites int         `json:"sites"` // sites contrôlés pendant l'essai
 	// Closed liste les ports publics que Kubernetes n'a pas encore le droit d'ouvrir.
 	Closed  []int    `json:"closed"`
 	Refused []string `json:"refused"`
@@ -151,12 +196,19 @@ type Move struct {
 	Volumes  []MoveVolume  `json:"volumes"`
 	Passages []MovePassage `json:"passages"`
 	Domains  []MovedDomain `json:"domains"`
+	Turns    []MovedTurn   `json:"turns"`
+	Sites    []MovedSite   `json:"sites"`
 	// Problem est la raison du dernier échec.
 	Problem string `json:"problem"`
 	// Busy, Step et Percent décrivent le travail en cours.
 	Busy    bool   `json:"busy"`
 	Step    string `json:"step"`
 	Percent int    `json:"percent"`
+}
+
+// Trying est vrai tant que Swarm sert encore les visiteurs.
+func (m Move) Trying() bool {
+	return m.State == MoveCopying || m.State == MoveTrial || m.State == MoveSwitching
 }
 
 type MoveService struct {
@@ -202,6 +254,9 @@ type MoveStep struct {
 	Data    bool         `json:"data"`
 	Volumes []string     `json:"volumes"` // volumes Docker à supprimer avec l'original
 	Domains []MoveDomain `json:"domains,omitempty"`
+	Proxies []MoveProxy  `json:"proxies,omitempty"`
+	// Spare liste les passages qui ne servent plus une fois l'original retiré.
+	Spare []MovePassage `json:"spare,omitempty"`
 }
 
 // Mover fait passer des services de Swarm à Kubernetes, sur demande seulement.

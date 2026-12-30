@@ -46,6 +46,11 @@ type Kube struct {
 	Doors    []KubeDoor `json:"doors"`
 	Passages []Passage  `json:"passages"`
 	Moves    []Move     `json:"moves"`
+
+	// Routes sont les redirections des NPM du cluster, et Directory les noms
+	// qu'ils peuvent joindre.
+	Routes    []Route      `json:"routes"`
+	Directory []LinkSource `json:"directory"`
 }
 
 type KubeNode struct {

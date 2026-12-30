@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api, messageOf, type Service, unwrap, type View } from '../api/client'
 import type { components } from '../api/schema'
 import { bytes, plural } from '../lib/format'
-import { STEPS, trialCommand } from '../lib/moves'
+import { STEPS, sitesOf, trialCommand } from '../lib/moves'
 import { Copy, Dialog, Failure, Field } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { kubeName } from './bridge'
@@ -145,6 +145,22 @@ function Preview({
           ))}
         </section>
       )}
+      {p.turns.length > 0 && (
+        <section>
+          <h3>Adresses corrigées dans la copie de NPM</h3>
+          {p.turns.map((t) => (
+            <p key={t.proxy + t.host + t.port} className="mute">
+              {t.name} : <span className="mono">{`${t.host}:${t.port}`}</span> devient{' '}
+              <span className="mono">{`${t.to}:${t.toPort}`}</span>
+            </p>
+          ))}
+          <p className="mute">
+            Certificats, listes d’accès et réglages sont repris tels quels. L’original n’est pas modifié.
+            {p.sites > 0 &&
+              ` Nexora demandera ${p.sites > 1 ? `chacune des ${p.sites} pages publiées` : 'la page publiée'} à NPM, puis à sa copie, et comparera les réponses.`}
+          </p>
+        </section>
+      )}
       {p.left.map((c) => (
         <p key={c.from + c.to + c.port} className="note">
           {c.from} reste sur Docker et appelle {c.to}. Après la bascule, donnez-lui la nouvelle adresse, ou déplacez-le
@@ -211,6 +227,7 @@ function MoveCard({ move: m, view, onAsk }: { move: Move; view: View; onAsk: (a:
       <p className="mute">
         {m.services.map((x) => (m.state === 'trial' && !x.try ? `${x.name} (à l’arrêt)` : x.name)).join(', ')}
       </p>
+      {!m.busy && ['trial', 'live'].includes(m.state) && <Sites move={m} />}
       {command && !m.busy && (
         <>
           <div className="row">
@@ -238,6 +255,30 @@ function MoveCard({ move: m, view, onAsk }: { move: Move; view: View; onAsk: (a:
   )
 }
 
+function Sites({ move }: { move: Move }) {
+  const { live, lost, dead } = sitesOf(move)
+  if (!live && !dead.length) return null
+  const name = (s: Move['sites'][number]) => s.name + s.path
+  return (
+    <>
+      {lost.length > 0 ? (
+        <Failure>
+          {`${plural(lost.length, 'site')} sur ${live} ne ${lost.length > 1 ? 'répondent' : 'répond'} pas par la copie de NPM : ${lost.map(name).join(', ')}. Corrigez avant de basculer.`}
+        </Failure>
+      ) : (
+        live > 0 && (
+          <p>
+            {live > 1
+              ? `Les ${live} sites en marche répondent aussi par la copie de NPM.`
+              : 'Le site en marche répond aussi par la copie de NPM.'}
+          </p>
+        )
+      )}
+      {dead.length > 0 && <p className="mute">Déjà sans réponse avant ce transfert : {dead.map(name).join(', ')}.</p>}
+    </>
+  )
+}
+
 function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; onClose: () => void }) {
   const [data, setData] = useState(true)
   const [volumes, setVolumes] = useState<string[]>([])
@@ -254,6 +295,10 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
     onDone: onClose,
   })
   const names = m.services.map((x) => x.name).join(', ')
+  const proxy = m.services.some(
+    (x) => m.turns.some((t) => t.proxy === x.from) || m.sites.some((s) => s.proxy === x.from),
+  )
+  const { lost } = sitesOf(m)
   const old = m.volumes.filter((v) => !v.folder)
   const titles = {
     switch: ['Basculer vers Kubernetes', 'Basculer'],
@@ -282,6 +327,18 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
             Ces services seront coupés le temps de recopier les dernières données et de démarrer dans Kubernetes :{' '}
             <b>{names}</b>.
           </p>
+          {proxy && (
+            <p className="note">
+              <b>Tous les sites servis par NPM seront coupés pendant ce temps</b>, Nexora compris si vous l’ouvrez par
+              un domaine. Comptez en général moins d’une minute. Les ports publics passent à Kubernetes une fois chaque
+              site contrôlé.
+            </p>
+          )}
+          {lost.length > 0 && (
+            <Failure>
+              {`${lost.map((s) => s.name + s.path).join(', ')} ne ${lost.length > 1 ? 'répondent' : 'répond'} pas par la copie. La bascule se fera quand même pour ${lost.length > 1 ? 'eux' : 'lui'}.`}
+            </Failure>
+          )}
           <p>
             Si l’un d’eux ne répond pas, Nexora relance Swarm et remet les domaines comme avant. Les originaux sont
             gardés à l’arrêt jusqu’à ce que vous terminiez.

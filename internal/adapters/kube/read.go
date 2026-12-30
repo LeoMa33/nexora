@@ -85,6 +85,7 @@ type raw struct {
 	daemons  *appsv1.DaemonSetList
 	jobs     *batchv1.JobList
 	version  string
+	routes   map[types.UID][]core.Route // par pod de NPM
 }
 
 func (s *session) read(ctx context.Context) (result, error) {
@@ -123,6 +124,7 @@ func (s *session) read(ctx context.Context) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
+	in.routes = s.routes(ctx, in.pods.Items)
 	return assemble(in, time.Now()), nil
 }
 
@@ -195,6 +197,13 @@ func assemble(in raw, now time.Time) result {
 		pods[o] = append(pods[o], p)
 	}
 
+	k.Moves = movesOf(in.configs.Items)
+	tried := map[string]bool{}
+	for _, m := range k.Moves {
+		for _, x := range m.Services {
+			tried[x.To] = m.Trying()
+		}
+	}
 	sources := []core.LinkSource{}
 	for _, l := range loads {
 		mine := pods[l.uid]
@@ -209,6 +218,13 @@ func assemble(in raw, now time.Time) result {
 		out.loads[svc.ID] = l
 		for _, p := range mine {
 			out.pods[string(p.UID)] = svc.ID
+			if tried[svc.ID] {
+				continue // une copie à l'essai ne reçoit pas de visiteur
+			}
+			for _, x := range in.routes[p.UID] {
+				x.From = svc.ID
+				k.Routes = append(k.Routes, x)
+			}
 		}
 		svc.Releases, svc.Previous = releases(history[l.uid])
 		src := core.LinkSource{ID: svc.ID, Stack: svc.Stack, Names: map[string][]string{}, Known: []string{}}
@@ -244,7 +260,6 @@ func assemble(in raw, now time.Time) result {
 	for i, x := range k.Secrets {
 		k.Secrets[i].Outdated = outdated(x.UpdatedAt, x.Name, k.Services, first)
 	}
-	k.Moves = movesOf(in.configs.Items)
 	k.Passages = passages(in.services.Items)
 	for _, p := range k.Passages {
 		for _, s := range in.services.Items {
@@ -256,6 +271,8 @@ func assemble(in raw, now time.Time) result {
 		}
 	}
 	k.Links, k.Missed = core.InferLinks(sources)
+	k.Links, k.Missed = core.AddRoutes(k.Links, k.Missed, k.Routes, sources, nil)
+	k.Directory = sources
 	sortAll(k)
 	return out
 }

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api, messageOf, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { dateTime, plural } from '../lib/format'
-import { isNPM } from '../lib/infra'
+import { keepersOf } from '../lib/moves'
 import { Dialog, Failure, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import {
@@ -27,7 +27,7 @@ export function Domains() {
   const { service } = route.useSearch()
   const [picked, pick] = useState('')
   if (!view) return null
-  const list = view.services.filter(isNPM)
+  const list = keepersOf(view)
   const npm = list.find((s) => s.id === picked) ?? list.find((s) => s.running > 0) ?? list[0]
   if (!npm)
     return (

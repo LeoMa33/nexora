@@ -40,6 +40,29 @@ type Domain struct {
 	// Error est la raison pour laquelle NPM ne sert pas ce domaine.
 	Error string `json:"error"`
 	// Service est rempli si Nexora reconnaît la cible.
+	Service string       `json:"service"`
+	Paths   []DomainPath `json:"paths"`
+}
+
+// DomainPath est un chemin d'un domaine servi par une autre cible.
+type DomainPath struct {
+	Path string `json:"path"`
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	// Written est vrai si la cible est écrite à la main dans les réglages avancés.
+	Written bool   `json:"written"`
+	Service string `json:"service"`
+}
+
+// Stream est un port que NPM transmet tel quel, sans regarder le domaine.
+type Stream struct {
+	ID      int    `json:"id"`
+	Port    int    `json:"port"` // écouté par NPM
+	Host    string `json:"host"`
+	Target  int    `json:"target"`
+	TCP     bool   `json:"tcp"`
+	UDP     bool   `json:"udp"`
+	Enabled bool   `json:"enabled"`
 	Service string `json:"service"`
 }
 
@@ -69,6 +92,7 @@ type Domains struct {
 	Domains      []Domain      `json:"domains"`
 	Certificates []Certificate `json:"certificates"`
 	Lists        []AccessList  `json:"lists"`
+	Streams      []Stream      `json:"streams"`
 }
 
 // NPMState accompagne la lecture d'un accès renouvelé.
@@ -107,6 +131,21 @@ type DomainKeeper interface {
 	SaveDomain(ctx context.Context, service string, o DomainOrder) error
 	SwitchDomain(ctx context.Context, service, token string, id int, on bool) error
 	DropDomain(ctx context.Context, service, token string, id int) error
+}
+
+// Site est une page à contrôler avant et après un transfert de NPM.
+type Site struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	TLS  bool   `json:"tls"`
+}
+
+// Turn remplace une cible de NPM par une autre, partout où elle est écrite.
+type Turn struct {
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	To     string `json:"to"`
+	ToPort int    `json:"toPort"`
 }
 
 var domainName = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$`)

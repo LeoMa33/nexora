@@ -1387,6 +1387,7 @@ export interface components {
             /** Format: int64 */
             list: number;
             names: string[];
+            paths: components["schemas"]["DomainPath"][];
             /** Format: int64 */
             port: number;
             scheme: string;
@@ -1411,6 +1412,14 @@ export interface components {
             /** @description Vide : garder la destination actuelle */
             service: string;
             websocket: boolean;
+        };
+        DomainPath: {
+            host: string;
+            path: string;
+            /** Format: int64 */
+            port: number;
+            service: string;
+            written: boolean;
         };
         DomainSwitch: {
             enabled: boolean;
@@ -1785,10 +1794,12 @@ export interface components {
             percent: number;
             problem: string;
             services: components["schemas"]["MoveService"][];
+            sites: components["schemas"]["MovedSite"][];
             space: string;
             /** @enum {string} */
             state: "copying" | "trial" | "switching" | "routing" | "live" | "returning" | "ending";
             step: string;
+            turns: components["schemas"]["MovedTurn"][];
             volumes: components["schemas"]["MoveVolume"][];
         };
         MoveCall: {
@@ -1839,7 +1850,10 @@ export interface components {
             refused: string[];
             secrets: string[];
             services: components["schemas"]["MoveItem"][];
+            /** Format: int64 */
+            sites: number;
             space: string;
+            turns: components["schemas"]["MovedTurn"][];
             volumes: components["schemas"]["MoveVolume"][];
         };
         MoveService: {
@@ -1868,6 +1882,26 @@ export interface components {
             npm: string;
             /** Format: int64 */
             port: number;
+        };
+        MovedSite: {
+            /** Format: int64 */
+            after: number;
+            /** Format: int64 */
+            before: number;
+            name: string;
+            path: string;
+            proxy: string;
+            tls: boolean;
+        };
+        MovedTurn: {
+            host: string;
+            name: string;
+            /** Format: int64 */
+            port: number;
+            proxy: string;
+            to: string;
+            /** Format: int64 */
+            toPort: number;
         };
         Need: {
             key: string;
@@ -2040,6 +2074,7 @@ export interface components {
             connected: boolean;
             domains: components["schemas"]["Domain"][];
             lists: components["schemas"]["AccessList"][];
+            streams: components["schemas"]["Stream"][];
         };
         ProxyLogin: {
             code?: string;
@@ -2282,6 +2317,19 @@ export interface components {
             services: string[];
             /** @enum {string} */
             state: "never" | "waiting" | "running" | "done" | "failed";
+        };
+        Stream: {
+            enabled: boolean;
+            host: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            port: number;
+            service: string;
+            /** Format: int64 */
+            target: number;
+            tcp: boolean;
+            udp: boolean;
         };
         Swarm: {
             address: string;

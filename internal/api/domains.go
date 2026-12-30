@@ -103,6 +103,7 @@ func (s *Server) domainRoutes(api huma.API) {
 				Domains:      append([]core.Domain{}, got.Domains...),
 				Certificates: append([]core.Certificate{}, got.Certificates...),
 				Lists:        append([]core.AccessList{}, got.Lists...),
+				Streams:      append([]core.Stream{}, got.Streams...),
 			}}}, nil
 		})
 	huma.Register(api, route("npm-add", "POST", "/api/npm/{id}/domains", "Créer un domaine vers un service"),

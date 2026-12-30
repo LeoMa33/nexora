@@ -77,17 +77,22 @@ func (s *Store) kubeDoor(ctx context.Context, from, to string, port int) (core.K
 	k, _ := s.readKube()
 	i := slices.IndexFunc(s.directory, func(x core.LinkSource) bool { return x.ID == from })
 	out := i >= 0 && s.directory[i].Names[core.KubeNet] != nil
+	inside := k != nil && slices.ContainsFunc(k.Services, func(x core.Service) bool { return x.ID == from })
 	s.mu.Unlock()
 	switch {
+	case inside:
 	case !joined(k):
 		return core.KubeDoor{}, apart
 	case !out:
 		return core.KubeDoor{}, core.Refusal(s.nameOf(from) + " n'a aucune sortie vers le serveur, ou tourne sur un autre : il ne peut pas joindre Kubernetes.")
 	}
 	for _, same := range []func(core.KubeDoor) int{func(d core.KubeDoor) int { return d.Port }, func(d core.KubeDoor) int { return d.Target }} {
-		for _, d := range k.Doors {
-			if d.Service == to && same(d) == port {
-				return d, nil
+		// Une adresse publique part avec ses ports publics : l'autre dure plus.
+		for _, public := range []bool{false, true} {
+			for _, d := range k.Doors {
+				if d.Service == to && same(d) == port && d.Public == public {
+					return d, nil
+				}
 			}
 		}
 	}

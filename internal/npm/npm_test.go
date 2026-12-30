@@ -1,4 +1,4 @@
-package swarm
+package npm
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 func TestNPMProblem(t *testing.T) {
 	body := func(m string) string { return `{"error":{"code":400,"message":"` + m + `"}}` }
 	for _, m := range []string{"Token has expired", "jwt malformed", "invalid signature"} {
-		if !errors.Is(npmProblem(400, body(m), true), core.ErrLogin) {
+		if !errors.Is(problem(400, body(m), true), core.ErrLogin) {
 			t.Errorf("%s : l'accès expiré n'est pas reconnu", m)
 		}
 	}
@@ -21,7 +21,7 @@ func TestNPMProblem(t *testing.T) {
 		"Cloudflare rejected the API token. Check":   "Cloudflare",
 		"Certbot failed: token ABC could not verify": "Certbot",
 	} {
-		err := npmProblem(400, body(m), true)
+		err := problem(400, body(m), true)
 		if errors.Is(err, core.ErrLogin) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s : %v", m, err)
 		}

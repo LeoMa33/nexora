@@ -1,4 +1,5 @@
-import type { View } from '../api/client'
+import type { Service, View } from '../api/client'
+import { isNPM } from './infra'
 
 type Move = View['moves'][number]
 
@@ -37,3 +38,26 @@ export function trialCommand(view: View, move: Move): string {
 /** Le passage où ce service est pris, d'un côté ou de l'autre. */
 export const movingOf = (view: View, s: { id: string }) =>
   view.moves.find((m) => m.services.some((x) => x.from === s.id || x.to === s.id))
+
+/**
+ * Les NPM à régler. Pendant un transfert, l'original et sa copie se ressemblent :
+ * seul celui qui sert les visiteurs compte.
+ */
+export function keepersOf(view: View): Service[] {
+  const idle = new Set(
+    view.moves.flatMap((m) =>
+      m.services.map((x) => (['live', 'returning', 'routing'].includes(m.state) ? x.from : x.to)),
+    ),
+  )
+  return view.services.filter((s) => isNPM(s) && !idle.has(s.id))
+}
+
+const down = (code: number) => code === 0 || (code >= 502 && code <= 504)
+
+/** Ce que le contrôle des sites a donné, ou rien s'il n'a pas eu lieu. */
+export function sitesOf(move: Move) {
+  const asked = move.sites.filter((s) => s.before >= 0 && s.after >= 0)
+  const lost = asked.filter((s) => down(s.after) && !down(s.before))
+  const dead = asked.filter((s) => down(s.before))
+  return { live: asked.length - dead.length, lost, dead }
+}

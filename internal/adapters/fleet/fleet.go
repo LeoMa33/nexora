@@ -6,6 +6,8 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"net"
+	"slices"
 	"strings"
 
 	"github.com/LeoMa33/nexora/internal/adapters/kube"
@@ -32,6 +34,14 @@ func (f *Fleet) Report(ctx context.Context) (core.NodeReport, error) {
 	k, usage := f.kube.Snapshot()
 	if k.Gate {
 		f.overlay(&k)
+		if len(k.Routes) > 0 {
+			here := f.Reader.HostNames(ctx)
+			k.Routes = slices.Clone(k.Routes)
+			for i, x := range k.Routes {
+				// Le nom que Docker donne au serveur n'existe pas dans un pod.
+				k.Routes[i].OnHost = net.ParseIP(x.Host) != nil && slices.Contains(here, x.Host)
+			}
+		}
 		r.Kube = &k
 		maps.Copy(r.Services, usage)
 	}
@@ -108,6 +118,29 @@ func (f *Fleet) DropVolume(ctx context.Context, name string) error {
 		return f.kube.DropVolume(ctx, name)
 	}
 	return f.Reader.DropVolume(ctx, name)
+}
+
+func (f *Fleet) LoginNPM(ctx context.Context, id string, l core.NPMLogin) (core.NPMAccess, error) {
+	return f.keeper(id).LoginNPM(ctx, id, l)
+}
+func (f *Fleet) Domains(ctx context.Context, id, token string) (core.NPMState, error) {
+	return f.keeper(id).Domains(ctx, id, token)
+}
+func (f *Fleet) SaveDomain(ctx context.Context, id string, o core.DomainOrder) error {
+	return f.keeper(id).SaveDomain(ctx, id, o)
+}
+func (f *Fleet) SwitchDomain(ctx context.Context, id, token string, domain int, on bool) error {
+	return f.keeper(id).SwitchDomain(ctx, id, token, domain, on)
+}
+func (f *Fleet) DropDomain(ctx context.Context, id, token string, domain int) error {
+	return f.keeper(id).DropDomain(ctx, id, token, domain)
+}
+
+func (f *Fleet) keeper(id string) core.DomainKeeper {
+	if f.kube.Has(id) {
+		return f.kube
+	}
+	return f.Reader
 }
 
 func (f *Fleet) LinkKube(ctx context.Context, a core.KubeAccess) error {

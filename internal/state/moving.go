@@ -1,9 +1,11 @@
 package state
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 
@@ -41,12 +43,15 @@ func (s *Store) moveOrder(ctx context.Context, o core.MoveOrder) (core.MoveOrder
 			o.Names[l.From], o.Names[l.To] = s.nameOf(l.From), s.nameOf(l.To)
 		}
 	}
+	if o.Proxies, err = s.moveProxies(ctx, v, in); err != nil {
+		return o, nil, err
+	}
 	o.Domains, err = s.moveDomains(ctx, v, in)
 	if errors.Is(err, askLogin) {
 		// L'essai ne touche pas à NPM : la connexion n'est demandée qu'à la bascule.
 		o.Domains, err = []core.MoveDomain{}, nil
 		for _, l := range v.Links {
-			if names := slices.DeleteFunc(slices.Clone(l.Entries), func(e string) bool { return strings.HasPrefix(e, ":") }); in(l.To) && len(names) > 0 {
+			if names := slices.DeleteFunc(slices.Clone(l.Entries), func(e string) bool { return strings.HasPrefix(e, ":") }); in(l.To) && !in(l.From) && len(names) > 0 {
 				o.Domains = append(o.Domains, core.MoveDomain{NPM: l.From, Service: l.To, Order: core.DomainOrder{Names: names}})
 			}
 		}
@@ -88,7 +93,7 @@ func (s *Store) mayOpen(ctx context.Context) (bool, error) {
 func (s *Store) moveDomains(ctx context.Context, v View, in func(string) bool) ([]core.MoveDomain, error) {
 	out, keepers := []core.MoveDomain{}, map[string][]string{} // entrées attendues, par NPM
 	for _, l := range v.Links {
-		if in(l.To) && len(l.Entries) > 0 {
+		if in(l.To) && !in(l.From) && len(l.Entries) > 0 {
 			keepers[l.From] = append(keepers[l.From], l.Entries...)
 		}
 	}
@@ -104,6 +109,7 @@ func (s *Store) moveDomains(ctx context.Context, v View, in func(string) bool) (
 		i := slices.IndexFunc(s.directory, func(x core.LinkSource) bool { return x.ID == npm })
 		far := i < 0 || s.directory[i].Names[core.KubeNet] == nil
 		s.mu.Unlock()
+		far = far && s.find(npm).Orchestrator != core.KindKubernetes
 		if far {
 			return out, core.Refusal(s.nameOf(npm) + " n'a aucune sortie vers le serveur : il ne pourrait pas joindre Kubernetes.")
 		}
@@ -166,6 +172,9 @@ func (s *Store) StepMove(ctx context.Context, o core.MoveStep) error {
 		return err
 	}
 	defer s.lookAgain()
+	if o.Action == core.MoveFinish {
+		o.Spare = spare(v, m)
+	}
 	if o.Action != core.MoveSwitch && o.Action != core.MoveReturn {
 		return p.StepMove(ctx, o)
 	}
@@ -176,6 +185,23 @@ func (s *Store) StepMove(ctx context.Context, o core.MoveStep) error {
 	for _, x := range m.Services {
 		ids = append(ids, x.From, x.To)
 		open = open || len(x.Published) > 0
+	}
+	switch {
+	case o.Action == core.MoveSwitch:
+		if o.Proxies, err = s.moveProxies(ctx, v, func(id string) bool { return slices.Contains(ids, id) }); err != nil {
+			return err
+		}
+	case o.Data: // les cibles ramenées de Kubernetes sont à remettre comme avant
+		for _, x := range m.Services {
+			if !slices.ContainsFunc(m.Turns, func(t core.MovedTurn) bool { return t.Proxy == x.From }) {
+				continue
+			}
+			got, err := s.proxyDomains(ctx, x.To)
+			if err != nil {
+				return err
+			}
+			o.Proxies = append(o.Proxies, core.MoveProxy{Service: x.From, Token: s.npmToken(x.To), Back: s.backTurns(v, m, x, got)})
+		}
 	}
 	if o.Domains, err = s.moveDomains(ctx, v, func(id string) bool { return slices.Contains(ids, id) }); err != nil {
 		return err
@@ -193,8 +219,137 @@ func (s *Store) StepMove(ctx context.Context, o core.MoveStep) error {
 				if name := holder(v, port.Published); name != "" && name != x.Name {
 					return core.Refusal(fmt.Sprintf("Le port %d est aussi pris par %s.", port.Published, name))
 				}
+				if i := slices.IndexFunc(v.Doors, func(d core.KubeDoor) bool { return d.Public && d.Port == port.Published }); i >= 0 {
+					return core.Refusal(fmt.Sprintf("Le port %d est déjà pris dans Kubernetes par %s. S'il s'agit de Traefik, coupez-le dans Orchestrateurs, « Ports publics ».", port.Published, v.Doors[i].Name))
+				}
 			}
 		}
 	}
 	return p.StepMove(ctx, o)
+}
+
+// proxyDomains lit les domaines d'un NPM que l'on déplace. Sans accès, sa copie
+// garderait des adresses qui n'existent pas dans Kubernetes.
+func (s *Store) proxyDomains(ctx context.Context, id string) (core.Domains, error) {
+	got, connected, err := s.Domains(ctx, id)
+	if err == nil && !connected {
+		err = core.Refusal("Connectez d'abord Nexora à " + s.nameOf(id) + " dans la page Domaines : ses cibles changent de nom avec ce passage, et Nexora doit les y corriger.")
+	}
+	return got, err
+}
+
+// moveProxies réunit tout ce que les NPM déplacés appellent, et leurs sites.
+func (s *Store) moveProxies(ctx context.Context, v View, in func(string) bool) ([]core.MoveProxy, error) {
+	out := []core.MoveProxy{}
+	s.mu.Lock()
+	routes := slices.Clone(s.routes)
+	s.mu.Unlock()
+	for _, x := range v.Services {
+		if !in(x.ID) || x.Orchestrator != core.KindSwarm || !strings.Contains(x.Image, "nginx-proxy-manager") {
+			continue
+		}
+		got, err := s.proxyDomains(ctx, x.ID)
+		if err != nil {
+			return out, err
+		}
+		p := core.MoveProxy{Service: x.ID, Token: s.npmToken(x.ID), Turns: []core.MoveTurn{}, Sites: []core.Site{}}
+		add := func(host string, port int) {
+			to := s.targetOf(x.ID, host)
+			i := slices.IndexFunc(v.Services, func(y core.Service) bool { return y.ID == to })
+			// Une adresse de Kubernetes ou d'Internet vaut aussi pour la copie.
+			if i < 0 || v.Services[i].Orchestrator == core.KindKubernetes ||
+				slices.ContainsFunc(p.Turns, func(t core.MoveTurn) bool { return strings.EqualFold(t.Host, host) && t.Port == port }) {
+				return
+			}
+			p.Turns = append(p.Turns, core.MoveTurn{Service: to, Name: v.Services[i].Name, Host: host, Port: port})
+		}
+		known := []string{}
+		for _, d := range got.Domains {
+			known = append(known, d.Names...)
+			host, _, _ := strings.Cut(d.Host, "/")
+			add(host, d.Port)
+			for _, w := range d.Paths {
+				add(w.Host, w.Port)
+			}
+			for _, n := range d.Names {
+				if !d.Enabled || strings.HasPrefix(n, "*") {
+					continue
+				}
+				p.Sites = append(p.Sites, core.Site{Name: n, TLS: d.Certificate > 0})
+				for _, w := range d.Paths {
+					if !w.Written && strings.HasPrefix(w.Path, "/") && !strings.ContainsAny(w.Path, " ~^$*") {
+						p.Sites = append(p.Sites, core.Site{Name: n, Path: w.Path, TLS: d.Certificate > 0})
+					}
+				}
+			}
+		}
+		for _, f := range got.Streams {
+			known = append(known, fmt.Sprintf(":%d", f.Port))
+			add(f.Host, f.Target)
+		}
+		for _, r := range routes {
+			if r.From != x.ID {
+				continue
+			}
+			for _, e := range r.Entries {
+				if !slices.Contains(known, e) {
+					return out, core.Refusal("Le compte NPM que Nexora utilise ne voit pas « " + strings.TrimPrefix(e, ":") + " ». Reconnectez Nexora avec un compte administrateur de NPM, dans la page Domaines.")
+				}
+			}
+			add(r.Host, r.Port) // y compris les fichiers écrits à la main
+		}
+		slices.SortFunc(p.Turns, func(a, b core.MoveTurn) int { return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Port, b.Port)) })
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// backTurns traduit pour Swarm les cibles choisies depuis que NPM tourne dans
+// Kubernetes : la bascule ne les connaît pas.
+func (s *Store) backTurns(v View, m core.Move, x core.MoveService, got core.Domains) []core.Turn {
+	out := []core.Turn{}
+	add := func(host string, port int, service string) {
+		known := slices.ContainsFunc(m.Turns, func(t core.MovedTurn) bool { return t.Proxy == x.From && t.To == host && t.ToPort == port })
+		if known || service == "" || net.ParseIP(host) != nil || slices.ContainsFunc(out, func(t core.Turn) bool { return t.Host == host && t.Port == port }) {
+			return
+		}
+		to := ""
+		if i := slices.IndexFunc(v.Doors, func(d core.KubeDoor) bool { return core.KubeHost(d.Name) == host && d.Port == port }); i >= 0 {
+			to = v.Doors[i].Host
+		} else if y := s.find(service); y.Orchestrator != core.KindKubernetes {
+			s.mu.Lock()
+			to = cmp.Or(core.HostFor(x.From, service, y.Name, s.directory), y.Name)
+			s.mu.Unlock()
+		}
+		if to != "" {
+			out = append(out, core.Turn{Host: host, Port: port, To: to, ToPort: port})
+		}
+	}
+	for _, d := range got.Domains {
+		add(d.Host, d.Port, d.Service)
+		for _, p := range d.Paths {
+			add(p.Host, p.Port, p.Service)
+		}
+	}
+	for _, f := range got.Streams {
+		add(f.Host, f.Target, f.Service)
+	}
+	return out
+}
+
+// spare liste les passages vers les originaux que plus rien n'emprunte. Un
+// service de Kubernetes qui les appelle encore garde le sien, pour que l'erreur
+// se voie.
+func spare(v View, m core.Move) []core.MovePassage {
+	out := []core.MovePassage{}
+	for _, p := range v.Passages {
+		gone := slices.ContainsFunc(m.Services, func(x core.MoveService) bool { return x.From == p.To })
+		used := slices.ContainsFunc(slices.Concat(v.Links, v.Missed), func(l core.Link) bool {
+			return l.To == p.To && slices.ContainsFunc(v.Services, func(x core.Service) bool { return x.ID == l.From && x.Orchestrator == core.KindKubernetes })
+		})
+		if gone && !used {
+			out = append(out, core.MovePassage{ID: p.ID, Port: p.Port})
+		}
+	}
+	return out
 }

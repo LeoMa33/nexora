@@ -1,7 +1,6 @@
 package gate
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -105,11 +104,10 @@ func DialOut(ctx context.Context, dir, target string) (net.Conn, error) {
 	}
 	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
 	_, err = io.WriteString(c, target+"\n")
-	answer := bufio.NewReader(c)
 	said := ""
-	if err == nil {
-		// Le cluster ne parle jamais le premier : rien d'autre n'attend dans ce tampon.
-		said, err = answer.ReadString('\n')
+	// Octet par octet : ce qui suit la réponse appartient déjà à la connexion.
+	for one := make([]byte, 1); err == nil && one[0] != '\n'; said += string(one) {
+		_, err = io.ReadFull(c, one)
 	}
 	if said = strings.TrimSpace(said); err == nil && said != "" {
 		err = errors.New(said)

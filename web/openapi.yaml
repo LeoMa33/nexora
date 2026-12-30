@@ -345,6 +345,10 @@ components:
           items:
             type: string
           type: array
+        paths:
+          items:
+            $ref: "#/components/schemas/DomainPath"
+          type: array
         port:
           format: int64
           type: integer
@@ -365,6 +369,7 @@ components:
         - enabled
         - error
         - service
+        - paths
         - forced
         - hsts
         - websocket
@@ -417,6 +422,27 @@ components:
         - forced
         - hsts
         - websocket
+      type: object
+    DomainPath:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        path:
+          type: string
+        port:
+          format: int64
+          type: integer
+        service:
+          type: string
+        written:
+          type: boolean
+      required:
+        - path
+        - host
+        - port
+        - written
+        - service
       type: object
     DomainSwitch:
       additionalProperties: false
@@ -1474,6 +1500,10 @@ components:
           items:
             $ref: "#/components/schemas/MoveService"
           type: array
+        sites:
+          items:
+            $ref: "#/components/schemas/MovedSite"
+          type: array
         space:
           type: string
         state:
@@ -1488,6 +1518,10 @@ components:
           type: string
         step:
           type: string
+        turns:
+          items:
+            $ref: "#/components/schemas/MovedTurn"
+          type: array
         volumes:
           items:
             $ref: "#/components/schemas/MoveVolume"
@@ -1502,6 +1536,8 @@ components:
         - volumes
         - passages
         - domains
+        - turns
+        - sites
         - problem
         - busy
         - step
@@ -1653,8 +1689,15 @@ components:
           items:
             $ref: "#/components/schemas/MoveItem"
           type: array
+        sites:
+          format: int64
+          type: integer
         space:
           type: string
+        turns:
+          items:
+            $ref: "#/components/schemas/MovedTurn"
+          type: array
         volumes:
           items:
             $ref: "#/components/schemas/MoveVolume"
@@ -1668,6 +1711,8 @@ components:
         - passages
         - left
         - domains
+        - turns
+        - sites
         - closed
         - refused
         - print
@@ -1743,6 +1788,56 @@ components:
         - id
         - host
         - port
+      type: object
+    MovedSite:
+      additionalProperties: false
+      properties:
+        after:
+          format: int64
+          type: integer
+        before:
+          format: int64
+          type: integer
+        name:
+          type: string
+        path:
+          type: string
+        proxy:
+          type: string
+        tls:
+          type: boolean
+      required:
+        - proxy
+        - before
+        - after
+        - name
+        - path
+        - tls
+      type: object
+    MovedTurn:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        name:
+          type: string
+        port:
+          format: int64
+          type: integer
+        proxy:
+          type: string
+        to:
+          type: string
+        toPort:
+          format: int64
+          type: integer
+      required:
+        - proxy
+        - name
+        - host
+        - port
+        - to
+        - toPort
       type: object
     Need:
       additionalProperties: false
@@ -2237,11 +2332,16 @@ components:
           items:
             $ref: "#/components/schemas/AccessList"
           type: array
+        streams:
+          items:
+            $ref: "#/components/schemas/Stream"
+          type: array
       required:
         - connected
         - domains
         - certificates
         - lists
+        - streams
       type: object
     ProxyLogin:
       additionalProperties: false
@@ -2994,6 +3094,38 @@ components:
         - services
         - state
         - error
+      type: object
+    Stream:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        host:
+          type: string
+        id:
+          format: int64
+          type: integer
+        port:
+          format: int64
+          type: integer
+        service:
+          type: string
+        target:
+          format: int64
+          type: integer
+        tcp:
+          type: boolean
+        udp:
+          type: boolean
+      required:
+        - id
+        - port
+        - host
+        - target
+        - tcp
+        - udp
+        - enabled
+        - service
       type: object
     Swarm:
       additionalProperties: false

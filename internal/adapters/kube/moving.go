@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/npm"
 )
 
 const (
@@ -386,6 +387,25 @@ func (b *Bench) pods(ctx context.Context, name string) ([]corev1.Pod, error) {
 	}
 	return list.Items, nil
 }
+
+// NPM ouvre l'API d'un NPM du passage, sans attendre qu'il serve des visiteurs.
+func (b *Bench) NPM(ctx context.Context, name, token string) (npm.API, error) {
+	pods, err := b.pods(ctx, name)
+	if err != nil {
+		return npm.API{}, err
+	}
+	for _, p := range pods {
+		for _, c := range p.Status.ContainerStatuses {
+			if runs(p, c.Name) {
+				return b.s.npmIn(b.ns, p.Name, c.Name, token), nil
+			}
+		}
+	}
+	return npm.API{}, core.ErrNPMAsleep
+}
+
+// Reroute fait relire sans attendre les redirections des NPM du cluster.
+func (b *Bench) Reroute() { b.s.reroute() }
 
 // Emptied attend que plus aucun pod de ces services n'existe.
 func (b *Bench) Emptied(ctx context.Context, names []string) error {

@@ -16,6 +16,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
@@ -55,6 +56,10 @@ type session struct {
 	samples map[string]netSample
 	near    bool
 	nearAt  time.Time
+	conf    *rest.Config
+
+	npmMu sync.Mutex
+	npm   map[types.UID]seenRoutes // redirections lues dans chaque pod de NPM
 }
 
 func New(dir string) *Reader { return &Reader{dir: dir, changed: func() {}, last: empty()} }
@@ -66,7 +71,7 @@ func empty() core.Kube {
 	return core.Kube{
 		Nodes: []core.KubeNode{}, System: []core.KubePart{}, Services: []core.Service{}, Networks: []core.Network{},
 		Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{}, Links: []core.Link{}, Missed: []core.Link{},
-		Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{},
+		Doors: []core.KubeDoor{}, Passages: []core.Passage{}, Moves: []core.Move{}, Routes: []core.Route{}, Directory: []core.LinkSource{},
 	}
 }
 
@@ -131,7 +136,7 @@ func (r *Reader) LinkKube(ctx context.Context, a core.KubeAccess) error {
 		return err
 	}
 	life, stop := context.WithCancel(context.Background())
-	s := &session{api: api, meta: meta, stop: stop, kick: make(chan struct{}, 1), loads: map[string]load{}, pods: map[string]string{}, samples: map[string]netSample{}}
+	s := &session{conf: conf, npm: map[types.UID]seenRoutes{}, api: api, meta: meta, stop: stop, kick: make(chan struct{}, 1), loads: map[string]load{}, pods: map[string]string{}, samples: map[string]netSample{}}
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
 	first, err := s.read(ctx)

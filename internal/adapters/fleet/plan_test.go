@@ -45,3 +45,27 @@ func TestSnapshotIsApart(t *testing.T) {
 		t.Fatal("l'écran lit une liste que le travail modifie")
 	}
 }
+
+func TestAim(t *testing.T) {
+	tr := transfer{order: core.MoveOrder{Space: "web"}}
+	moved := map[string]string{"npm": "app", "site": "site"}
+	for _, c := range []struct {
+		service, name, host string
+		port                int
+		to                  string
+	}{
+		{"npm", "npm_app", "npm_app", 81, "127.0.0.1"},
+		{"site", "club_site", "club_site", 80, "site.web.svc.cluster.local"},
+		{"forge", "outils_forge", "outils_forge", 22, "outils-forge.web.svc.cluster.local"},
+		{"forge", "outils_forge", "outils_forge", 3000, "outils-forge-3000.web.svc.cluster.local"},
+		{"forge", "outils_forge", "forge", 3000, "outils-forge-3000.web.svc.cluster.local"}, // le même passage
+		{"autre", "x_app", "app", 80, "x-app.web.svc.cluster.local"},                        // « app » est pris par NPM
+	} {
+		if got := tr.aim("npm", core.MoveTurn{Service: c.service, Name: c.name, Host: c.host, Port: c.port}, moved); got.To != c.to || got.ToPort != c.port {
+			t.Errorf("%s:%d devient %s", c.host, c.port, got.To)
+		}
+	}
+	if len(tr.calls) != 3 {
+		t.Errorf("%d passages", len(tr.calls))
+	}
+}

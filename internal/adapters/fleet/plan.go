@@ -56,7 +56,7 @@ func (f *Fleet) PlanMove(ctx context.Context, o core.MoveOrder) (core.MovePlan, 
 func (f *Fleet) prepare(ctx context.Context, o core.MoveOrder) (transfer, error) {
 	t := transfer{order: o, plan: core.MovePlan{
 		Space: o.Space, Services: []core.MoveItem{}, Volumes: []core.MoveVolume{}, Secrets: []string{}, Configs: []string{},
-		Passages: []core.MoveCall{}, Left: []core.MoveCall{}, Domains: []string{}, Closed: []int{}, Refused: []string{},
+		Passages: []core.MoveCall{}, Left: []core.MoveCall{}, Domains: []string{}, Turns: []core.MovedTurn{}, Closed: []int{}, Refused: []string{},
 	}}
 	if err := core.ValidSpace(o.Space); err != nil {
 		return t, err
@@ -146,7 +146,11 @@ func (f *Fleet) draw(ctx context.Context, t *transfer, list []core.Blueprint) er
 		routed := len(l.Entries) > 0
 		switch {
 		case out && routed:
-			refuse("%s : un reverse proxy se déplace par son propre transfert, pas avec une stack.", o.Names[l.From])
+			if !slices.ContainsFunc(o.Proxies, func(p core.MoveProxy) bool { return p.Service == l.From }) {
+				refuse("%s : Nexora ne sait pas corriger les adresses de ce reverse proxy pour Kubernetes.", o.Names[l.From])
+			}
+		case out && !in && slices.Contains(npmBases, l.Via) && slices.ContainsFunc(o.Proxies, func(p core.MoveProxy) bool { return p.Service == l.From }):
+			refuse("%s range ses domaines dans %s : sa copie modifierait ceux de l'original. Déplacez-les ensemble.", o.Names[l.From], o.Names[l.To])
 		case out && in:
 			if l.Port > 0 {
 				sharp[l.To] = append(sharp[l.To], l.Port)
@@ -162,6 +166,16 @@ func (f *Fleet) draw(ctx context.Context, t *transfer, list []core.Blueprint) er
 		case out:
 			if err := t.keep(ctx, f, list, moved, l); err != nil {
 				return err
+			}
+		}
+	}
+	for _, p := range o.Proxies {
+		plan.Sites += len(p.Sites)
+		for _, x := range p.Turns {
+			turn := t.aim(p.Service, x, moved)
+			plan.Turns = append(plan.Turns, turn)
+			if moved[x.Service] != "" {
+				sharp[x.Service] = append(sharp[x.Service], x.Port)
 			}
 		}
 	}
@@ -262,27 +276,58 @@ func (t *transfer) keep(ctx context.Context, f *Fleet, list []core.Blueprint, mo
 			return err
 		}
 	}
-	name := core.KubeSlug(l.Host)
-	taken := func(n string) bool {
-		for _, x := range moved {
-			if x == n {
-				return true
-			}
-		}
-		return slices.ContainsFunc(t.calls, func(c call) bool { return c.name == n && (c.to != l.To || c.port != port) })
-	}
-	if taken(name) {
-		name = core.KubeSlug(t.order.Names[l.To])
-	}
-	if taken(name) {
-		name = core.KubeSlug(t.order.Names[l.To] + "-" + strconv.Itoa(port))
-	}
+	name := t.nameCall(l.Host, t.order.Names[l.To], l.To, port, moved)
 	readdress(list, l, name)
 	t.plan.Passages = append(t.plan.Passages, core.MoveCall{From: t.order.Names[l.From], To: t.order.Names[l.To], Host: name, Port: port})
 	if !slices.ContainsFunc(t.calls, func(c call) bool { return c.name == name }) {
 		t.calls = append(t.calls, call{l.From, l.To, name, port})
 	}
 	return nil
+}
+
+// nameCall choisit le nom, dans l'espace, d'un service resté sur Docker : celui
+// que l'appelant emploie déjà si possible.
+func (t *transfer) nameCall(host, full, to string, port int, moved map[string]string) string {
+	taken := func(n string) bool {
+		for _, x := range moved {
+			if x == n {
+				return true
+			}
+		}
+		return slices.ContainsFunc(t.calls, func(c call) bool { return c.name == n && (c.to != to || c.port != port) })
+	}
+	name := core.KubeSlug(host)
+	if taken(name) {
+		name = core.KubeSlug(full)
+	}
+	if taken(name) {
+		name = core.KubeSlug(full + "-" + strconv.Itoa(port))
+	}
+	return name
+}
+
+// npmBases sont les variables par lesquelles NPM trouve sa base.
+var npmBases = []string{"DB_MYSQL_HOST", "DB_POSTGRES_HOST"}
+
+// aim dit où la copie d'un NPM enverra les visiteurs d'une cible, et prévoit un
+// passage si elle reste sur Docker.
+func (t *transfer) aim(proxy string, x core.MoveTurn, moved map[string]string) core.MovedTurn {
+	out := core.MovedTurn{Proxy: proxy, Name: x.Name, Turn: core.Turn{Host: x.Host, Port: x.Port, ToPort: x.Port}}
+	at := func(name string) string { return core.KubeHost(name + "." + t.order.Space) }
+	switch {
+	case x.Service == proxy:
+		out.To = "127.0.0.1"
+	case moved[x.Service] != "":
+		out.To = at(moved[x.Service])
+	default:
+		i := slices.IndexFunc(t.calls, func(c call) bool { return c.to == x.Service && c.port == x.Port })
+		if i < 0 {
+			i = len(t.calls)
+			t.calls = append(t.calls, call{proxy, x.Service, t.nameCall(x.Host, x.Name, x.Service, x.Port, moved), x.Port})
+		}
+		out.To = at(t.calls[i].name)
+	}
+	return out
 }
 
 // mentions signale un ancien nom écrit là où Nexora ne le remplace pas.
