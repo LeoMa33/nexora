@@ -105,6 +105,35 @@ func (s *Server) clusterRoutes(api huma.API) {
 			}
 			return &body[core.Waste]{v}, nil
 		})
+	type engineIn struct {
+		Node  string `path:"node" pattern:"^[a-z0-9]{10,64}$"`
+		Fresh bool   `query:"fresh"`
+	}
+	type upgradeIn struct {
+		Node string `path:"node" pattern:"^[a-z0-9]{10,64}$"`
+		Body core.EngineOrder
+	}
+	huma.Register(api, route("engine", "GET", "/api/nodes/{node}/docker", "Version de Docker d'un serveur, et celle qui peut la remplacer"),
+		func(ctx context.Context, in *engineIn) (*body[core.EngineSite], error) {
+			v, err := s.State.Engine(ctx, in.Node, in.Fresh)
+			if err != nil {
+				return nil, refused(err, gone, "Version de Docker", "")
+			}
+			return &body[core.EngineSite]{v}, nil
+		})
+	huma.Register(api, route("engine-upgrade", "POST", "/api/nodes/{node}/docker", "Mettre Docker à jour sur un serveur"),
+		func(ctx context.Context, in *upgradeIn) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			ctx = context.WithoutCancel(ctx)
+			name := nameOf(in.Node)
+			if err := s.State.UpgradeEngine(ctx, in.Node, in.Body); err != nil {
+				return nil, refused(err, gone, "Mise à jour de Docker", name)
+			}
+			s.Auth.Record(ctx, "Mise à jour de Docker lancée", name)
+			return &none{}, nil
+		})
 	huma.Register(api, route("clean", "POST", "/api/nodes/{node}/waste", "Nettoyer un serveur"),
 		func(ctx context.Context, in *cleanIn) (*body[core.Cleaned], error) {
 			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {

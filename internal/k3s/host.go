@@ -1,7 +1,6 @@
 package k3s
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,23 +11,21 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/hostrun"
 )
 
 const (
-	// Root est la racine du serveur, vue du conteneur.
-	Root = "/host"
+	Root = hostrun.Root
 	// copies garde l'état du cluster d'avant une mise à jour.
 	copies  = "/var/lib/nexora/save/kubernetes"
 	keep    = 3
@@ -54,27 +51,7 @@ type Answer struct {
 // host agit sur le serveur. run change pour les tests.
 type host struct {
 	root string
-	run  func(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error)
-}
-
-// enter lance une commande du serveur comme si elle y avait été tapée.
-func enter(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
-	c := exec.CommandContext(ctx, "/usr/bin/nsenter", append([]string{"-t", "1", "-m", "-u", "-i", "-n", "--"}, args...)...)
-	c.Dir, c.Stdin = "/", stdin
-	c.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LC_ALL=C"}
-	c.SysProcAttr = &syscall.SysProcAttr{Chroot: Root}
-	var problems bytes.Buffer
-	c.Stderr = &problems
-	out, err := c.Output()
-	if err != nil {
-		err = fmt.Errorf("%s : %w (%s)", args[0], err, last(problems.String()))
-	}
-	return out, err
-}
-
-func last(text string) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
-	return strings.Join(lines[max(0, len(lines)-3):], " ; ")
+	run  hostrun.Run
 }
 
 // Serve exécute une action et écrit sa réponse.
@@ -89,7 +66,7 @@ func Serve(ctx context.Context, action string, in io.Reader, out io.Writer) erro
 			used = append(used, p)
 		}
 	}
-	a, err := (&host{root: Root, run: enter}).do(ctx, core.KubeAction(action), used, o)
+	a, err := (&host{root: Root, run: hostrun.Enter}).do(ctx, core.KubeAction(action), used, o)
 	var refusal core.Refusal
 	if errors.As(err, &refusal) {
 		a.Refused, err = refusal.Error(), nil
@@ -197,7 +174,7 @@ func (h *host) place(ctx context.Context) error {
 
 func (h *host) journal(ctx context.Context) error {
 	out, _ := h.run(ctx, nil, "journalctl", "-u", "k3s", "-n", "5", "--no-pager", "-o", "cat")
-	return errors.New(last(string(out)))
+	return errors.New(hostrun.Last(string(out)))
 }
 
 // ready attend que l'API réponde et que le serveur accepte des pods.

@@ -50,6 +50,7 @@ func New(addr string, conf *tls.Config) *Client {
 
 var (
 	_ core.ShellKeeper    = (*Client)(nil)
+	_ core.EngineKeeper   = (*Client)(nil)
 	_ core.ClusterReader  = (*Client)(nil)
 	_ core.SecretWriter   = (*Client)(nil)
 	_ core.Operator       = (*Client)(nil)
@@ -331,6 +332,25 @@ func (c *Client) LinkKube(ctx context.Context, a core.KubeAccess) error {
 
 func (c *Client) UnlinkKube(ctx context.Context) error {
 	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/kube", struct{}{})
+	return err
+}
+
+func (c *Client) Engine(ctx context.Context, fresh bool) (core.EngineSite, error) {
+	q := url.Values{}
+	if fresh {
+		q.Set("fresh", "1")
+	}
+	var out core.EngineSite
+	res, err := c.patient().get(ctx, "/v1/engine", q)
+	if err != nil {
+		return out, err
+	}
+	defer res.Body.Close()
+	return out, json.NewDecoder(res.Body).Decode(&out)
+}
+
+func (c *Client) UpgradeEngine(ctx context.Context, o core.EngineOrder) error {
+	_, err := send[struct{}](ctx, c.patient(), http.MethodPost, "/v1/engine", o)
 	return err
 }
 

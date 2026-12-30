@@ -9,6 +9,7 @@ import { isOwn, TOOLS } from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Copy, Dialog, Failure, Page } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { Engine } from './engine'
 import { Kubernetes } from './kube'
 import { Moves } from './moves'
 
@@ -65,6 +66,12 @@ export function Orchestrators() {
                 </>
               )}
             </dl>
+            {view.nodes.length === 1 && view.nodes[0] && <Engine view={view} node={view.nodes[0].id} />}
+            {view.nodes.length > 1 && (
+              <p className="mute">
+                Docker se met à jour serveur par serveur, depuis <Link to="/serveurs">Serveurs</Link>.
+              </p>
+            )}
             {swarm && (
               <div className="acts">
                 <button type="button" className="btn small" onClick={() => setOpen('join')}>
@@ -405,6 +412,7 @@ export function Servers() {
               ) : (
                 <p className="mute">L’agent de ce serveur ne répond pas.</p>
               )}
+              {u && <Engine view={view} node={n.id} system />}
               <div className="acts">
                 {u && act('clean', 'Nettoyer le disque')}
                 {n.availability !== 'active' && act('active', 'Remettre en service')}

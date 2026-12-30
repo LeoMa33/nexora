@@ -98,6 +98,7 @@ type Peer interface {
 	core.Clerk
 	core.Messenger
 	core.ShellKeeper
+	core.EngineKeeper
 	Close()
 }
 

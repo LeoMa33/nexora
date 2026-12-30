@@ -29,6 +29,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/clustercopy"
 	"github.com/LeoMa33/nexora/internal/composefile"
 	"github.com/LeoMa33/nexora/internal/discord"
+	"github.com/LeoMa33/nexora/internal/engine"
 	"github.com/LeoMa33/nexora/internal/firewall"
 	"github.com/LeoMa33/nexora/internal/flaws"
 	"github.com/LeoMa33/nexora/internal/gate"
@@ -171,6 +172,11 @@ func run(ctx context.Context, args []string) error {
 			return errors.New("indiquez une action")
 		}
 		return k3s.Serve(ctx, args[1], os.Stdin, os.Stdout)
+	case "engine":
+		if len(args) != 2 {
+			return errors.New("indiquez une action")
+		}
+		return engine.Serve(ctx, args[1], os.Stdin, os.Stdout)
 	case "tidy":
 		if len(args) != 3 {
 			return errors.New("indiquez la stack et le service")

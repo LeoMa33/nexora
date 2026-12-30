@@ -132,6 +132,8 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.
 - Les liens de la carte sont déduits des variables d'environnement, de NPM et des ports publiés. Ils ne mesurent pas le trafic réel.
 
+Docker, donc Swarm, se met à jour depuis « Orchestrateurs » sur Debian et Ubuntu, avec les paquets du système. Tous les conteneurs du serveur s'arrêtent le temps de l'échange, Nexora compris : la suite est confiée à systemd. L'état de Swarm et les anciens paquets sont gardés avant, dans `/var/lib/nexora/save`. Si la nouvelle version ne démarre pas, l'ancienne revient.
+
 Un terminal s'ouvre depuis la fiche d'un service, dans le conteneur et avec son compte. Il demande une identité vérifiée depuis moins de dix minutes, s'inscrit au journal, se ferme après 30 minutes sans frappe, et arrête en se fermant ce qui y tournait. Aucun terminal ne s'ouvre dans les services de Nexora ni sur le serveur.
 
 ## Développer

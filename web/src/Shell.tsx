@@ -5,6 +5,7 @@ import { api, unwrap } from './api/client'
 import { openStream, useLive } from './api/live'
 import { bytes, percent, time } from './lib/format'
 import { troubled } from './lib/infra'
+import { upgrading } from './pages/engine'
 import { Removal } from './pages/manage'
 import { Icon, type IconName, Logo } from './ui/Icon'
 import { ServiceLogo } from './ui/parts'
@@ -128,6 +129,7 @@ function Nav() {
 /** Dit clairement qui ne répond plus. Vos services, eux, ne dépendent pas de Nexora. */
 function Banner() {
   const { view, connected, lostAt } = useLive()
+  const queries = useQueryClient()
   // Ne pas alerter pour une coupure de quelques secondes.
   const [late, setLate] = useState(false)
   const lost = view !== null && !connected
@@ -136,6 +138,13 @@ function Banner() {
     const t = setTimeout(() => setLate(true), 4000)
     return () => clearTimeout(t)
   }, [lost])
+  if (late && upgrading(queries))
+    return (
+      <div className="banner" role="status">
+        <b>Docker se met à jour sur votre serveur.</b> Vos services et Nexora sont arrêtés, ils reviennent seuls dans
+        une minute ou deux.
+      </div>
+    )
   if (late && lostAt)
     return (
       <div className="banner" role="status">

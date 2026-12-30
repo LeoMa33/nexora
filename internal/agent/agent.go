@@ -64,6 +64,7 @@ type Cluster interface {
 	core.Clerk
 	core.Messenger
 	core.ShellKeeper
+	core.EngineKeeper
 }
 
 type Agent struct {
@@ -98,6 +99,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/nodes/{id}", a.dropNode)
 	mux.HandleFunc("GET /v1/waste", a.waste)
 	mux.HandleFunc("POST /v1/waste", a.clean)
+	mux.HandleFunc("GET /v1/engine", a.engine)
+	mux.HandleFunc("POST /v1/engine", a.upgradeEngine)
 	mux.HandleFunc("GET /v1/firewall", a.firewall)
 	mux.HandleFunc("POST /v1/firewall/{action}", a.turnFirewall)
 	mux.HandleFunc("POST /v1/locals", a.openLocal)
@@ -380,6 +383,21 @@ func (a *Agent) dropNode(w http.ResponseWriter, r *http.Request) {
 func (a *Agent) waste(w http.ResponseWriter, r *http.Request) {
 	v, err := a.reader.Waste(r.Context())
 	respond(w, v, err)
+}
+
+func (a *Agent) engine(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), core.EngineWait)
+	defer cancel()
+	v, err := a.reader.Engine(ctx, r.URL.Query().Get("fresh") == "1")
+	respond(w, v, err)
+}
+
+func (a *Agent) upgradeEngine(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.EngineOrder](w, r, smallOrder, core.EngineWait)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.UpgradeEngine(ctx, in))
+	}
 }
 
 func (a *Agent) clean(w http.ResponseWriter, r *http.Request) {

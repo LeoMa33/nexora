@@ -736,6 +736,113 @@ components:
         - protocol
         - mode
       type: object
+    EngineOrder:
+      additionalProperties: false
+      properties:
+        before:
+          items:
+            type: string
+          type: array
+        packages:
+          items:
+            $ref: "#/components/schemas/EnginePackage"
+          maxItems: 20
+          minItems: 1
+          type: array
+      required:
+        - packages
+      type: object
+    EnginePackage:
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+        name:
+          type: string
+        to:
+          type: string
+      required:
+        - name
+        - from
+        - to
+      type: object
+    EngineRun:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        before:
+          items:
+            type: string
+          type: array
+        from:
+          type: string
+        missing:
+          items:
+            type: string
+          type: array
+        problem:
+          type: string
+        state:
+          type: string
+        to:
+          type: string
+      required:
+        - state
+        - from
+        - to
+        - at
+        - problem
+        - before
+        - missing
+      type: object
+    EngineSite:
+      additionalProperties: false
+      properties:
+        alone:
+          items:
+            type: string
+          type: array
+        blocks:
+          items:
+            type: string
+          type: array
+        checked:
+          format: date-time
+          type: string
+        installed:
+          type: string
+        last:
+          $ref: "#/components/schemas/EngineRun"
+        offer:
+          type: string
+        packages:
+          items:
+            $ref: "#/components/schemas/EnginePackage"
+          type: array
+        reboot:
+          type: boolean
+        returnable:
+          type: boolean
+        security:
+          format: int64
+          type: integer
+        updates:
+          format: int64
+          type: integer
+      required:
+        - installed
+        - offer
+        - packages
+        - returnable
+        - blocks
+        - alone
+        - updates
+        - security
+        - reboot
+        - checked
+      type: object
     Enrollment:
       additionalProperties: false
       properties:
@@ -5609,6 +5716,60 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Régler un serveur du cluster
+  /api/nodes/{node}/docker:
+    get:
+      operationId: engine
+      parameters:
+        - in: path
+          name: node
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - explode: false
+          in: query
+          name: fresh
+          schema:
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EngineSite"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Version de Docker d'un serveur, et celle qui peut la remplacer
+    post:
+      operationId: engine-upgrade
+      parameters:
+        - in: path
+          name: node
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EngineOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mettre Docker à jour sur un serveur
   /api/nodes/{node}/firewall:
     get:
       operationId: firewall
