@@ -1,9 +1,16 @@
 package core
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
-// ImportOrder est un fichier Compose à déployer dans une stack Swarm.
+// ImportOrder est un fichier Compose à déployer dans une stack Swarm, ou dans un
+// espace de noms de Kubernetes.
 type ImportOrder struct {
+	Orchestrator Kind `json:"orchestrator"`
+	// Near dit que Docker et Kubernetes se joignent. Rempli par le serveur.
+	Near  bool   `json:"near,omitempty"`
 	Stack string `json:"stack" maxLength:"63"`
 	Text  string `json:"text" minLength:"1" maxLength:"1000000"`
 	// Env est le contenu du fichier .env, pour les variables « ${NOM} ».
@@ -62,6 +69,9 @@ type ImportResult struct {
 	Done   []string `json:"done"`
 	Failed []string `json:"failed"`
 }
+
+// ImportWait laisse le temps de lire les registres et d'ouvrir des passages.
+const ImportWait = 3 * time.Minute
 
 // Importer déploie un fichier Compose.
 type Importer interface {

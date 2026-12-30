@@ -642,7 +642,7 @@ func (a *Agent) forget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Agent) plan(w http.ResponseWriter, r *http.Request) {
-	in, ctx, cancel, ok := order[core.ImportOrder](w, r, bigOrder)
+	in, ctx, cancel, ok := patient[core.ImportOrder](w, r, bigOrder, core.ImportWait)
 	defer cancel()
 	if !ok {
 		return
@@ -652,7 +652,7 @@ func (a *Agent) plan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Agent) deploy(w http.ResponseWriter, r *http.Request) {
-	in, ctx, cancel, ok := order[core.ImportOrder](w, r, bigOrder)
+	in, ctx, cancel, ok := patient[core.ImportOrder](w, r, bigOrder, core.ImportWait)
 	defer cancel()
 	if !ok {
 		return

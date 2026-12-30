@@ -55,10 +55,15 @@ type job struct {
 	f *Fleet
 	b *kube.Bench
 	m core.Move
+	// silent sert à un import : ce n'est pas un passage, il ne se montre pas.
+	silent bool
 }
 
 // show annonce l'avancement aux écrans, sans les inonder.
 func (j *job) show(step string, percent int) {
+	if j.silent {
+		return
+	}
 	mv := &j.f.moves
 	mv.mu.Lock()
 	quiet := j.m.Step == step && time.Since(mv.at) < time.Second
@@ -80,6 +85,9 @@ func snapshot(m core.Move) *core.Move {
 }
 
 func (j *job) save(ctx context.Context, state core.MoveState) error {
+	if j.silent {
+		return nil
+	}
 	j.m.State = state // le reste de l'écran suit au prochain avancement
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
@@ -189,6 +197,21 @@ func (j *job) copy(ctx context.Context, t transfer) error {
 	if err != nil {
 		return err
 	}
+	if err := j.lay(ctx, t, values, func(ctx context.Context, name string, size int64) error {
+		_, err := j.b.Claim(ctx, name, size)
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := j.haul(ctx, true, false); err != nil {
+		return err
+	}
+	return j.try(ctx)
+}
+
+// lay crée dans l'espace tout ce dont les services ont besoin, puis les services
+// eux-mêmes, à l'arrêt.
+func (j *job) lay(ctx context.Context, t transfer, values map[string][]byte, claim func(context.Context, string, int64) error) error {
 	for _, s := range t.secrets {
 		if err := j.b.Secret(ctx, s.to, entry, values[s.id]); err != nil {
 			return err
@@ -201,7 +224,7 @@ func (j *job) copy(ctx context.Context, t transfer) error {
 	}
 	for _, v := range j.m.Volumes {
 		j.show("Création du volume "+v.To, 0)
-		if _, err := j.b.Claim(ctx, v.To, 2*v.Bytes); err != nil {
+		if err := claim(ctx, v.To, 2*v.Bytes); err != nil {
 			return err
 		}
 	}
@@ -219,9 +242,11 @@ func (j *job) copy(ctx context.Context, t transfer) error {
 			return err
 		}
 	}
-	if err := j.haul(ctx, true, false); err != nil {
-		return err
-	}
+	return nil
+}
+
+// try lance la copie, sauf ce qui agirait en double.
+func (j *job) try(ctx context.Context) error {
 	tried := []string{}
 	for _, s := range j.m.Services {
 		if s.Try {

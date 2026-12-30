@@ -123,6 +123,8 @@ func run(ctx context.Context, args []string) error {
 		return gate.Check(ctx, *dir, gate.Door{At: *at, Port: *port}, *target)
 	case "versions":
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
+	case "image":
+		return registry.ServeFacts(ctx, os.Stdin, os.Stdout)
 	case "registry":
 		return registry.ServeShelf(ctx, os.Stdin, os.Stdout)
 	case "registry-size":

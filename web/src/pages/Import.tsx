@@ -15,18 +15,33 @@ import { RelaunchNote } from './manage'
 type Plan = components['schemas']['ImportPlan']
 type Item = Plan['services'][number]
 type Need = Plan['needs'][number]
-type Input = { stack: string; text: string; env: string; folder: string; values: Record<string, string> }
+type Kind = 'swarm' | 'kubernetes'
+type Input = {
+  orchestrator: Kind
+  stack: string
+  text: string
+  env: string
+  folder: string
+  values: Record<string, string>
+}
 
 const route = getRouteApi('/app/import')
 
-/** Déploie un fichier Compose dans une stack Swarm, après un aperçu. */
+/** Déploie un fichier Compose dans Swarm ou dans Kubernetes, après un aperçu. */
 export function Import() {
   const { stack } = route.useSearch()
   const view = useLive((s) => s.view)
   const list = useId()
   const text = useId()
   const env = useId()
-  const [input, setInput] = useState<Input>({ stack: stack ?? '', text: '', env: '', folder: '', values: {} })
+  const [input, setInput] = useState<Input>({
+    orchestrator: stack || !view?.orchestrators.some((o) => o.kind === 'kubernetes') ? 'swarm' : 'kubernetes',
+    stack: stack ?? '',
+    text: '',
+    env: '',
+    folder: '',
+    values: {},
+  })
   const [result, setResult] = useState<components['schemas']['ImportResult']>()
   const plan = useMutation({
     mutationFn: async (body: Input) => ({ body, plan: await unwrap(api.POST('/api/import/plan', { body })) }),
@@ -37,15 +52,19 @@ export function Import() {
     if (plan.data?.plan.needs.length === 0 || plan.isError) plan.reset()
   }
   if (!view) return null
-  if (result) return <Outcome stack={input.stack} result={result} onBack={() => setResult(undefined)} />
-  const stacks = [...new Set(view.services.filter((s) => s.orchestrator === 'swarm' && !isOwn(s)).map((s) => s.stack))]
+  const kube = input.orchestrator === 'kubernetes'
+  const linked = view.orchestrators.some((o) => o.kind === 'kubernetes')
+  if (result) return <Outcome stack={input.stack} kube={kube} result={result} onBack={() => setResult(undefined)} />
+  const stacks = [
+    ...new Set(view.services.filter((s) => s.orchestrator === input.orchestrator && !isOwn(s)).map((s) => s.stack)),
+  ]
   const known = stacks.filter(Boolean).includes(input.stack)
   const needs = plan.data?.plan.needs ?? []
   const ready = plan.data && needs.length === 0 ? plan.data : undefined
   return (
     <Page
       title={stack ? `Redéployer ${stack}` : 'Importer un fichier Compose'}
-      intro="Nexora le déploie dans Docker Swarm. Vous verrez tout ce qui change avant de confirmer."
+      intro="Vous verrez tout ce qui change avant de confirmer."
     >
       <form
         className="import"
@@ -55,19 +74,47 @@ export function Import() {
         }}
       >
         <section className="block">
+          {linked && !stack && (
+            <fieldset className="checks ways whole">
+              <legend>Où le lancer</legend>
+              <label className="check">
+                <input type="radio" name="where" checked={kube} onChange={() => set({ orchestrator: 'kubernetes' })} />
+                <span>
+                  Kubernetes
+                  <small className="mute">Crée de nouveaux services dans un espace de noms</small>
+                </span>
+              </label>
+              <label className="check">
+                <input type="radio" name="where" checked={!kube} onChange={() => set({ orchestrator: 'swarm' })} />
+                <span>
+                  Docker Swarm
+                  <small className="mute">Crée une stack, ou met à jour celle qui existe</small>
+                </span>
+              </label>
+            </fieldset>
+          )}
           <Field
-            label="Nom de la stack"
+            key={input.orchestrator}
+            label={kube ? 'Espace de noms' : 'Nom de la stack'}
             list={list}
             required
             maxLength={63}
-            pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*"
-            title="Lettres sans accent, chiffres et tirets"
+            pattern={kube ? '[a-z]([a-z0-9\\-]*[a-z0-9])?' : '[a-zA-Z0-9][a-zA-Z0-9_\\-]*'}
+            title={
+              kube
+                ? 'Minuscules, chiffres et tirets, en commençant par une lettre'
+                : 'Lettres sans accent, chiffres et tirets'
+            }
             value={input.stack}
             onChange={(e) => set({ stack: e.target.value })}
             hint={
               known
-                ? 'Cette stack existe : ses services seront mis à jour, avec vos changements faits dans Nexora.'
-                : 'Un nom nouveau crée une nouvelle stack'
+                ? kube
+                  ? 'Cet espace existe : les services du fichier s’y ajoutent, à condition de porter d’autres noms.'
+                  : 'Cette stack existe : ses services seront mis à jour, avec vos changements faits dans Nexora.'
+                : kube
+                  ? 'Un nom nouveau crée un nouvel espace'
+                  : 'Un nom nouveau crée une nouvelle stack'
             }
           />
           <datalist id={list}>
@@ -315,10 +362,12 @@ function Planned({ item, view }: { item: Item; view: View }) {
 
 function Outcome({
   stack,
+  kube,
   result,
   onBack,
 }: {
   stack: string
+  kube: boolean
   result: components['schemas']['ImportResult']
   onBack: () => void
 }) {
@@ -327,7 +376,7 @@ function Outcome({
       title={result.failed.length > 0 ? `${stack} est déployée en partie` : `${stack} est déployée`}
       intro={
         result.done.length > 0
-          ? `Swarm lance ${result.done.join(', ')}. Le premier téléchargement des images peut prendre quelques minutes.`
+          ? `${kube ? 'Kubernetes' : 'Swarm'} lance ${result.done.join(', ')}. Le premier téléchargement des images peut prendre quelques minutes.`
           : 'Aucun service n’a été déployé.'
       }
     >

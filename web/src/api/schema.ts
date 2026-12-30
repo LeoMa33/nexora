@@ -1579,6 +1579,8 @@ export interface components {
         ImportFile: {
             env: string;
             folder: string;
+            /** @enum {string} */
+            orchestrator: "swarm" | "kubernetes";
             print?: string;
             stack: string;
             text: string;

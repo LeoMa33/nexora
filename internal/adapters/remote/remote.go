@@ -356,11 +356,11 @@ func (c *Client) StackFile(ctx context.Context, stack string) (core.StackFile, e
 }
 
 func (c *Client) PlanImport(ctx context.Context, o core.ImportOrder) (core.ImportPlan, error) {
-	return send[core.ImportPlan](ctx, c, http.MethodPost, "/v1/import/plan", o)
+	return send[core.ImportPlan](ctx, c.patient(), http.MethodPost, "/v1/import/plan", o)
 }
 
 func (c *Client) Import(ctx context.Context, o core.ImportOrder) (core.ImportResult, error) {
-	return send[core.ImportResult](ctx, c, http.MethodPost, "/v1/import", o)
+	return send[core.ImportResult](ctx, c.patient(), http.MethodPost, "/v1/import", o)
 }
 
 func npmPath(service, rest string) string {

@@ -179,6 +179,19 @@ func (b *Bench) Claim(ctx context.Context, name string, size int64) (string, err
 	}
 }
 
+// Reserve demande un volume, sans attendre : il naîtra avec le premier pod.
+func (b *Bench) Reserve(ctx context.Context, name string, size int64) error {
+	if err := b.s.claim(ctx, b.ns, core.Mount{Source: name, Size: size}, &undo{}); err != nil {
+		return refusalOf(err)
+	}
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"labels": b.tags()}})
+	if err != nil {
+		return err
+	}
+	_, err = b.s.api.CoreV1().PersistentVolumeClaims(b.ns).Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{FieldManager: manager})
+	return refusalOf(err)
+}
+
 // Folder rend le dossier du serveur où vit un volume, vide s'il n'est pas prêt.
 func (b *Bench) Folder(ctx context.Context, claim string) (string, error) {
 	c, err := b.s.api.CoreV1().PersistentVolumeClaims(b.ns).Get(ctx, claim, metav1.GetOptions{})

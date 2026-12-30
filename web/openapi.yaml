@@ -867,6 +867,11 @@ components:
         folder:
           maxLength: 400
           type: string
+        orchestrator:
+          enum:
+            - swarm
+            - kubernetes
+          type: string
         print:
           maxLength: 64
           type: string
@@ -883,6 +888,7 @@ components:
             type: string
           type: object
       required:
+        - orchestrator
         - stack
         - text
         - env

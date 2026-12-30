@@ -175,7 +175,7 @@ func (r *Reader) blueprint(ctx context.Context, spec swarm.ServiceSpec, bases ma
 		}
 	}
 	if p := t.RestartPolicy; p != nil && p.Condition != "" && p.Condition != swarm.RestartPolicyConditionAny {
-		note("Swarm ne le relance pas toujours après un arrêt. Kubernetes le relancera à chaque fois.")
+		note("Sa règle de relance n'est pas reprise : Kubernetes le relance après chaque arrêt.")
 	}
 	if p := t.Placement; p != nil && slices.ContainsFunc(p.Constraints, func(x string) bool { return !strings.HasPrefix(x, "node.role") }) {
 		note("Ses contraintes de placement ne sont pas reprises : le cluster n'a qu'un serveur.")

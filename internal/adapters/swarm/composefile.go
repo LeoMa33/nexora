@@ -44,6 +44,7 @@ type (
 		stack    string
 		specs    []swarm.ServiceSpec // réseaux, secrets et fichiers y sont désignés par leur nom
 		notes    map[string][]string
+		exposes  map[string][]int // ports annoncés dans le fichier
 		networks []wantedNetwork
 		secrets  []wantedFile
 		configs  []wantedFile
@@ -94,7 +95,7 @@ var translated = strings.Fields(`image command entrypoint environment env_file p
 // parseStack traduit un fichier Compose. Il ne lit aucun autre fichier et ne
 // consulte pas Docker.
 func parseStack(ctx context.Context, o core.ImportOrder) (parsedStack, error) {
-	out := parsedStack{stack: o.Stack, notes: map[string][]string{}}
+	out := parsedStack{stack: o.Stack, notes: map[string][]string{}, exposes: map[string][]int{}}
 	var tree map[string]any
 	if err := yaml.Unmarshal([]byte(o.Text), &tree); err != nil {
 		return out, core.Refusal("Ce fichier n'est pas du YAML valide : " + strings.TrimPrefix(err.Error(), "yaml: "))
@@ -159,6 +160,12 @@ func parseStack(ctx context.Context, o core.ImportOrder) (parsedStack, error) {
 		}
 		if len(s.Profiles) > 0 {
 			b.note(name, "Ce service a un profil ("+strings.Join(s.Profiles, ", ")+") : Compose ne le lancerait que sur demande, Swarm le lancera.")
+		}
+		out.exposes[name] = exposed(s.Expose)
+		for _, p := range s.Ports {
+			if cmp.Or(p.Protocol, "tcp") == "tcp" {
+				out.exposes[name] = append(out.exposes[name], int(p.Target))
+			}
 		}
 		out.specs = append(out.specs, b.service(name, s))
 	}

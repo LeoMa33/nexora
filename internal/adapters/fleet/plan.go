@@ -79,20 +79,7 @@ func (f *Fleet) prepare(ctx context.Context, o core.MoveOrder) (transfer, error)
 	if err != nil {
 		return t, err
 	}
-	names, addresses, claims := []string{}, []string{}, []string{}
-	for _, p := range t.parts {
-		names = append(names, p.draft.Name)
-		if len(p.draft.Ports) > 0 {
-			addresses = append(addresses, p.draft.Name)
-		}
-	}
-	for _, c := range t.calls {
-		addresses = append(addresses, c.name)
-	}
-	for _, v := range t.plan.Volumes {
-		claims = append(claims, v.To)
-	}
-	taken, err := bench.Taken(ctx, names, addresses, t.plan.Secrets, t.plan.Configs, claims)
+	taken, err := bench.Taken(ctx, t.names(), t.addresses(), t.plan.Secrets, t.plan.Configs, t.claims())
 	if err != nil {
 		return t, err
 	}

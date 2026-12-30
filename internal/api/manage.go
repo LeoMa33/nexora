@@ -171,25 +171,48 @@ func (s *Server) keepRoutes(api huma.API) {
 
 // ImportFile est un fichier Compose et ce qu'il faut pour le comprendre.
 type ImportFile struct {
-	Stack  string            `json:"stack" minLength:"1" maxLength:"63"`
-	Text   string            `json:"text" minLength:"1" maxLength:"1000000"`
-	Env    string            `json:"env" maxLength:"200000"`
-	Folder string            `json:"folder" maxLength:"400"`
-	Values map[string]string `json:"values"`
-	Print  string            `json:"print,omitempty" maxLength:"64"`
+	Orchestrator core.Kind         `json:"orchestrator" enum:"swarm,kubernetes"`
+	Stack        string            `json:"stack" minLength:"1" maxLength:"63"`
+	Text         string            `json:"text" minLength:"1" maxLength:"1000000"`
+	Env          string            `json:"env" maxLength:"200000"`
+	Folder       string            `json:"folder" maxLength:"400"`
+	Values       map[string]string `json:"values"`
+	Print        string            `json:"print,omitempty" maxLength:"64"`
 }
 
 func (s *Server) importRoutes(api huma.API) {
 	type importIn struct{ Body ImportFile }
 	orderOf := func(f ImportFile) core.ImportOrder {
-		return core.ImportOrder{Stack: f.Stack, Text: f.Text, Env: f.Env, Folder: f.Folder, Values: f.Values, Print: f.Print}
+		return core.ImportOrder{Orchestrator: f.Orchestrator, Stack: f.Stack, Text: f.Text, Env: f.Env, Folder: f.Folder, Values: f.Values, Print: f.Print}
+	}
+	// planOf demande l'aperçu, et retient les accès aux registres privés du fichier.
+	planOf := func(ctx context.Context, o *core.ImportOrder) (core.ImportPlan, error) {
+		o.Auths = nil
+		plan, err := s.State.PlanImport(ctx, *o)
+		if err != nil {
+			return plan, err
+		}
+		auths := map[string]*core.RegistryAuth{}
+		for _, x := range plan.Services {
+			auth, err := s.Registries.For(ctx, x.Draft.Image)
+			if err != nil {
+				return plan, err
+			}
+			if auth != nil {
+				auths[x.Draft.Image] = auth
+			}
+		}
+		if o.Auths = auths; o.Orchestrator != core.KindKubernetes || len(auths) == 0 {
+			return plan, nil
+		}
+		return s.State.PlanImport(ctx, *o) // les ports d'une image privée se lisent avec son accès
 	}
 	big := func(op huma.Operation) huma.Operation { op.MaxBodyBytes = maxSecretBody; return op }
 	huma.Register(api, big(route("import-plan", "POST", "/api/import/plan", "Aperçu de l'import d'un fichier Compose, sans rien modifier")),
 		func(ctx context.Context, in *importIn) (*body[core.ImportPlan], error) {
 			o := orderOf(in.Body)
 			o.Print = ""
-			plan, err := s.State.PlanImport(ctx, o)
+			plan, err := planOf(ctx, &o)
 			if err != nil {
 				return nil, refused(err, "", "Aperçu d'un import", o.Stack)
 			}
@@ -204,19 +227,8 @@ func (s *Server) importRoutes(api huma.API) {
 			if o.Print == "" {
 				return nil, huma.Error422UnprocessableEntity("Demandez d'abord un aperçu.")
 			}
-			plan, err := s.State.PlanImport(ctx, o)
-			if err != nil {
+			if _, err := planOf(ctx, &o); err != nil {
 				return nil, refused(err, "", "Stack importée", o.Stack)
-			}
-			o.Auths = map[string]*core.RegistryAuth{}
-			for _, x := range plan.Services {
-				auth, err := s.Registries.For(ctx, x.Draft.Image)
-				if err != nil {
-					return nil, refused(err, "", "Stack importée", o.Stack)
-				}
-				if auth != nil {
-					o.Auths[x.Draft.Image] = auth
-				}
 			}
 			done, err := s.State.Import(ctx, o)
 			if err != nil {

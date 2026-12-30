@@ -76,6 +76,13 @@ type ImageQuery struct {
 	Auth  *RegistryAuth `json:"auth,omitempty"`
 }
 
+// ImageFacts est ce qu'une image annonce d'elle-même.
+type ImageFacts struct {
+	Ports   []int   `json:"ports"`
+	Health  *Health `json:"health,omitempty"`
+	Refused string  `json:"refused,omitempty"`
+}
+
 // Versions liste les versions publiées d'une image, de la plus récente à la
 // plus ancienne.
 type Versions struct {

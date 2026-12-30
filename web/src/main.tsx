@@ -25,6 +25,7 @@ import { Registries } from './pages/Registries'
 import { Secrets } from './pages/Secrets'
 import { Storage } from './pages/Storage'
 import { Shell } from './Shell'
+import { Page } from './ui/parts'
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
@@ -73,7 +74,18 @@ const importing = createRoute({
   component: Import,
   validateSearch: (s: Record<string, unknown>): { stack?: string } => ({ stack: text(s.stack) }),
 })
+/** Une page qui échoue laisse le menu utilisable. */
+const Broken = ({ reset }: { reset: () => void }) => (
+  <Page title="Cette page n’a pas pu s’afficher" intro="Vos services ne sont pas touchés, ils tournent sans Nexora.">
+    <span className="acts">
+      <button type="button" className="btn main" onClick={reset}>
+        Réessayer
+      </button>
+    </span>
+  </Page>
+)
 const router = createRouter({
+  defaultErrorComponent: Broken,
   routeTree: root.addChildren([
     app.addChildren([
       infra,

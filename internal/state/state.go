@@ -475,8 +475,18 @@ func (s *Store) StackFile(ctx context.Context, stack string) (core.StackFile, er
 	return m.StackFile(ctx, stack)
 }
 
+// importer rend l'agent de l'orchestrateur choisi.
+func (s *Store) importer(o *core.ImportOrder) (*peer, error) {
+	if o.Orchestrator != core.KindKubernetes {
+		return s.leader()
+	}
+	k, _ := s.Kube()
+	o.Near = joined(k)
+	return s.gated()
+}
+
 func (s *Store) PlanImport(ctx context.Context, o core.ImportOrder) (core.ImportPlan, error) {
-	m, err := s.leader()
+	m, err := s.importer(&o)
 	if err != nil {
 		return core.ImportPlan{}, err
 	}
@@ -484,7 +494,7 @@ func (s *Store) PlanImport(ctx context.Context, o core.ImportOrder) (core.Import
 }
 
 func (s *Store) Import(ctx context.Context, o core.ImportOrder) (core.ImportResult, error) {
-	m, err := s.leader()
+	m, err := s.importer(&o)
 	if err != nil {
 		return core.ImportResult{}, err
 	}
