@@ -19,7 +19,7 @@ import { movingOf } from '../lib/moves'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
 import { askRemoval, DropNetwork, NetworkDialog } from './manage'
-import { MoveDialog, Moves } from './moves'
+import { MoveDialog, Moves, NoCluster } from './moves'
 
 export const ServiceLink = ({ service }: { service: Service }) => (
   <Link to="/" search={{ service: service.id }}>
@@ -218,6 +218,9 @@ export function Stacks() {
       }
     >
       {stacks.length === 0 && <p className="empty">Aucune stack ni projet Compose.</p>}
+      {stacks.some((s) => s.kind === 'swarm' && s.name !== 'nexora') && (
+        <NoCluster view={view} what="une stack Swarm" />
+      )}
       <div className="cards">
         <Moves view={view} />
         {stacks.map((s) => {

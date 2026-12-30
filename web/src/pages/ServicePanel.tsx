@@ -24,13 +24,14 @@ import {
 import { movingOf } from '../lib/moves'
 import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
+import { useTerminals } from '../ui/Terminals'
 import { LocalPart } from './Access'
 import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
 import { ServiceFlaws } from './flaws'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
-import { MoveDialog } from './moves'
+import { MoveDialog, NoCluster } from './moves'
 import { Scaler, useScaled } from './scaler'
 
 const TASKS: Record<string, string> = {
@@ -58,7 +59,7 @@ const PORTS: Record<string, string> = {
   balancer: 'répartiteur de charge',
 }
 
-type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'orch'
+type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'term' | 'orch'
 
 /**
  * Les réglages d'un service, modifiables depuis sa fiche. Rien ne part
@@ -221,6 +222,7 @@ export function ServicePanel({
     )
 
   const hosts = [...new Set(s.tasks.filter((t) => t.state === 'running').map((t) => nodeName(t.nodeId)))]
+  const live = s.tasks.filter((t) => t.state === 'running')
   const advice = form ? adviceFor(form, view) : []
   const file = edit.failure ? (
     <p className="mute">{edit.failure}</p>
@@ -653,6 +655,13 @@ export function ServicePanel({
           </>,
         )}
         {part('logs', 'Logs', 'dernières lignes', <LastLogs service={s} />)}
+        {!isOwn(s) &&
+          part(
+            'term',
+            'Terminal',
+            live.length ? 'dans le conteneur' : 'le service ne tourne pas',
+            <Shells service={s} />,
+          )}
         {part(
           'orch',
           TOOLS[s.orchestrator].name,
@@ -700,6 +709,7 @@ export function ServicePanel({
                 Passer à Kubernetes
               </button>
             )}
+            {!isOwn(s) && s.orchestrator === 'swarm' && <NoCluster view={view} what="ce service" />}
           </>,
         )}
         {edit.touched && (
@@ -734,5 +744,35 @@ export function ServicePanel({
       {moving && <MoveDialog services={[s]} onClose={() => setMoving(false)} />}
       {rolling && <ActionDialog service={s} action="rollback" onClose={() => setRolling(false)} />}
     </aside>
+  )
+}
+
+/** Ouvre un terminal dans une réplique qui tourne. */
+function Shells({ service: s }: { service: Service }) {
+  const open = useTerminals((t) => t.open)
+  const nodes = useLive((x) => x.view?.nodes)
+  const live = s.tasks.filter((t) => t.state === 'running')
+  if (live.length === 0) return <p className="mute">Un terminal ne s’ouvre que dans un conteneur en marche.</p>
+  return (
+    <>
+      <p className="mute">
+        Ce que vous changez hors d’un volume disparaît à la prochaine relance. Pour un réglage durable, passez par la
+        fiche.
+      </p>
+      {live.map((t, i) => {
+        const label = live.length > 1 ? `${s.name}, copie ${t.slot || i + 1}` : s.name
+        return (
+          <p key={t.id} className="row">
+            <span>
+              {live.length > 1 ? `Copie ${t.slot || i + 1}` : 'Conteneur'} sur{' '}
+              {nodes?.find((n) => n.id === t.nodeId)?.name ?? t.nodeId}
+            </span>
+            <button type="button" className="btn small" onClick={() => open(s, t.id, label)}>
+              Ouvrir un terminal
+            </button>
+          </p>
+        )
+      })}
+    </>
   )
 }

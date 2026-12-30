@@ -15,6 +15,7 @@ import (
 	"image/png"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -327,6 +328,18 @@ func (s *Service) Close(ctx context.Context, id string) error {
 		s.journal(ctx, "Session fermée", "")
 	}
 	return err
+}
+
+// Open dit si une session est encore ouverte, sans la prolonger.
+func (s *Service) Open(ctx context.Context, id string) bool {
+	list, err := s.store.ListSessions(ctx)
+	if err != nil {
+		return false
+	}
+	now := s.now()
+	return slices.ContainsFunc(list, func(x db.Session) bool {
+		return x.ID == id && now.Sub(time.Unix(x.CreatedAt, 0)) <= totalLimit
+	})
 }
 
 // Fresh dit si l'identité a été vérifiée il y a peu. Les actions sensibles

@@ -1415,6 +1415,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/shell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Autoriser l'ouverture d'un terminal */
+        post: operations["shell-open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/sweep": {
         parameters: {
             query?: never;
@@ -2467,6 +2484,9 @@ export interface components {
             /** @enum {string} */
             role?: "worker" | "manager";
         };
+        OpenInBody: {
+            replica: string;
+        };
         OpenPort: {
             docker: boolean;
             /** Format: int64 */
@@ -2810,6 +2830,9 @@ export interface components {
             /** Format: int64 */
             size: number;
             tags: string[];
+        };
+        ShellTicket: {
+            ticket: string;
         };
         Snapshot: {
             /** Format: date-time */
@@ -6040,6 +6063,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "shell-open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShellTicket"];
+                };
             };
             /** @description Error */
             default: {

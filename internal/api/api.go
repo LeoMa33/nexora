@@ -47,6 +47,8 @@ type Server struct {
 	Version    string
 	// Hosts sont les noms acceptés en plus de localhost.
 	Hosts []string
+
+	shells tickets
 }
 
 // public liste les seules routes accessibles sans session.
@@ -60,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	s.register(mux)
 	mux.HandleFunc("GET /api/stream", s.stream)
 	mux.HandleFunc("GET /api/services/{id}/logs", s.logs)
+	mux.HandleFunc("GET /api/shells/{ticket}", s.shell)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { deny(w, http.StatusNotFound, "Adresse inconnue.") })
 	mux.Handle("/", s.site())
 
@@ -98,6 +101,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.kubeRoutes(api)
 	s.deskRoutes(api)
 	s.moveRoutes(api)
+	s.shellRoutes(api)
 	return api
 }
 

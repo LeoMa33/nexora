@@ -15,7 +15,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/term"
 )
 
 const (
@@ -26,6 +29,9 @@ const (
 )
 
 var validID = regexp.MustCompile(`^[a-z0-9]{10,64}$`)
+
+// validReplica : une tâche Swarm, un conteneur Compose ou un pod.
+var validReplica = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,252}$`)
 
 const (
 	smallOrder = 64 << 10
@@ -57,6 +63,7 @@ type Cluster interface {
 	core.Mover
 	core.Clerk
 	core.Messenger
+	core.ShellKeeper
 }
 
 type Agent struct {
@@ -77,6 +84,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/report", a.report)
 	mux.HandleFunc("GET /v1/events", a.events)
 	mux.HandleFunc("GET /v1/services/{id}/logs", a.logs)
+	mux.HandleFunc("GET /v1/services/{id}/shell/{replica}", a.shell)
 	mux.HandleFunc("POST /v1/secrets/{id}/replace", a.secret)
 	mux.HandleFunc("POST /v1/secrets/{id}/apply", a.secret)
 	mux.HandleFunc("POST /v1/networks", a.network)
@@ -234,6 +242,30 @@ func (a *Agent) logs(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !started {
 		respond(w, nil, err)
 	}
+}
+
+// shell ouvre un terminal, puis le garde ouvert tant que le serveur écoute.
+func (a *Agent) shell(w http.ResponseWriter, r *http.Request) {
+	id, replica := r.PathValue("id"), r.PathValue("replica")
+	if !validID.MatchString(id) || !validReplica.MatchString(replica) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	cols, _ := strconv.ParseUint(r.URL.Query().Get("cols"), 10, 16)
+	rows, _ := strconv.ParseUint(r.URL.Query().Get("rows"), 10, 16)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	sh, err := a.reader.OpenShell(ctx, id, replica, core.TermSize{Cols: uint16(cols), Rows: uint16(rows)}.Sound())
+	cancel()
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+	if err != nil {
+		_ = sh.Close()
+		return
+	}
+	term.Serve(r.Context(), ws, sh, func(time.Duration) string { return "" })
 }
 
 func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {

@@ -24,6 +24,7 @@ const (
 	chanOut
 	chanErr
 	chanEnd
+	chanSize
 
 	// Chaque message part d'un bloc. Coupé en deux par la bibliothèque, sa suite
 	// n'aurait plus d'octet de canal et le cluster la prendrait pour autre chose.
@@ -34,17 +35,8 @@ const (
 // écrit. La bibliothèque de Kubernetes ne sait pas emprunter le passage de
 // Nexora pour cela, d'où cette connexion faite main.
 func (s *session) run(ctx context.Context, ns, pod, container string, cmd []string, input []byte, limit int64) ([]byte, error) {
-	dialer, header, err := wire(s.conf)
+	c, err := s.launch(ctx, ns, pod, url.Values{"container": {container}, "command": cmd, "stdin": {"true"}, "stdout": {"true"}, "stderr": {"true"}})
 	if err != nil {
-		return nil, err
-	}
-	q := url.Values{"container": {container}, "command": cmd, "stdin": {"true"}, "stdout": {"true"}, "stderr": {"true"}}
-	at := "wss" + s.conf.Host[len("https"):] + "/api/v1/namespaces/" + url.PathEscape(ns) + "/pods/" + url.PathEscape(pod) + "/exec?" + q.Encode()
-	c, res, err := dialer.DialContext(ctx, at, header)
-	if err != nil {
-		if res != nil {
-			return nil, fmt.Errorf("le cluster refuse de lancer un programme dans %s (%s) : %w", pod, res.Status, err)
-		}
 		return nil, err
 	}
 	defer c.Close()
@@ -87,6 +79,20 @@ func (s *session) run(ctx context.Context, ns, pod, container string, cmd []stri
 			return out.Bytes(), nil
 		}
 	}
+}
+
+// launch ouvre la connexion vers un programme lancé dans un pod.
+func (s *session) launch(ctx context.Context, ns, pod string, q url.Values) (*websocket.Conn, error) {
+	dialer, header, err := wire(s.conf)
+	if err != nil {
+		return nil, err
+	}
+	at := "wss" + s.conf.Host[len("https"):] + "/api/v1/namespaces/" + url.PathEscape(ns) + "/pods/" + url.PathEscape(pod) + "/exec?" + q.Encode()
+	c, res, err := dialer.DialContext(ctx, at, header)
+	if err != nil && res != nil {
+		return nil, fmt.Errorf("le cluster refuse de lancer un programme dans %s (%s) : %w", pod, res.Status, err)
+	}
+	return c, err
 }
 
 func wire(conf *rest.Config) (*websocket.Dialer, http.Header, error) {

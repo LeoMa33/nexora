@@ -411,3 +411,20 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
     </Dialog>
   )
 }
+
+/** Dit pourquoi le passage à Kubernetes n'est pas proposé, et où aller. */
+export function NoCluster({ view, what }: { view: View; what: string }) {
+  if (view.joined) return null
+  const linked = view.orchestrators.some((o) => o.kind === 'kubernetes')
+  return (
+    <p className="mute">
+      {linked ? (
+        `Pour passer ${what} à Kubernetes, le cluster doit tourner sur ce même serveur. Le vôtre est ailleurs ou en réunit plusieurs.`
+      ) : (
+        <>
+          Pour passer {what} à Kubernetes, installez-le d’abord depuis <Link to="/orchestrateurs">Orchestrateurs</Link>.
+        </>
+      )}
+    </p>
+  )
+}

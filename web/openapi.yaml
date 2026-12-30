@@ -2613,6 +2613,15 @@ components:
             - manager
           type: string
       type: object
+    OpenInBody:
+      additionalProperties: false
+      properties:
+        replica:
+          pattern: ^[a-z0-9][a-z0-9.-]{0,252}$
+          type: string
+      required:
+        - replica
+      type: object
     OpenPort:
       additionalProperties: false
       properties:
@@ -3651,6 +3660,14 @@ components:
         - parts
         - services
         - former
+      type: object
+    ShellTicket:
+      additionalProperties: false
+      properties:
+        ticket:
+          type: string
+      required:
+        - ticket
       type: object
     Snapshot:
       additionalProperties: false
@@ -6384,6 +6401,36 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Agir sur un service
+  /api/services/{id}/shell:
+    post:
+      operationId: shell-open
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShellTicket"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Autoriser l'ouverture d'un terminal
   /api/services/{id}/sweep:
     post:
       operationId: shelf-sweep

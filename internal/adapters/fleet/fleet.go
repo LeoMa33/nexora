@@ -63,6 +63,13 @@ func (f *Fleet) Logs(ctx context.Context, id string, o core.LogOptions, emit fun
 	return f.Reader.Logs(ctx, id, o, emit)
 }
 
+func (f *Fleet) OpenShell(ctx context.Context, id, replica string, size core.TermSize) (core.Shell, error) {
+	if f.kube.Has(id) {
+		return f.kube.OpenShell(ctx, id, replica, size)
+	}
+	return f.Reader.OpenShell(ctx, id, replica, size)
+}
+
 func (f *Fleet) RunService(ctx context.Context, id string, o core.ServiceOrder) error {
 	if f.kube.Has(id) {
 		return f.kube.RunService(ctx, id, o)

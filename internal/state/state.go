@@ -97,6 +97,7 @@ type Peer interface {
 	core.Mover
 	core.Clerk
 	core.Messenger
+	core.ShellKeeper
 	Close()
 }
 
@@ -167,6 +168,31 @@ func (s *Store) Logs(ctx context.Context, id string, opts core.LogOptions, emit 
 		return err
 	}
 	return m.Logs(ctx, id, opts, emit)
+}
+
+// OpenShell s'adresse à l'agent du serveur où tourne la réplique : seul lui
+// voit son conteneur.
+func (s *Store) OpenShell(ctx context.Context, id, replica string, size core.TermSize) (core.Shell, error) {
+	view := s.View()
+	i := slices.IndexFunc(view.Services, func(x core.Service) bool { return x.ID == id })
+	if i < 0 {
+		return nil, core.ErrNotFound
+	}
+	svc := view.Services[i]
+	t := slices.IndexFunc(svc.Tasks, func(t core.ServiceTask) bool { return t.ID == replica })
+	if t < 0 || svc.Tasks[t].State != "running" {
+		return nil, core.Refusal("Cette réplique ne tourne plus. Choisissez-en une autre.")
+	}
+	p, err := s.owner(id)
+	if err != nil {
+		return nil, err
+	}
+	if svc.Orchestrator == core.KindSwarm {
+		if p, err = s.on(svc.Tasks[t].NodeID); err != nil {
+			return nil, err
+		}
+	}
+	return p.OpenShell(ctx, id, replica, size)
 }
 
 // owner trouve l'agent qui connaît un service. Un projet Compose n'existe que

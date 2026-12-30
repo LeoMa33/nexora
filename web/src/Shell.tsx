@@ -8,6 +8,7 @@ import { troubled } from './lib/infra'
 import { Removal } from './pages/manage'
 import { Icon, type IconName, Logo } from './ui/Icon'
 import { ServiceLogo } from './ui/parts'
+import { Terminals } from './ui/Terminals'
 import { Works } from './ui/Works'
 
 const NAV = [
@@ -65,6 +66,7 @@ export function Shell() {
         <Nav />
         <main>{view ? <Outlet /> : <p className="empty">Lecture de votre infrastructure.</p>}</main>
       </div>
+      <Terminals />
     </div>
   )
 }

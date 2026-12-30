@@ -17,7 +17,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/term"
 )
 
 // silence est la durée au-delà de laquelle un flux muet est jugé coupé.
@@ -25,6 +28,7 @@ import (
 const silence = 40 * time.Second
 
 type Client struct {
+	conf *tls.Config
 	addr string
 	http *http.Client
 	slow *http.Client // pour ce qui dépend d'un service extérieur
@@ -41,10 +45,11 @@ func New(addr string, conf *tls.Config) *Client {
 	}
 	patient := transport.Clone()
 	patient.ResponseHeaderTimeout = core.SweepWait + 5*time.Second
-	return &Client{addr: addr, http: &http.Client{Transport: transport}, slow: &http.Client{Transport: patient}}
+	return &Client{conf: conf, addr: addr, http: &http.Client{Transport: transport}, slow: &http.Client{Transport: patient}}
 }
 
 var (
+	_ core.ShellKeeper    = (*Client)(nil)
 	_ core.ClusterReader  = (*Client)(nil)
 	_ core.SecretWriter   = (*Client)(nil)
 	_ core.Operator       = (*Client)(nil)
@@ -91,13 +96,18 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 		return res, nil
 	}
 	defer res.Body.Close()
+	return nil, reason(res)
+}
+
+// reason traduit le refus d'un agent.
+func reason(res *http.Response) error {
 	switch res.StatusCode {
 	case http.StatusUnauthorized:
-		return nil, core.ErrLogin
+		return core.ErrLogin
 	case http.StatusConflict:
-		return nil, core.ErrNotManager
+		return core.ErrNotManager
 	case http.StatusNotFound:
-		return nil, core.ErrNotFound
+		return core.ErrNotFound
 	}
 	var problem struct{ Error string }
 	_ = json.NewDecoder(res.Body).Decode(&problem)
@@ -105,9 +115,9 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 		problem.Error = res.Status
 	}
 	if res.StatusCode == http.StatusUnprocessableEntity {
-		return nil, core.Refusal(problem.Error)
+		return core.Refusal(problem.Error)
 	}
-	return nil, errors.New(problem.Error)
+	return errors.New(problem.Error)
 }
 
 func fetch[T any](ctx context.Context, c *Client, path string) (T, error) {
@@ -431,6 +441,20 @@ func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit
 		}
 	}
 	return nil
+}
+
+func (c *Client) OpenShell(ctx context.Context, id, replica string, size core.TermSize) (core.Shell, error) {
+	q := url.Values{"cols": {strconv.Itoa(int(size.Cols))}, "rows": {strconv.Itoa(int(size.Rows))}}
+	d := &websocket.Dialer{TLSClientConfig: c.conf, HandshakeTimeout: 25 * time.Second, NetDialContext: (&net.Dialer{Timeout: 4 * time.Second}).DialContext}
+	sh, res, err := term.Dial(ctx, d, "wss://"+c.addr+"/v1/services/"+url.PathEscape(id)+"/shell/"+url.PathEscape(replica)+"?"+q.Encode())
+	switch {
+	case res != nil:
+		defer res.Body.Close()
+		return nil, reason(res)
+	case err != nil:
+		return nil, fmt.Errorf("agent injoignable : %w", err)
+	}
+	return sh, nil
 }
 
 func (c *Client) Watch(ctx context.Context, changed func()) error {
