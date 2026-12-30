@@ -73,7 +73,10 @@ const desk = createRoute({
   getParentRoute: () => app,
   path: '/kubernetes',
   component: KubeDesk,
-  validateSearch: (s: Record<string, unknown>): { vue?: DeskView } => ({ vue: isDeskView(s.vue) ? s.vue : undefined }),
+  validateSearch: (s: Record<string, unknown>): { vue?: DeskView; objet?: string } => ({
+    vue: isDeskView(s.vue) ? s.vue : undefined,
+    objet: text(s.objet),
+  }),
 })
 const importing = createRoute({
   getParentRoute: () => app,

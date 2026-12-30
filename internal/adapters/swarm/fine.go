@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -18,6 +19,15 @@ func fineOf(t swarm.TaskSpec) core.Fine {
 	out := core.Fine{Health: core.Probe{Kind: core.ProbeAuto, Test: []string{}}, CapAdd: []string{}}
 	if r := t.Resources; r != nil && r.Reservations != nil {
 		out.Reserved = core.Limits{CPUs: float64(r.Reservations.NanoCPUs) / 1e9, MemoryBytes: r.Reservations.MemoryBytes}
+	}
+	out.Relaunch = core.RelaunchAlways
+	if p := t.RestartPolicy; p != nil {
+		switch p.Condition {
+		case swarm.RestartPolicyConditionOnFailure:
+			out.Relaunch = core.RelaunchFailure
+		case swarm.RestartPolicyConditionNone:
+			out.Relaunch = core.RelaunchNever
+		}
 	}
 	c := t.ContainerSpec
 	if c == nil {
@@ -69,6 +79,14 @@ func fillFine(t *swarm.TaskSpec, want core.Fine) {
 	if want.Init != have.Init {
 		c.Init = &want.Init
 	}
+	if w := cmp.Or(want.Relaunch, core.RelaunchAlways); w != have.Relaunch {
+		if t.RestartPolicy == nil {
+			t.RestartPolicy = &swarm.RestartPolicy{}
+		}
+		t.RestartPolicy.Condition = map[string]swarm.RestartPolicyCondition{
+			core.RelaunchAlways: swarm.RestartPolicyConditionAny, core.RelaunchFailure: swarm.RestartPolicyConditionOnFailure, core.RelaunchNever: swarm.RestartPolicyConditionNone,
+		}[w]
+	}
 	if want.Grace != have.Grace {
 		c.StopGracePeriod = nil
 		if want.Grace > 0 {
@@ -116,7 +134,7 @@ func healthFrom(p core.Probe, old *container.HealthConfig) *container.HealthConf
 // fineFacets découpe les réglages fins pour les retrouver après un redéploiement.
 func fineFacets(t swarm.TaskSpec) facets {
 	f, out := fineOf(t), facets{}
-	out["reserved"] = raw(f.Reserved)
+	out["reserved"], out["relaunch"] = raw(f.Reserved), raw(f.Relaunch)
 	c := t.ContainerSpec
 	if c == nil {
 		return out
@@ -140,7 +158,7 @@ func putFine(t *swarm.TaskSpec, name string, value json.RawMessage) error {
 	f := fineOf(*t)
 	into := map[string]any{
 		"reserved": &f.Reserved, "user": &f.User, "readonly": &f.ReadOnly, "privileges": &f.NoNewPrivileges,
-		"dropall": &f.DropAll, "capadd": &f.CapAdd, "init": &f.Init, "grace": &f.Grace,
+		"dropall": &f.DropAll, "capadd": &f.CapAdd, "init": &f.Init, "grace": &f.Grace, "relaunch": &f.Relaunch,
 	}[name]
 	if into == nil {
 		return nil // réglage d'une version plus récente de Nexora
@@ -168,6 +186,10 @@ func describeFine(name string, v json.RawMessage) (string, bool) {
 			return "", true
 		}
 		return strings.Join(h.Test[1:], " "), false
+	case "relaunch":
+		var s string
+		_ = json.Unmarshal(v, &s)
+		return map[string]string{core.RelaunchAlways: "toujours", core.RelaunchFailure: "après une erreur", core.RelaunchNever: "jamais"}[s], false
 	case "user":
 		var s string
 		_ = json.Unmarshal(v, &s)

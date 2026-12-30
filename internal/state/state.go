@@ -82,6 +82,7 @@ type Peer interface {
 	core.Operator
 	core.Builder
 	core.Keeper
+	core.Writer
 	core.Importer
 	core.DomainKeeper
 	core.VaultKeeper
@@ -504,6 +505,25 @@ func (s *Store) StackFile(ctx context.Context, stack string) (core.StackFile, er
 		return core.StackFile{}, err
 	}
 	return m.StackFile(ctx, stack)
+}
+
+func (s *Store) Definition(ctx context.Context, id string) (core.Definition, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.Definition{}, err
+	}
+	return m.Definition(ctx, id)
+}
+
+func (s *Store) Redefine(ctx context.Context, id string, o core.DefinitionOrder) (core.DefinitionPlan, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.DefinitionPlan{}, err
+	}
+	if o.Apply {
+		defer s.refreshSoon()
+	}
+	return m.Redefine(ctx, id, o)
 }
 
 // importer rend l'agent de l'orchestrateur choisi.

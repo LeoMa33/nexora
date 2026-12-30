@@ -14,7 +14,7 @@ import (
 var wanted = core.Fine{
 	Reserved: core.Limits{CPUs: 0.25, MemoryBytes: 64 << 20},
 	Health:   core.Probe{Kind: core.ProbeCommand, Test: []string{"CMD-SHELL", "pg_isready"}, Every: 10, Wait: 5, Start: 20, Tries: 4, Restart: true},
-	User:     "1000:1000", ReadOnly: true, NoNewPrivileges: true, DropAll: true, CapAdd: []string{"NET_BIND_SERVICE"}, Init: true, Grace: 45,
+	User:     "1000:1000", ReadOnly: true, NoNewPrivileges: true, DropAll: true, CapAdd: []string{"NET_BIND_SERVICE"}, Init: true, Grace: 45, Relaunch: core.RelaunchFailure,
 }
 
 func TestFineRoundTrip(t *testing.T) {
@@ -61,7 +61,7 @@ func TestFineIsRemembered(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := fineOf(spec.TaskTemplate); n != 9 || !got.Same(wanted) {
+	if got := fineOf(spec.TaskTemplate); n != 10 || !got.Same(wanted) {
 		t.Errorf("%d réglages, remis %+v", n, got)
 	}
 }

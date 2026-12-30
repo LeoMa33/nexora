@@ -26,6 +26,7 @@ import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
 import { useTerminals } from '../ui/Terminals'
 import { LocalPart } from './Access'
+import { DefinitionDialog } from './definition'
 import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
 import { Health, Rights } from './fine'
 import { ServiceFlaws } from './flaws'
@@ -62,6 +63,12 @@ const PORTS: Record<string, string> = {
 
 type Part =
   'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'logs' | 'term' | 'orch' | 'sante' | 'droits'
+
+/** L'objet Kubernetes qui décrit un service, tel que la page Objets le désigne. */
+const objectOf = (s: Service) => {
+  const kind = s.mode === 'stateful' ? 'statefulsets' : s.mode === 'global' ? 'daemonsets' : 'deployments'
+  return `apps/${kind}/${s.name}`
+}
 
 /**
  * Les réglages d'un service, modifiables depuis sa fiche. Rien ne part
@@ -172,6 +179,7 @@ export function ServicePanel({
   const [review, setReview] = useState(false)
   const [rolling, setRolling] = useState(false)
   const [moving, setMoving] = useState(false)
+  const [writing, setWriting] = useState(false)
   const moved = movingOf(view, s)
   const kube = isKube(s)
   const edit = useEditing(s, view)
@@ -718,6 +726,16 @@ export function ServicePanel({
                 <span className="mute">{ago(t.since)}</span>
               </p>
             ))}
+            {s.orchestrator === 'swarm' && start && (
+              <button type="button" className="btn small" onClick={() => setWriting(true)}>
+                Modifier la définition
+              </button>
+            )}
+            {kube && start && (
+              <Link to="/kubernetes" search={{ vue: 'objets', objet: objectOf(s) }} className="btn small">
+                Modifier la définition
+              </Link>
+            )}
             {moved && (
               <p>
                 Un passage vers Kubernetes est en cours pour ce service.{' '}
@@ -761,6 +779,7 @@ export function ServicePanel({
           }}
         />
       )}
+      {writing && <DefinitionDialog service={s} onClose={() => setWriting(false)} />}
       {moving && <MoveDialog services={[s]} onClose={() => setMoving(false)} />}
       {rolling && <ActionDialog service={s} action="rollback" onClose={() => setRolling(false)} />}
     </aside>

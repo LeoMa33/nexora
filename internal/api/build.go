@@ -85,6 +85,49 @@ func (s *Server) buildRoutes(api huma.API) {
 			return &body[core.FilePreview]{v}, nil
 		})
 
+	huma.Register(api, route("service-definition", "GET", "/api/services/{id}/definition", "Définition d'un service Swarm, sans ses valeurs sensibles"),
+		func(ctx context.Context, in *byID) (*body[core.Definition], error) {
+			v, err := s.State.Definition(ctx, in.ID)
+			if err != nil {
+				return nil, refused(err, goneService, "Lecture d'une définition", s.serviceName(in.ID))
+			}
+			return &body[core.Definition]{v}, nil
+		})
+	type definitionIn struct {
+		ID   string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Body struct {
+			Text    string `json:"text" minLength:"1" maxLength:"200000"`
+			Version uint64 `json:"version"`
+			Apply   bool   `json:"apply" doc:"Sans lui, rien ne change"`
+		}
+	}
+	huma.Register(api, big(route("service-redefine", "POST", "/api/services/{id}/definition", "Vérifier ou appliquer une définition écrite à la main")),
+		func(ctx context.Context, in *definitionIn) (*body[core.DefinitionPlan], error) {
+			name := s.serviceName(in.ID)
+			o := core.DefinitionOrder{Text: in.Body.Text, Version: in.Body.Version}
+			if in.Body.Apply {
+				if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+					return nil, fail(err)
+				}
+			}
+			plan, err := s.State.Redefine(ctx, in.ID, o)
+			if err != nil || !in.Body.Apply {
+				if err != nil {
+					return nil, refused(err, goneService, "Définition d'un service", name)
+				}
+				return &body[core.DefinitionPlan]{plan}, nil
+			}
+			o.Apply = true
+			if o.Auth, err = s.Registries.For(ctx, plan.Image); err != nil {
+				return nil, refused(err, "", "Définition d'un service", name)
+			}
+			if plan, err = s.State.Redefine(ctx, in.ID, o); err != nil {
+				return nil, refused(err, goneService, "Définition d'un service", name)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Définition modifiée à la main", name)
+			return &body[core.DefinitionPlan]{plan}, nil
+		})
+
 	type secretIn struct{ Body SecretCreate }
 	huma.Register(api, big(route("secret-create", "POST", "/api/secrets", "Créer un secret")),
 		func(ctx context.Context, in *secretIn) (*body[core.Created], error) {

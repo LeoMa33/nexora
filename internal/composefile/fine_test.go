@@ -32,7 +32,7 @@ func TestFine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := core.Fine{Reserved: core.Limits{MemoryBytes: 64 << 20}, User: "${UID}", DropAll: true, Grace: 90,
+	want := core.Fine{Relaunch: core.RelaunchNever, Reserved: core.Limits{MemoryBytes: 64 << 20}, User: "${UID}", DropAll: true, Grace: 90,
 		Health: core.Probe{Kind: core.ProbeCommand, Test: []string{"CMD-SHELL", "pg_isready -U $POSTGRES_USER"}, Every: 60, Restart: true}}
 	if !d.Fine.Same(want) || d.Check() != nil {
 		t.Fatalf("lu %+v, %v", d.Fine, d.Check())
@@ -45,10 +45,10 @@ func TestFine(t *testing.T) {
 		t.Errorf("intervalle :\n%s", got)
 	}
 	got := edited(t, project("base", guarded), func(d *core.Draft) {
-		d.Fine = core.Fine{User: "70", ReadOnly: true, NoNewPrivileges: true, Init: true, CapAdd: []string{"CHOWN"}, Reserved: core.Limits{MemoryBytes: 128 << 20},
+		d.Fine = core.Fine{Relaunch: core.RelaunchFailure, User: "70", ReadOnly: true, NoNewPrivileges: true, Init: true, CapAdd: []string{"CHOWN"}, Reserved: core.Limits{MemoryBytes: 128 << 20},
 			Health: core.Probe{Kind: core.ProbeCommand, Test: []string{"CMD-SHELL", "test $A"}, Tries: 2, Restart: true}}
 	})
-	for _, s := range []string{`user: "70"`, "read_only: true", "init: true", "- apparmor:unconfined\n      - no-new-privileges:true", "cap_add:\n      - CHOWN", "mem_reservation: 128m", `test: ["CMD-SHELL", "test $$A"]`, "retries: 2", "start_interval: 2s"} {
+	for _, s := range []string{`user: "70"`, "read_only: true", "init: true", "- apparmor:unconfined\n      - no-new-privileges:true", "cap_add:\n      - CHOWN", "mem_reservation: 128m", `test: ["CMD-SHELL", "test $$A"]`, "retries: 2", "restart: on-failure", "start_interval: 2s"} {
 		if !strings.Contains(got, s) {
 			t.Errorf("%q manque :\n%s", s, got)
 		}

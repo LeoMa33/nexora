@@ -48,6 +48,7 @@ type Cluster interface {
 	core.Operator
 	core.Builder
 	core.Keeper
+	core.Writer
 	core.Importer
 	core.DomainKeeper
 	core.VaultKeeper
@@ -133,6 +134,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
 	mux.HandleFunc("DELETE /v1/absent/{name}", a.forget)
 	mux.HandleFunc("GET /v1/stacks/{name}/file", a.stackFile)
+	mux.HandleFunc("GET /v1/services/{id}/definition", a.definition)
+	mux.HandleFunc("POST /v1/services/{id}/definition", a.redefine)
 	mux.HandleFunc("POST /v1/import/plan", a.plan)
 	mux.HandleFunc("POST /v1/import", a.deploy)
 	mux.HandleFunc("POST /v1/npm/{id}/login", a.npmLogin)
@@ -717,6 +720,20 @@ func (a *Agent) deploy(w http.ResponseWriter, r *http.Request) {
 func (a *Agent) stackFile(w http.ResponseWriter, r *http.Request) {
 	v, err := a.reader.StackFile(r.Context(), r.PathValue("name"))
 	respond(w, v, err)
+}
+
+func (a *Agent) definition(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Definition(r.Context(), r.PathValue("id"))
+	respond(w, v, err)
+}
+
+func (a *Agent) redefine(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.DefinitionOrder](w, r, bigOrder)
+	defer cancel()
+	if ok {
+		v, err := a.reader.Redefine(ctx, r.PathValue("id"), in)
+		respond(w, v, err)
+	}
 }
 
 func (a *Agent) npmLogin(w http.ResponseWriter, r *http.Request) {

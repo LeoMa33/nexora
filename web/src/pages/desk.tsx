@@ -23,7 +23,7 @@ export const isDeskView = (v: unknown): v is DeskView => typeof v === 'string' &
 
 export function KubeDesk() {
   const view = useLive((s) => s.view)
-  const { vue = 'applications' } = useSearch({ from: '/app/kubernetes' })
+  const { vue = 'applications', objet } = useSearch({ from: '/app/kubernetes' })
   const linked = view?.orchestrators.some((o) => o.kind === 'kubernetes') ?? false
   const state = useDesk(linked)
   if (!view) return null
@@ -55,7 +55,7 @@ export function KubeDesk() {
       {desk && vue === 'domaines' && <Entries desk={desk} view={view} refresh={refresh} />}
       {desk && vue === 'espaces' && <Spaces desk={desk} refresh={refresh} />}
       {desk && vue === 'acces' && <Accounts desk={desk} refresh={refresh} />}
-      {desk && vue === 'objets' && <Objects spaces={desk.spaces.map((s) => s.name)} />}
+      {desk && vue === 'objets' && <Objects key={objet} spaces={desk.spaces.map((s) => s.name)} wanted={objet} />}
     </Page>
   )
 }

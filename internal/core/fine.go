@@ -25,10 +25,14 @@ type Fine struct {
 	CapAdd  []string `json:"capAdd" maxItems:"50"`
 	// Init arrête proprement les programmes que le service laisse derrière lui.
 	Init bool `json:"init"`
+	// Relaunch dit quand relancer le programme qui s'arrête. Kubernetes le fait toujours.
+	Relaunch string `json:"relaunch" enum:"always,failure,never"`
 	// Grace est le délai laissé au service pour s'arrêter, en secondes. Zéro
 	// garde celui de l'orchestrateur.
 	Grace int `json:"grace" minimum:"0" maximum:"3600"`
 }
+
+const RelaunchAlways, RelaunchFailure, RelaunchNever = "always", "failure", "never"
 
 // Les façons de vérifier un service. Kept est une vérification que Nexora
 // n'affiche pas et garde telle quelle.
@@ -74,7 +78,7 @@ func (p Probe) Same(o Probe) bool { return reflect.DeepEqual(p.tidy(), o.tidy())
 // Same compare deux jeux de réglages fins.
 func (f Fine) Same(o Fine) bool {
 	for _, x := range []*Fine{&f, &o} {
-		x.Health, x.CapAdd = x.Health.tidy(), Caps(x.CapAdd)
+		x.Health, x.CapAdd, x.Relaunch = x.Health.tidy(), Caps(x.CapAdd), cmp.Or(x.Relaunch, RelaunchAlways)
 	}
 	return reflect.DeepEqual(f, o)
 }
@@ -129,6 +133,8 @@ func (d Draft) checkFine() error {
 		return Refusal("Le compte s'écrit comme « 1000 », « 1000:1000 » ou « www-data ».")
 	case kube && f.User != "" && !kubeUser.MatchString(f.User):
 		return Refusal("Kubernetes désigne un compte par son numéro, comme « 1000 » ou « 1000:1000 ».")
+	case kube && cmp.Or(f.Relaunch, RelaunchAlways) != RelaunchAlways:
+		return Refusal("Kubernetes relance toujours un programme qui s'arrête.")
 	case kube && f.Init:
 		return Refusal("Kubernetes n'a pas de programme de démarrage à ajouter au conteneur.")
 	}

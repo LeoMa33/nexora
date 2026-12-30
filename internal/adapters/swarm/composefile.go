@@ -153,6 +153,9 @@ func parseStack(ctx context.Context, o core.ImportOrder) (parsedStack, error) {
 			if k == "network_mode" && s.NetworkMode == "host" {
 				continue
 			}
+			if k == "security_opt" && !slices.ContainsFunc(s.SecurityOpt, func(o string) bool { return !strings.HasPrefix(o, "no-new-privileges") }) {
+				continue
+			}
 			if !known {
 				note = "« " + k + " » n'est pas repris."
 			}

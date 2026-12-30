@@ -32,6 +32,17 @@ func fine(svc *yaml.Node, keep func(string)) core.Fine {
 	}
 	out.DropAll = slices.Contains(core.Caps(list(svc, "cap_drop")), "ALL")
 	out.CapAdd = core.Caps(list(svc, "cap_add"))
+	out.Relaunch = core.RelaunchNever
+	switch s := text(svc, "restart"); {
+	case s == "always", s == "unless-stopped":
+		out.Relaunch = core.RelaunchAlways
+	case strings.HasPrefix(s, "on-failure"):
+		out.Relaunch = core.RelaunchFailure
+	case s != "" && s != "no":
+		keep("Relance gardée telle quelle : " + s)
+	case s == "" && value(value(svc, "deploy"), "restart_policy") != nil:
+		keep("La règle de relance de la partie « deploy » est gardée telle quelle.")
+	}
 	if s := text(svc, "stop_grace_period"); s != "" {
 		if n, ok := seconds(s); ok {
 			out.Grace = n
@@ -155,6 +166,17 @@ func (f *file) fine(have, want core.Fine) {
 				content = append(content, word(c))
 			}
 			return filled(old, content)
+		})
+	}
+	if have.Relaunch != want.Relaunch {
+		f.change("restart", func(*yaml.Node) *yaml.Node {
+			switch want.Relaunch {
+			case core.RelaunchFailure:
+				return word("on-failure")
+			case core.RelaunchNever:
+				return nil
+			}
+			return word("unless-stopped")
 		})
 	}
 	if have.Grace != want.Grace {

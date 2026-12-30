@@ -16,13 +16,17 @@ const EMPTY =
 const queryOf = (k: Kind, space = '') => ({ group: k.group, version: k.version, resource: k.resource, space })
 
 /** Tous les objets du cluster, avec leur définition. */
-export function Objects({ spaces }: { spaces: string[] }) {
+export function Objects({ spaces, wanted = '' }: { spaces: string[]; wanted?: string }) {
+  // « groupe/type/espace/nom » ouvre directement cet objet.
+  const [group, resource, at = '', named] = wanted.split('/')
   const kinds = useQuery({ queryKey: ['desk-kinds'], queryFn: () => unwrap(api.GET('/api/desk/kinds')) })
   const all = sortKinds(kinds.data ?? [])
-  const [chosen, setChosen] = useState('')
-  const [space, setSpace] = useState('')
+  const [chosen, setChosen] = useState(resource ? `${group}/${resource}` : '')
+  const [space, setSpace] = useState(at)
   const [search, setSearch] = useState('')
-  const [open, setOpen] = useState<{ thing?: Thing }>()
+  const [open, setOpen] = useState<{ thing?: Pick<Thing, 'name' | 'space'> } | undefined>(
+    named ? { thing: { name: named, space: at } } : undefined,
+  )
   const [drop, setDrop] = useState<Thing>()
   const id = useId()
   const key = (k: Kind) => `${k.group}/${k.resource}`
@@ -181,7 +185,7 @@ function DropDialog({ kind, thing: x, onClose }: { kind: Kind; thing: Thing; onC
 }
 
 /** Une définition, modifiée ici puis vérifiée par Kubernetes avant d'être appliquée. */
-function Sheet({ kind, thing, onClose }: { kind?: Kind; thing?: Thing; onClose: () => void }) {
+function Sheet({ kind, thing, onClose }: { kind?: Kind; thing?: Pick<Thing, 'name' | 'space'>; onClose: () => void }) {
   const id = useId()
   const [text, setText] = useState<string>()
   const paper = useQuery({

@@ -18,7 +18,7 @@ import (
 // fineOf lit les réglages fins d'un service.
 func fineOf(t *corev1.PodTemplateSpec) core.Fine {
 	c := pick(t)
-	out := core.Fine{Health: probeOf(c), CapAdd: []string{}, Reserved: amounts(c.Resources.Requests)}
+	out := core.Fine{Relaunch: core.RelaunchAlways, Health: probeOf(c), CapAdd: []string{}, Reserved: amounts(c.Resources.Requests)}
 	if g := t.Spec.TerminationGracePeriodSeconds; g != nil && *g != corev1.DefaultTerminationGracePeriodSeconds {
 		out.Grace = int(*g)
 	}

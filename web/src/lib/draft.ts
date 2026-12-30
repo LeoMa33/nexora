@@ -48,6 +48,7 @@ export const emptyDraft = (stack = ''): Draft => ({
     dropAll: false,
     capAdd: [],
     init: false,
+    relaunch: 'always',
     grace: 0,
   },
   startFirst: false,
@@ -110,6 +111,7 @@ export function moveForm(f: Form, orchestrator: 'swarm' | 'kubernetes'): Form {
     fine: {
       ...f.fine,
       init: f.fine.init && !kube,
+      relaunch: kube ? 'always' : f.fine.relaunch,
       user: kube && !/^\d+(:\d+)?$/.test(f.fine.user) ? '' : f.fine.user,
       health: !kube && /http|tcp/.test(f.fine.health.kind) ? emptyDraft().fine.health : f.fine.health,
     },
@@ -472,6 +474,12 @@ export function adviceFor(form: Form, view: View): Advice[] {
   return list.sort((a, b) => order[a.tone] - order[b.tone])
 }
 
+export const RELAUNCH: Record<Draft['fine']['relaunch'], string> = {
+  always: 'toujours',
+  failure: 'après une erreur seulement',
+  never: 'jamais',
+}
+
 export type Change = { label: string; before?: string; after?: string }
 
 /** Ce qui change entre deux versions d'un service, en clair. */
@@ -539,6 +547,7 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
   one('Mémoire réservée', limit(f.reserved.memoryBytes), limit(g.reserved.memoryBytes))
   one('Processeur réservé', cores(f.reserved.cpus), cores(g.reserved.cpus))
   one('Vérification de santé', probeText(f.health, a), probeText(g.health, b))
+  one('Relance après un arrêt', RELAUNCH[f.relaunch], RELAUNCH[g.relaunch])
   one('Compte', f.user || 'celui de l’image', g.user || 'celui de l’image')
   one('Obtenir plus de droits', f.noNewPrivileges ? 'refusé' : 'permis', g.noNewPrivileges ? 'refusé' : 'permis')
   one('Écriture hors des volumes', f.readOnly ? 'refusée' : 'permise', g.readOnly ? 'refusée' : 'permise')

@@ -56,6 +56,7 @@ var (
 	_ core.Operator       = (*Client)(nil)
 	_ core.Builder        = (*Client)(nil)
 	_ core.Keeper         = (*Client)(nil)
+	_ core.Writer         = (*Client)(nil)
 	_ core.Importer       = (*Client)(nil)
 	_ core.DomainKeeper   = (*Client)(nil)
 	_ core.VaultKeeper    = (*Client)(nil)
@@ -383,6 +384,14 @@ func (c *Client) Forget(ctx context.Context, name string) error {
 
 func (c *Client) StackFile(ctx context.Context, stack string) (core.StackFile, error) {
 	return fetch[core.StackFile](ctx, c, "/v1/stacks/"+stack+"/file")
+}
+
+func (c *Client) Definition(ctx context.Context, id string) (core.Definition, error) {
+	return fetch[core.Definition](ctx, c, "/v1/services/"+id+"/definition")
+}
+
+func (c *Client) Redefine(ctx context.Context, id string, o core.DefinitionOrder) (core.DefinitionPlan, error) {
+	return send[core.DefinitionPlan](ctx, c, http.MethodPost, "/v1/services/"+id+"/definition", o)
 }
 
 func (c *Client) PlanImport(ctx context.Context, o core.ImportOrder) (core.ImportPlan, error) {

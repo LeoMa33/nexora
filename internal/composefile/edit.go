@@ -157,7 +157,7 @@ func rest(text, service string) (map[string]any, error) {
 	}
 	services, _ := all["services"].(map[string]any)
 	svc, _ := services[service].(map[string]any)
-	for _, k := range []string{"image", "command", "environment", "ports", "volumes", "mem_limit", "cpus", "healthcheck", "user", "read_only", "cap_drop", "cap_add", "security_opt", "init", "stop_grace_period", "mem_reservation"} {
+	for _, k := range []string{"image", "command", "environment", "ports", "volumes", "mem_limit", "cpus", "healthcheck", "user", "read_only", "cap_drop", "cap_add", "security_opt", "init", "restart", "stop_grace_period", "mem_reservation"} {
 		delete(svc, k)
 	}
 	if deploy, ok := svc["deploy"].(map[string]any); ok {

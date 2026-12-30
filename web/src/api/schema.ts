@@ -1348,6 +1348,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Définition d'un service Swarm, sans ses valeurs sensibles */
+        get: operations["service-definition"];
+        put?: never;
+        /** Vérifier ou appliquer une définition écrite à la main */
+        post: operations["service-redefine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/draft": {
         parameters: {
             query?: never;
@@ -1744,6 +1762,26 @@ export interface components {
             digits: string;
             password: string;
         };
+        Definition: {
+            masked: boolean;
+            text: string;
+            /** Format: int64 */
+            version: number;
+        };
+        DefinitionInBody: {
+            /** @description Sans lui, rien ne change */
+            apply: boolean;
+            text: string;
+            /** Format: int64 */
+            version: number;
+        };
+        DefinitionPlan: {
+            changed: boolean;
+            image: string;
+            notes: string[];
+            relaunch: components["schemas"]["RelaunchPlan"];
+            restarts: boolean;
+        };
         DiffLine: {
             /** @enum {string} */
             kind: "same" | "old" | "new" | "gap";
@@ -1983,6 +2021,8 @@ export interface components {
             init: boolean;
             noNewPrivileges: boolean;
             readOnly: boolean;
+            /** @enum {string} */
+            relaunch: "always" | "failure" | "never";
             reserved: components["schemas"]["Limits"];
             user: string;
         };
@@ -6049,6 +6089,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Definition"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-redefine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefinitionInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionPlan"];
+                };
             };
             /** @description Error */
             default: {

@@ -188,7 +188,7 @@ func stackYAML(stack string, services []swarm.Service, networks []network.Summar
 			x.add("options", l.Options)
 			o["logging"] = x
 		}
-		o.add("deploy", deployOf(spec))
+		o.add("deploy", deployOf(spec, hide))
 		doc.Services[short(spec.Name)] = o
 	}
 	var out bytes.Buffer
@@ -236,13 +236,16 @@ func writeContainer(o object, c *swarm.ContainerSpec, hide bool) {
 	o.add("stop_grace_period", c.StopGracePeriod)
 	o.add("cap_add", c.CapabilityAdd)
 	o.add("cap_drop", c.CapabilityDrop)
+	if c.Privileges != nil && c.Privileges.NoNewPrivileges {
+		o["security_opt"] = []string{"no-new-privileges:true"}
+	}
 	o.add("sysctls", c.Sysctls)
 	if c.Init != nil {
 		o["init"] = *c.Init
 	}
 	labels := maps.Clone(c.Labels)
 	delete(labels, labelStack)
-	o.add("labels", labels)
+	o.add("labels", veil(labels, hide))
 	var hosts []string
 	for _, h := range c.Hosts {
 		// Docker range « adresse nom », Compose attend « nom:adresse ».
@@ -268,10 +271,20 @@ func writeContainer(o object, c *swarm.ContainerSpec, hide bool) {
 		}
 		o["ulimits"] = x
 	}
-	o.add("healthcheck", healthOf(c.Healthcheck))
+	o.add("healthcheck", healthOf(c.Healthcheck, hide))
 }
 
-func healthOf(h *container.HealthConfig) object {
+// veil masque les étiquettes qui portent un mot de passe.
+func veil(labels map[string]string, hide bool) map[string]string {
+	for k, v := range labels {
+		if hide && core.IsSensitive(k, v) {
+			labels[k] = masked
+		}
+	}
+	return labels
+}
+
+func healthOf(h *container.HealthConfig, hide bool) object {
 	x := object{}
 	if h == nil {
 		return x
@@ -280,7 +293,11 @@ func healthOf(h *container.HealthConfig) object {
 		x["disable"] = true
 		return x
 	}
-	x.add("test", h.Test)
+	test := h.Test
+	if hide && len(test) > 1 && core.HidesSecret(test[1:]) {
+		test = []string{test[0], masked}
+	}
+	x.add("test", test)
 	x.add("interval", h.Interval)
 	x.add("timeout", h.Timeout)
 	x.add("start_period", h.StartPeriod)
@@ -291,13 +308,13 @@ func healthOf(h *container.HealthConfig) object {
 	return x
 }
 
-func deployOf(spec swarm.ServiceSpec) object {
+func deployOf(spec swarm.ServiceSpec, hide bool) object {
 	d := object{}
 	labels := maps.Clone(spec.Labels)
 	maps.DeleteFunc(labels, func(k, _ string) bool {
 		return k == labelStack || k == labelImage || k == labelReplicas || k == labelManaged
 	})
-	d.add("labels", labels)
+	d.add("labels", veil(labels, hide))
 	switch m := spec.Mode; {
 	case m.Global != nil:
 		d["mode"] = "global"
@@ -384,8 +401,13 @@ func cores(n int64) string {
 }
 
 func size(n int64) string {
-	if n == 0 {
+	switch {
+	case n == 0:
 		return ""
+	case n%(1<<30) == 0:
+		return strconv.FormatInt(n>>30, 10) + "G"
+	case n%(1<<20) == 0:
+		return strconv.FormatInt(n>>20, 10) + "M"
 	}
 	return strconv.FormatInt(n, 10)
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type Draft, defaultsOf, inKube, joinCommand, probeHint, splitCommand } from '../lib/draft'
+import { type Draft, defaultsOf, inKube, joinCommand, probeHint, RELAUNCH, splitCommand } from '../lib/draft'
 import { Field } from '../ui/parts'
 import { Choice, type Part } from './Editor'
 
@@ -217,6 +217,14 @@ export function Reserve({ form, set }: Part) {
           placeholder="aucun"
           value={reserved.cpus || ''}
           onChange={(e) => change({ reserved: { ...reserved, cpus: Number(e.target.value) } })}
+        />
+      )}
+      {!kube && (
+        <Choice
+          label="Relancer après un arrêt"
+          value={fine.relaunch}
+          options={Object.entries(RELAUNCH).map(([k, v]) => [k, v.replace(/^./, (c) => c.toUpperCase())])}
+          onChange={(v) => change({ relaunch: v as Fine['relaunch'] })}
         />
       )}
       <Field

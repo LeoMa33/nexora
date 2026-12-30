@@ -407,6 +407,63 @@ components:
         - password
         - digits
       type: object
+    Definition:
+      additionalProperties: false
+      properties:
+        masked:
+          type: boolean
+        text:
+          type: string
+        version:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - text
+        - version
+        - masked
+      type: object
+    DefinitionInBody:
+      additionalProperties: false
+      properties:
+        apply:
+          description: Sans lui, rien ne change
+          type: boolean
+        text:
+          maxLength: 200000
+          minLength: 1
+          type: string
+        version:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - text
+        - version
+        - apply
+      type: object
+    DefinitionPlan:
+      additionalProperties: false
+      properties:
+        changed:
+          type: boolean
+        image:
+          type: string
+        notes:
+          items:
+            type: string
+          type: array
+        relaunch:
+          $ref: "#/components/schemas/RelaunchPlan"
+        restarts:
+          type: boolean
+      required:
+        - image
+        - notes
+        - changed
+        - restarts
+        - relaunch
+      type: object
     DiffLine:
       additionalProperties: false
       properties:
@@ -1076,6 +1133,12 @@ components:
           type: boolean
         readOnly:
           type: boolean
+        relaunch:
+          enum:
+            - always
+            - failure
+            - never
+          type: string
         reserved:
           $ref: "#/components/schemas/Limits"
         user:
@@ -1090,6 +1153,7 @@ components:
         - dropAll
         - capAdd
         - init
+        - relaunch
         - grace
       type: object
     Firewall:
@@ -6531,6 +6595,59 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Modifier un service
+  /api/services/{id}/definition:
+    get:
+      operationId: service-definition
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Definition"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Définition d'un service Swarm, sans ses valeurs sensibles
+    post:
+      operationId: service-redefine
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DefinitionInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DefinitionPlan"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Vérifier ou appliquer une définition écrite à la main
   /api/services/{id}/draft:
     get:
       operationId: service-draft

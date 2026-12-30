@@ -32,6 +32,7 @@ const FINE: Record<string, string> = {
   capadd: 'Droits système ajoutés',
   init: 'Nettoyage des programmes',
   grace: 'Délai d’arrêt',
+  relaunch: 'Relance après un arrêt',
 }
 export const lostLabel = (l: Lost) =>
   l.kind === 'fine' ? (FINE[l.name] ?? l.name) : [KINDS[l.kind], l.name].filter(Boolean).join(' ')
