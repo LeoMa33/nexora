@@ -45,6 +45,7 @@ var (
 	_ core.Operator      = (*Client)(nil)
 	_ core.Builder       = (*Client)(nil)
 	_ core.Keeper        = (*Client)(nil)
+	_ core.Importer      = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -192,6 +193,14 @@ func (c *Client) Forget(ctx context.Context, name string) error {
 
 func (c *Client) StackFile(ctx context.Context, stack string) (core.StackFile, error) {
 	return fetch[core.StackFile](ctx, c, "/v1/stacks/"+stack+"/file")
+}
+
+func (c *Client) PlanImport(ctx context.Context, o core.ImportOrder) (core.ImportPlan, error) {
+	return send[core.ImportPlan](ctx, c, http.MethodPost, "/v1/import/plan", o)
+}
+
+func (c *Client) Import(ctx context.Context, o core.ImportOrder) (core.ImportResult, error) {
+	return send[core.ImportResult](ctx, c, http.MethodPost, "/v1/import", o)
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {

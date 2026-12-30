@@ -199,7 +199,15 @@ export function Stacks() {
   const stacks = stacksOf(view)
   const colors = stackColors(view)
   return (
-    <Page title="Stacks" intro="Une stack, ou un projet Compose, regroupe les services déployés ensemble.">
+    <Page
+      title="Stacks"
+      intro="Une stack, ou un projet Compose, regroupe les services déployés ensemble."
+      aside={
+        <Link to="/import" search={{}} className="btn main">
+          Importer un fichier Compose
+        </Link>
+      }
+    >
       {stacks.length === 0 && <p className="empty">Aucune stack ni projet Compose.</p>}
       <div className="cards">
         {stacks.map((s) => {
@@ -244,6 +252,9 @@ export function Stacks() {
                     <button type="button" className="btn small" onClick={() => setFile(s.name)}>
                       Fichier à jour
                     </button>
+                    <Link to="/import" search={{ stack: s.name }} className="btn small">
+                      Redéployer depuis un fichier
+                    </Link>
                   </>
                 )}
               </span>

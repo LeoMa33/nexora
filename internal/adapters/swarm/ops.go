@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	labelManaged  = "nexora.managed"  // ressource créée depuis Nexora
-	labelReplicas = "nexora.replicas" // répliques à remettre au démarrage
+	labelImage    = "com.docker.stack.image" // posée aussi par « docker stack deploy »
+	labelManaged  = "nexora.managed"         // ressource créée depuis Nexora
+	labelReplicas = "nexora.replicas"        // répliques à remettre au démarrage
 	maxReplicas   = 500
 )
 

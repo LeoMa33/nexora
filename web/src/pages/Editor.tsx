@@ -196,7 +196,7 @@ function Review({
               ? 'Swarm démarre la nouvelle copie avant d’arrêter l’ancienne.'
               : 'Swarm arrête l’ancienne copie avant de lancer la nouvelle : le service sera coupé quelques secondes.'}
           {draft.stack &&
-            ' Votre fichier de stack n’est pas modifié : un redéploiement depuis ce fichier annulerait ces changements.'}
+            ' Votre fichier de stack n’est pas modifié. Si un redéploiement annule ces changements, Nexora vous proposera de les remettre.'}
         </p>
       )}
       {run.identity}

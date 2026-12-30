@@ -13,6 +13,7 @@ import { ApiError, api, messageOf, unwrap } from './api/client'
 import { Account } from './pages/Account'
 import { Editor } from './pages/Editor'
 import { Login, Setup } from './pages/Gate'
+import { Import } from './pages/Import'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
 import { Networks, Servers, Services, Stacks, Storage } from './pages/lists'
@@ -50,12 +51,19 @@ const service = createRoute({
     stack: text(s.stack),
   }),
 })
+const importing = createRoute({
+  getParentRoute: () => app,
+  path: '/import',
+  component: Import,
+  validateSearch: (s: Record<string, unknown>): { stack?: string } => ({ stack: text(s.stack) }),
+})
 const router = createRouter({
   routeTree: root.addChildren([
     app.addChildren([
       infra,
       logs,
       service,
+      importing,
       page('/services', Services),
       page('/stacks', Stacks),
       page('/reseaux', Networks),

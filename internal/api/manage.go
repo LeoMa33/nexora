@@ -150,6 +150,64 @@ func (s *Server) keepRoutes(api huma.API) {
 		})
 }
 
+// ImportFile est un fichier Compose et ce qu'il faut pour le comprendre.
+type ImportFile struct {
+	Stack  string            `json:"stack" minLength:"1" maxLength:"63"`
+	Text   string            `json:"text" minLength:"1" maxLength:"1000000"`
+	Env    string            `json:"env" maxLength:"200000"`
+	Folder string            `json:"folder" maxLength:"400"`
+	Values map[string]string `json:"values"`
+	Print  string            `json:"print,omitempty" maxLength:"64"`
+}
+
+func (s *Server) importRoutes(api huma.API) {
+	type importIn struct{ Body ImportFile }
+	orderOf := func(f ImportFile) core.ImportOrder {
+		return core.ImportOrder{Stack: f.Stack, Text: f.Text, Env: f.Env, Folder: f.Folder, Values: f.Values, Print: f.Print}
+	}
+	big := func(op huma.Operation) huma.Operation { op.MaxBodyBytes = maxSecretBody; return op }
+	huma.Register(api, big(route("import-plan", "POST", "/api/import/plan", "Aperçu de l'import d'un fichier Compose, sans rien modifier")),
+		func(ctx context.Context, in *importIn) (*body[core.ImportPlan], error) {
+			o := orderOf(in.Body)
+			o.Print = ""
+			plan, err := s.State.PlanImport(ctx, o)
+			if err != nil {
+				return nil, refused(err, "", "Aperçu d'un import", o.Stack)
+			}
+			return &body[core.ImportPlan]{plan}, nil
+		})
+	huma.Register(api, big(route("import", "POST", "/api/import", "Déployer un fichier Compose dont l'aperçu a été confirmé")),
+		func(ctx context.Context, in *importIn) (*body[core.ImportResult], error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			o := orderOf(in.Body)
+			if o.Print == "" {
+				return nil, huma.Error422UnprocessableEntity("Demandez d'abord un aperçu.")
+			}
+			plan, err := s.State.PlanImport(ctx, o)
+			if err != nil {
+				return nil, refused(err, "", "Stack importée", o.Stack)
+			}
+			o.Auths = map[string]*core.RegistryAuth{}
+			for _, x := range plan.Services {
+				auth, err := s.Registries.For(ctx, x.Draft.Image)
+				if err != nil {
+					return nil, refused(err, "", "Stack importée", o.Stack)
+				}
+				if auth != nil {
+					o.Auths[x.Draft.Image] = auth
+				}
+			}
+			done, err := s.State.Import(ctx, o)
+			if err != nil {
+				return nil, refused(err, "", "Stack importée", o.Stack)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Stack importée", fmt.Sprintf("%s, services déployés : %d, en échec : %d", o.Stack, len(done.Done), len(done.Failed)))
+			return &body[core.ImportResult]{done}, nil
+		})
+}
+
 func (s *Server) serviceName(id string) string {
 	for _, x := range s.State.View().Services {
 		if x.ID == id {

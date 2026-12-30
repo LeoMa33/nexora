@@ -295,7 +295,7 @@ func deployOf(spec swarm.ServiceSpec) object {
 	d := object{}
 	labels := maps.Clone(spec.Labels)
 	maps.DeleteFunc(labels, func(k, _ string) bool {
-		return k == labelStack || k == "com.docker.stack.image" || k == labelReplicas || k == labelManaged
+		return k == labelStack || k == labelImage || k == labelReplicas || k == labelManaged
 	})
 	d.add("labels", labels)
 	switch m := spec.Mode; {
@@ -400,6 +400,14 @@ func stackHeader(stack string) string {
 
 func stackPath(stack string) string { return "stacks/" + stack + ".yml" }
 
+// byName garde les noms tels quels, pour une description qui ne part pas
+// encore vers Docker.
+var byName = finder{
+	network: func(name string) (string, error) { return name, nil },
+	secret:  func(name string) (string, string, error) { return "", name, nil },
+	config:  func(string) (string, error) { return "", nil },
+}
+
 // wanted réunit par stack les services tels que Nexora les veut : leur état
 // actuel, plus les réglages qu'un redéploiement a fait perdre.
 func (r *Reader) wanted(ctx context.Context) (map[string][]swarm.Service, []network.Summary, names, error) {
@@ -416,11 +424,6 @@ func (r *Reader) wanted(ctx context.Context) (map[string][]swarm.Service, []netw
 		return nil, nil, n, err
 	}
 	// Le fichier désigne tout par son nom : rien à chercher ni à créer.
-	byName := finder{
-		network: func(name string) (string, error) { return name, nil },
-		secret:  func(name string) (string, string, error) { return "", name, nil },
-		config:  func(string) (string, error) { return "", nil },
-	}
 	out := map[string][]swarm.Service{}
 	for _, s := range services.Items {
 		stack := s.Spec.Labels[labelStack]

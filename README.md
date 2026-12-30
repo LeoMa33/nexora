@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête et gère leurs secrets. L'import d'un fichier Compose viendra ensuite.
+Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête, gère leurs secrets et déploie vos fichiers Compose dans Swarm.
 
 ## Installer
 
@@ -84,6 +84,8 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Supprimer un service garde ses volumes. Pour un service Compose, Nexora supprime ses conteneurs.
 - Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre propre fichier de stack ou Compose n'est pas modifié.
 - Nexora retient chaque changement fait depuis son interface. Si un redéploiement depuis un ancien fichier en annule, la fiche du service et la carte le signalent, et un bouton les remet. Les autres changements apportés par votre fichier, comme une nouvelle image, sont conservés.
+- Un fichier Compose s'importe depuis la page « Stacks », dans une nouvelle stack ou dans une stack existante. L'aperçu demande les valeurs manquantes, signale ce que Swarm ne sait pas reprendre et indique quels services seront relancés. Vos changements faits dans Nexora sont gardés, sauf ceux que le fichier modifie aussi. Les services absents du fichier restent en place.
+- À l'import, un port ouvert seulement sur `127.0.0.1` reste fermé : Swarm l'ouvrirait à tout Internet.
 - Un service Swarm supprimé peut être recréé avec ses derniers réglages depuis la liste des services.
 - Ces réglages sont écrits dans `/var/lib/nexora/save` sur le serveur, avec un fichier à jour par stack Swarm (`stacks/<stack>.yml`) que `docker stack deploy` lit sans Nexora. Les versions précédentes restent dans `stacks/anciens`. Seul root peut lire ces fichiers : ils contiennent les valeurs des variables, mais jamais celles des secrets.
 - Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.

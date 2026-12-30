@@ -42,6 +42,7 @@ type Cluster interface {
 	core.Operator
 	core.Builder
 	core.Keeper
+	core.Importer
 }
 
 type Agent struct {
@@ -76,6 +77,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
 	mux.HandleFunc("DELETE /v1/absent/{name}", a.forget)
 	mux.HandleFunc("GET /v1/stacks/{name}/file", a.stackFile)
+	mux.HandleFunc("POST /v1/import/plan", a.plan)
+	mux.HandleFunc("POST /v1/import", a.deploy)
 	return mux
 }
 
@@ -348,6 +351,26 @@ func (a *Agent) recreate(w http.ResponseWriter, r *http.Request) {
 
 func (a *Agent) forget(w http.ResponseWriter, r *http.Request) {
 	respond(w, struct{}{}, a.reader.Forget(r.Context(), r.PathValue("name")))
+}
+
+func (a *Agent) plan(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.ImportOrder](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.PlanImport(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) deploy(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.ImportOrder](w, r, bigOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.Import(ctx, in)
+	respond(w, v, err)
 }
 
 func (a *Agent) stackFile(w http.ResponseWriter, r *http.Request) {

@@ -175,6 +175,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Déployer un fichier Compose dont l'aperçu a été confirmé */
+        post: operations["import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aperçu de l'import d'un fichier Compose, sans rien modifier */
+        post: operations["import-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/login": {
         parameters: {
             query?: never;
@@ -716,6 +750,42 @@ export interface components {
             /** Format: int64 */
             memoryUsed: number;
         };
+        ImportFile: {
+            env: string;
+            folder: string;
+            print?: string;
+            stack: string;
+            text: string;
+            values: {
+                [key: string]: string;
+            };
+        };
+        ImportPlan: {
+            configs: string[];
+            left: string[];
+            needs: components["schemas"]["Need"][];
+            networks: string[];
+            print: string;
+            refused: string[];
+            secrets: string[];
+            services: components["schemas"]["ImportService"][];
+            stack: string;
+        };
+        ImportResult: {
+            done: string[];
+            failed: string[];
+        };
+        ImportService: {
+            before?: components["schemas"]["Draft"];
+            changed: boolean;
+            draft: components["schemas"]["Draft"];
+            id: string;
+            kept: components["schemas"]["Lost"][];
+            name: string;
+            notes: string[];
+            relaunch: components["schemas"]["RelaunchPlan"];
+            restarts: boolean;
+        };
         JournalEntry: {
             action: string;
             /** Format: date-time */
@@ -769,6 +839,12 @@ export interface components {
             source: string;
             target: string;
             type: string;
+        };
+        Need: {
+            key: string;
+            /** @enum {string} */
+            kind: "variable" | "secret" | "config" | "envfile" | "folder";
+            name: string;
         };
         Network: {
             attachable: boolean;
@@ -1335,6 +1411,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Versions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "import-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPlan"];
                 };
             };
             /** @description Error */

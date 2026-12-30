@@ -372,6 +372,133 @@ components:
         - diskUsed
         - diskTotal
       type: object
+    ImportFile:
+      additionalProperties: false
+      properties:
+        env:
+          maxLength: 200000
+          type: string
+        folder:
+          maxLength: 400
+          type: string
+        print:
+          maxLength: 64
+          type: string
+        stack:
+          maxLength: 63
+          minLength: 1
+          type: string
+        text:
+          maxLength: 1000000
+          minLength: 1
+          type: string
+        values:
+          additionalProperties:
+            type: string
+          type: object
+      required:
+        - stack
+        - text
+        - env
+        - folder
+        - values
+      type: object
+    ImportPlan:
+      additionalProperties: false
+      properties:
+        configs:
+          items:
+            type: string
+          type: array
+        left:
+          items:
+            type: string
+          type: array
+        needs:
+          items:
+            $ref: "#/components/schemas/Need"
+          type: array
+        networks:
+          items:
+            type: string
+          type: array
+        print:
+          type: string
+        refused:
+          items:
+            type: string
+          type: array
+        secrets:
+          items:
+            type: string
+          type: array
+        services:
+          items:
+            $ref: "#/components/schemas/ImportService"
+          type: array
+        stack:
+          type: string
+      required:
+        - stack
+        - services
+        - networks
+        - secrets
+        - configs
+        - left
+        - needs
+        - refused
+        - print
+      type: object
+    ImportResult:
+      additionalProperties: false
+      properties:
+        done:
+          items:
+            type: string
+          type: array
+        failed:
+          items:
+            type: string
+          type: array
+      required:
+        - done
+        - failed
+      type: object
+    ImportService:
+      additionalProperties: false
+      properties:
+        before:
+          $ref: "#/components/schemas/Draft"
+        changed:
+          type: boolean
+        draft:
+          $ref: "#/components/schemas/Draft"
+        id:
+          type: string
+        kept:
+          items:
+            $ref: "#/components/schemas/Lost"
+          type: array
+        name:
+          type: string
+        notes:
+          items:
+            type: string
+          type: array
+        relaunch:
+          $ref: "#/components/schemas/RelaunchPlan"
+        restarts:
+          type: boolean
+      required:
+        - id
+        - name
+        - draft
+        - kept
+        - changed
+        - restarts
+        - notes
+        - relaunch
+      type: object
     JournalEntry:
       additionalProperties: false
       properties:
@@ -520,6 +647,26 @@ components:
         - source
         - target
         - readOnly
+      type: object
+    Need:
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        kind:
+          enum:
+            - variable
+            - secret
+            - config
+            - envfile
+            - folder
+          type: string
+        name:
+          type: string
+      required:
+        - key
+        - kind
+        - name
       type: object
     Network:
       additionalProperties: false
@@ -1481,6 +1628,52 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Versions publiées d'une image
+  /api/import:
+    post:
+      operationId: import
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportFile"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Déployer un fichier Compose dont l'aperçu a été confirmé
+  /api/import/plan:
+    post:
+      operationId: import-plan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportFile"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportPlan"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Aperçu de l'import d'un fichier Compose, sans rien modifier
   /api/login:
     post:
       operationId: login

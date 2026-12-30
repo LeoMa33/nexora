@@ -68,6 +68,7 @@ type Peer interface {
 	core.Operator
 	core.Builder
 	core.Keeper
+	core.Importer
 	Close()
 }
 
@@ -368,6 +369,23 @@ func (s *Store) StackFile(ctx context.Context, stack string) (core.StackFile, er
 		return core.StackFile{}, err
 	}
 	return m.StackFile(ctx, stack)
+}
+
+func (s *Store) PlanImport(ctx context.Context, o core.ImportOrder) (core.ImportPlan, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.ImportPlan{}, err
+	}
+	return m.PlanImport(ctx, o)
+}
+
+func (s *Store) Import(ctx context.Context, o core.ImportOrder) (core.ImportResult, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.ImportResult{}, err
+	}
+	defer s.refreshSoon()
+	return m.Import(ctx, o)
 }
 
 // Subscribe renvoie les événements à venir, précédés de l'état actuel.

@@ -333,6 +333,9 @@ func composeFacets(c record, networks []string) facets {
 func (r *Reader) finder(ctx context.Context, stack string) finder {
 	return finder{
 		network: func(name string) (string, error) {
+			if name == "host" || name == "none" {
+				return name, nil
+			}
 			list, err := r.docker.NetworkList(ctx, client.NetworkListOptions{})
 			if err != nil {
 				return "", err
@@ -469,6 +472,29 @@ func summaryNetworks(c container.Summary) []string {
 	return slices.Sorted(maps.Keys(c.NetworkSettings.Networks))
 }
 
+// resolve remplace les noms d'une description par les identifiants actuels.
+func resolve(spec *swarm.ServiceSpec, n names, find finder) error {
+	var err error
+	for i, x := range spec.TaskTemplate.Networks {
+		if spec.TaskTemplate.Networks[i].Target, err = find.network(cmp.Or(n.networks[x.Target], x.Target)); err != nil {
+			return err
+		}
+	}
+	if x := spec.TaskTemplate.ContainerSpec; x != nil {
+		for _, s := range x.Secrets {
+			if s.SecretID, s.SecretName, err = find.secret(cmp.Or(n.secrets[s.SecretID], s.SecretName)); err != nil {
+				return err
+			}
+		}
+		for _, s := range x.Configs {
+			if s.ConfigID, err = find.config(s.ConfigName); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Recreate remet en place un service disparu, avec ses derniers réglages.
 func (r *Reader) Recreate(ctx context.Context, name string, auth *core.RegistryAuth) (core.Created, error) {
 	r.ops.Lock()
@@ -481,23 +507,8 @@ func (r *Reader) Recreate(ctx context.Context, name string, auth *core.RegistryA
 		return core.Created{}, errOwn
 	}
 	spec, find := cloneSpec(*c.Spec), r.finder(ctx, c.Stack)
-	var err error
-	for i, x := range spec.TaskTemplate.Networks {
-		if spec.TaskTemplate.Networks[i].Target, err = find.network(cmp.Or(c.Networks[x.Target], x.Target)); err != nil {
-			return core.Created{}, err
-		}
-	}
-	if x := spec.TaskTemplate.ContainerSpec; x != nil {
-		for _, s := range x.Secrets {
-			if s.SecretID, s.SecretName, err = find.secret(cmp.Or(c.Secrets[s.SecretID], s.SecretName)); err != nil {
-				return core.Created{}, err
-			}
-		}
-		for _, s := range x.Configs {
-			if s.ConfigID, err = find.config(s.ConfigName); err != nil {
-				return core.Created{}, err
-			}
-		}
+	if err := resolve(&spec, names{networks: c.Networks, secrets: c.Secrets}, find); err != nil {
+		return core.Created{}, err
 	}
 	res, err := r.docker.ServiceCreate(ctx, client.ServiceCreateOptions{Spec: spec, EncodedRegistryAuth: encodeAuth(auth)})
 	if err != nil {

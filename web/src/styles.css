@@ -1637,3 +1637,48 @@ input:read-only:not([type="checkbox"]) {
   overflow: auto;
   white-space: pre;
 }
+
+/* Importer un fichier Compose */
+.import {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+}
+.import .block {
+  display: grid;
+  gap: 12px;
+}
+.import h2 small {
+  display: inline;
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.import > .btn {
+  justify-self: start;
+}
+.field textarea.paper {
+  min-height: 260px;
+  white-space: pre;
+  overflow: auto;
+}
+.pick {
+  justify-self: start;
+  position: relative;
+  overflow: hidden;
+}
+.pick:focus-within {
+  outline: 2px solid var(--link);
+}
+.pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.import details .field {
+  margin-top: 10px;
+}
+.diff.full {
+  max-height: none;
+}
