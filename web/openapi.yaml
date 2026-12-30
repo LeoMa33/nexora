@@ -768,6 +768,54 @@ components:
         - host
         - entries
       type: object
+    LinkWork:
+      additionalProperties: false
+      properties:
+        from:
+          maxLength: 64
+          type: string
+        id:
+          pattern: ^[a-zA-Z0-9-]{8,64}$
+          type: string
+        kind:
+          enum:
+            - link
+            - repair
+            - cut
+            - network
+          type: string
+        name:
+          maxLength: 128
+          type: string
+        problem:
+          type: string
+        services:
+          items:
+            type: string
+          type: array
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - running
+            - done
+            - failed
+          type: string
+        to:
+          maxLength: 64
+          type: string
+      required:
+        - state
+        - services
+        - since
+        - problem
+        - id
+        - kind
+        - from
+        - to
+        - name
+      type: object
     Lost:
       additionalProperties: false
       properties:
@@ -960,6 +1008,8 @@ components:
             type: string
           maxItems: 100
           type: array
+        track:
+          $ref: "#/components/schemas/Track"
       required:
         - add
         - remove
@@ -1735,6 +1785,35 @@ components:
         - node
         - name
       type: object
+    Track:
+      additionalProperties: false
+      properties:
+        from:
+          maxLength: 64
+          type: string
+        id:
+          pattern: ^[a-zA-Z0-9-]{8,64}$
+          type: string
+        kind:
+          enum:
+            - link
+            - repair
+            - cut
+            - network
+          type: string
+        name:
+          maxLength: 128
+          type: string
+        to:
+          maxLength: 64
+          type: string
+      required:
+        - id
+        - kind
+        - from
+        - to
+        - name
+      type: object
     Usage:
       additionalProperties: false
       properties:
@@ -1829,6 +1908,10 @@ components:
           items:
             $ref: "#/components/schemas/Volume"
           type: array
+        works:
+          items:
+            $ref: "#/components/schemas/LinkWork"
+          type: array
       required:
         - ready
         - online
@@ -1846,6 +1929,7 @@ components:
         - containers
         - absent
         - agents
+        - works
       type: object
     Volume:
       additionalProperties: false
@@ -3008,3 +3092,23 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Dernier état connu de l'infrastructure
+  /api/works/{id}:
+    delete:
+      operationId: work-dismiss
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-zA-Z0-9-]{8,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Fermer l'avis d'un changement terminé

@@ -1,5 +1,5 @@
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Metrics, Service, View } from '../api/client'
+import type { LinkWork, Metrics, Service, View } from '../api/client'
 import { bytes, percent, plural } from '../lib/format'
 import {
   entryLabel,
@@ -15,7 +15,8 @@ import {
 } from '../lib/infra'
 import { special } from '../lib/logos'
 import { ServiceLogo } from '../ui/parts'
-import { type Edge, layout, type Placed, VISITORS, type Wire } from './layout'
+import { workWords } from '../ui/Works'
+import { type Edge, type Layout, layout, type Placed, VISITORS, type Wire } from './layout'
 
 type Camera = { x: number; y: number; k: number }
 type Props = {
@@ -84,13 +85,27 @@ export function InfraMap({
     .filter((g) => idle.get(g.name)?.length)
     .map((g) => g.name + g.members.map((s) => s.id))
     .join()
-  const map = useMemo(() => layout(view, ratio, nets), [shape, wiring, ratio])
+  // Un lien en cours de création se dessine déjà, là où aucun appel n'existe encore.
+  const works = view.works.filter((w) => w.from && w.to)
+  const drafts = works
+    .filter((w) => w.state !== 'done' && !linked(view, w))
+    .map((w): [string, string] => [w.from, w.to])
+    .filter(([a, b], i, all) => all.findIndex(([c, d]) => a === c && b === d) === i)
+  // Les services gardent leur place quand un lien change : la carte ne bouge pas sous les yeux.
+  const last = useRef<{ map: Layout; ratio: number }>(undefined)
+  const map = useMemo(() => {
+    const kept = last.current && Math.abs(Math.log(ratio / last.current.ratio)) < 0.4 ? last.current : undefined
+    const next = layout(view, ratio, nets, kept?.map.placement, drafts)
+    last.current = { map: next, ratio: kept && next.placement === kept.map.placement ? kept.ratio : ratio }
+    return next
+  }, [shape, wiring, ratio, drafts.join()])
   const services = useMemo(() => new Map(view.services.map((s) => [s.id, s])), [view])
 
   const fit = useCallback(() => {
     if (size.w === 0) return
-    const k = clamp(Math.min((size.w - 24) / map.w, (size.h - 24) / map.h, 1.25))
-    setCam({ k, x: (size.w - map.w * k) / 2, y: (size.h - map.h * k) / 2 })
+    const k = clamp(Math.min((size.w - 24) / map.w, (size.h - 68) / map.h, 1.25))
+    // Le bas reste libre pour la légende.
+    setCam({ k, x: (size.w - map.w * k) / 2, y: (size.h - 44 - map.h * k) / 2 })
   }, [size, map])
 
   useLayoutEffect(() => {
@@ -195,7 +210,7 @@ export function InfraMap({
   const inFocus = (id: string) =>
     !focused || member(id) || (!network && map.edges.some((e) => touches(e, id) && (member(e.from) || member(e.to))))
   const seen = (e: Edge) => !focused || (network ? routes.get(e.id) === network : member(e.from) || member(e.to))
-  const wireSeen = (w: Wire) => !focused || (network ? w.name === network : w.plugs.some((p) => member(p.id)))
+  const wireSeen = (w: Wire) => !focused || (network ? w.name === network : w.ids.some(member))
   const target = hover ?? selected
   const near = (e: Edge) => !target || e.id === target || touches(e, target)
   const wireLit = (name: string) => !target || name === target || joins(name, target)
@@ -207,6 +222,12 @@ export function InfraMap({
     map.edges.some((e) => (e.id === target || touches(e, target)) && touches(e, id))
   const isWire = map.wires.find((w) => w.name === hover)
   const isEdge = map.edges.find((e) => e.id === hover)
+  const workOf = (e: { from: string; to: string }) => works.find((w) => sameEnds(w, e))
+  const busy = new Set(view.works.filter((w) => w.state === 'running').flatMap((w) => w.services))
+  const chips = works.flatMap((w) => {
+    const line = map.edges.find((e) => sameEnds(w, e)) ?? map.drafts.find((d) => d.id === `${w.from}>${w.to}`)
+    return line ? [{ work: w, mid: line.mid }] : []
+  })
   const text = Math.min(1.6, Math.max(1, 0.8 / cam.k))
 
   return (
@@ -231,11 +252,8 @@ export function InfraMap({
           } as React.CSSProperties
         }
       >
-        {map.frames.map((f, i) => (
-          <div key={f.kind} className={`frame ${f.kind}`} style={place(f)}>
-            <b>{TOOLS[f.kind].name}</b>
-            {i === 0 && <span>{clusterTitle(view, metrics)}</span>}
-          </div>
+        {map.frames.map((f) => (
+          <div key={f.kind} className={`frame ${f.kind}`} style={place(f)} />
         ))}
         {map.boxes.map((b) => {
           const on = b.stack !== '' && stack === b.stack
@@ -244,16 +262,7 @@ export function InfraMap({
               key={`${b.kind}/${b.stack}`}
               className={`stack${on ? ' on' : ''}`}
               style={{ ...place(b), opacity: stack && !on ? 0.5 : 1 }}
-            >
-              <button
-                type="button"
-                disabled={!b.stack}
-                aria-pressed={on}
-                onClick={() => onStack(on ? undefined : b.stack)}
-              >
-                {b.stack || 'Sans stack'}
-              </button>
-            </div>
+            />
           )
         })}
         <svg width={map.w} height={map.h} aria-hidden="true">
@@ -271,9 +280,6 @@ export function InfraMap({
                   strokeLinecap="round"
                   strokeDasharray="0.1 7"
                 />
-                {w.plugs.map((p) => (
-                  <rect key={p.id} x={p.x - 4} y={p.y - 3} width="8" height="7" rx="2" fill={colors.get(w.name)} />
-                ))}
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: le même choix existe dans la liste au-dessus de la carte */}
                 <path
                   className="hit"
@@ -289,7 +295,8 @@ export function InfraMap({
             )
           })}
           {map.edges.map((e) => {
-            const c = tint(e)
+            const running = workOf(e)?.state === 'running'
+            const c = running ? WORKING : tint(e)
             const line = e.from === VISITORS ? 1.4 : 2.4
             const strong = target !== undefined && near(e)
             return (
@@ -300,9 +307,10 @@ export function InfraMap({
                   fill="none"
                   stroke={c}
                   strokeWidth={strong ? line * 1.5 : line}
-                  strokeDasharray={e.broken ? '11 7' : undefined}
+                  strokeDasharray={e.broken && !running ? '11 7' : undefined}
+                  className={running ? 'flow' : undefined}
                 />
-                <path d={`M${e.end[0] + 5} ${e.end[1]}l-13 -6.500v13z`} fill={c} />
+                <path d={`M${e.end[0] + 5 * e.dir} ${e.end[1]}l${-13 * e.dir} -6.500v13z`} fill={c} />
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: le même détail s'ouvre depuis la fiche du service */}
                 <path
                   className="hit"
@@ -318,26 +326,35 @@ export function InfraMap({
             )
           })}
           {map.wires.map((w) => {
-            const unused = idle.get(w.name) ?? []
-            // Un réseau entièrement inutilisé porte un seul avertissement.
-            const at =
-              unused.length === w.plugs.length
-                ? [{ id: w.name, x: w.mid[0], y: w.mid[1] }]
-                : w.plugs.filter((p) => unused.some((s) => s.id === p.id)).map((p) => ({ ...p, y: p.y - 6 }))
-            return at.map((p) => (
+            return (
               <g
-                key={w.name + p.id}
+                key={w.name}
                 className="caution"
-                transform={`translate(${p.x} ${p.y}) scale(${text})`}
+                transform={`translate(${w.mid[0]} ${w.mid[1]}) scale(${text})`}
                 opacity={!wireSeen(w) ? 0.07 : wireLit(w.name) ? 1 : 0.15}
               >
                 <path d="M0 -8.500L9 7H-9z" />
                 <path d="M0 -3v5M0 4.200v.6" />
               </g>
-            ))
+            )
           })}
+          {map.drafts.map((d) => (
+            <g key={d.id}>
+              <path d={d.d} fill="none" stroke="#0F1013" strokeWidth="7" />
+              <path
+                className={
+                  works.some((w) => w.state === 'running' && `${w.from}>${w.to}` === d.id) ? 'flow' : undefined
+                }
+                d={d.d}
+                fill="none"
+                stroke={works.some((w) => w.state === 'running' && `${w.from}>${w.to}` === d.id) ? WORKING : BROKEN}
+                strokeWidth="2.400"
+                strokeDasharray="4 7"
+              />
+            </g>
+          ))}
           {map.edges
-            .filter((e) => e.broken)
+            .filter((e) => e.broken && !workOf(e))
             .map((e) => (
               <g
                 key={e.id}
@@ -350,13 +367,37 @@ export function InfraMap({
               </g>
             ))}
         </svg>
+        {/* Les noms passent au-dessus des lignes, sinon elles les barrent. */}
+        {map.frames.map((f, i) => (
+          <div key={f.kind} className={`name ${f.kind}`} style={{ left: f.x + 12, top: f.y + 8 }}>
+            <b>{TOOLS[f.kind].name}</b>
+            {i === 0 && <span>{clusterTitle(view, metrics)}</span>}
+          </div>
+        ))}
+        {map.boxes.map((b) => {
+          const on = b.stack !== '' && stack === b.stack
+          return (
+            <button
+              key={`${b.kind}/${b.stack}`}
+              type="button"
+              className="name"
+              style={{ left: b.x + 8, top: b.y + 5, maxWidth: b.w - 16, opacity: stack && !on ? 0.5 : 1 }}
+              title={b.stack}
+              disabled={!b.stack}
+              aria-pressed={on}
+              onClick={() => onStack(on ? undefined : b.stack)}
+            >
+              {b.stack || 'Sans stack'}
+            </button>
+          )
+        })}
         {map.nodes.map((n) => {
           const s = services.get(n.id)
           if (n.id !== VISITORS && !s) return null
           return (
             <div
               key={n.id}
-              className={`node${n.hub ? ' hub' : ''}${selected === n.id ? ' sel' : ''}${s?.state === 'stopped' ? ' off' : ''}${draw?.over === n.id ? ' aim' : ''}`}
+              className={`node${n.hub ? ' hub' : ''}${selected === n.id ? ' sel' : ''}${s?.state === 'stopped' ? ' off' : ''}${draw?.over === n.id ? ' aim' : ''}${busy.has(n.id) ? ' busy' : ''}`}
               style={{
                 left: n.x,
                 top: n.y,
@@ -388,6 +429,11 @@ export function InfraMap({
             </div>
           )
         })}
+        {chips.map(({ work: w, mid }) => (
+          <span key={w.id} className={`chip ${w.state}`} style={{ left: mid[0], top: mid[1] }}>
+            {workWords(w)}
+          </span>
+        ))}
         {draw && <Draw draw={draw} nodes={map.nodes} />}
         {isWire && (
           <div className="tip" style={{ left: isWire.mid[0], top: isWire.mid[1] }}>
@@ -398,7 +444,7 @@ export function InfraMap({
                 ?.members.map((s) => s.shortName)
                 .join(', ')}
             </span>
-            <Unused all={isWire.plugs.length} idle={idle.get(isWire.name) ?? []} />
+            <Unused all={isWire.ids.length} idle={idle.get(isWire.name) ?? []} />
           </div>
         )}
         {isEdge && <Tip edge={isEdge} services={services} network={routes.get(isEdge.id)} />}
@@ -437,6 +483,9 @@ export function InfraMap({
   )
 }
 
+const sameEnds = (a: { from: string; to: string }, b: { from: string; to: string }) =>
+  (a.from === b.from && a.to === b.to) || (a.from === b.to && a.to === b.from)
+const linked = (view: View, w: LinkWork) => [...view.links, ...view.missed].some((l) => sameEnds(l, w))
 const touches = (e: Edge, id: string) => e.from === id || e.to === id
 const place = (b: { x: number; y: number; w: number; h: number }) => ({ left: b.x, top: b.y, width: b.w, height: b.h })
 
@@ -514,6 +563,7 @@ function VisitorNode({ open, hover }: { open: () => void; hover: (id?: string) =
   )
 }
 
+const WORKING = '#5CC3F2'
 const BROKEN = '#FF6A5C'
 const CALL = '#D8DCE6'
 const OUTSIDE = '#5D6370'

@@ -30,8 +30,8 @@ type turn struct {
 //
 // Les services Compose passent en premier. Ils ne sont pas relancés, donc un
 // refus de Docker s'annule sans que rien d'autre n'ait bougé.
-func (s *Store) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.NetworkChange, error) {
-	out := core.NetworkChange{Network: o.Network, Done: []string{}, Failed: []core.ServiceFault{}, Pending: []string{}}
+func (s *Store) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (out core.NetworkChange, err error) {
+	out = core.NetworkChange{Network: o.Network, Done: []string{}, Failed: []core.ServiceFault{}, Pending: []string{}}
 	turns, err := s.turns(o)
 	if err != nil {
 		return out, err
@@ -41,6 +41,12 @@ func (s *Store) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.Ne
 	for _, x := range s.View().Services {
 		names[x.ID] = x.Name
 	}
+	services := []string{}
+	for _, t := range turns {
+		services = append(services, t.ids()...)
+	}
+	finish := s.begin(o.Track, services)
+	defer func() { finish(out, err) }()
 	// Un changement commencé va au bout, même si le navigateur se ferme.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()

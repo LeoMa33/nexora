@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { create } from 'zustand'
-import { ApiError, api, type Service, unwrap, type View } from '../api/client'
+import { ApiError, api, type LinkWork, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { plural } from '../lib/format'
 import {
@@ -25,9 +25,26 @@ type Change = {
   remove: Service[]
   hosts?: Record<string, string>
   overlap: string[]
+  /** Le lien concerné, à suivre sur la carte. */
+  link: { kind: LinkWork['kind']; from?: string; to?: string }
 }
 
-export async function send(view: View, c: Change) {
+const workId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+
+/**
+ * Lance un changement et rend la main dès que la carte le montre : elle dit la
+ * suite, échec compris. Un refus immédiat reste dans la fenêtre.
+ */
+export function launch(view: View, c: Change): Promise<void> {
+  const id = workId()
+  let stop = () => {}
+  const shown = new Promise<void>((done) => {
+    stop = useLive.subscribe((s) => s.view?.works.some((w) => w.id === id) && done())
+  })
+  return Promise.race([send(view, c, id), shown]).finally(() => stop())
+}
+
+export async function send(view: View, c: Change, id?: string) {
   const target = view.networks.find((n) => n.id === c.network)
   const nameOf = (id: string) => view.services.find((s) => s.id === id)?.name ?? id
   const res = await unwrap(
@@ -38,6 +55,15 @@ export async function send(view: View, c: Change) {
         add: c.add.map((s) => ({ service: s.id, names: namesOn(view, target, c.add, s, c.hosts?.[s.id]) })),
         remove: c.remove.map((s) => s.id),
         overlap: c.overlap,
+        track: id
+          ? {
+              id,
+              kind: c.link.kind,
+              from: c.link.from ?? '',
+              to: c.link.to ?? '',
+              name: c.create ?? target?.name ?? '',
+            }
+          : undefined,
       },
     }),
   )
@@ -176,7 +202,17 @@ export function CutDialog({
   const overlap = useState<string[]>([])
   const run = useSensitive({
     action: async () => {
-      for (const n of networks) await send(view, { network: n.id, add: [], remove: [gone], overlap: overlap[0] })
+      const link = { kind: 'cut' as const, from: from.id, to: to.id }
+      const [first, ...rest] = networks.map((n) => ({
+        network: n.id,
+        add: [],
+        remove: [gone],
+        overlap: overlap[0],
+        link,
+      }))
+      // Plusieurs réseaux communs : les couper un par un, la fenêtre attend jusqu'au dernier.
+      for (const c of rest) await send(view, c, workId())
+      if (first) await launch(view, first)
     },
     onDone: onClose,
   })
@@ -280,7 +316,8 @@ export function LinkDialog({ view, pair, onClose }: { view: View; pair: Pair; on
   const add = from && to ? (chosen ? [from, to].filter((s) => !has(s, chosen)) : [from, to]) : []
   const run = useSensitive({
     action: () =>
-      send(view, {
+      launch(view, {
+        link: { kind: pair.via !== undefined ? 'repair' : 'link', from: from?.id, to: to?.id },
         network: chosen?.id,
         create: chosen ? undefined : name,
         add,
@@ -438,7 +475,14 @@ export function NetworkDialog({
   const remove = services.filter((s) => !chosen.includes(s.id) && before.includes(s.id))
   const run = useSensitive({
     action: () =>
-      send(view, { network: network?.id, create: network ? undefined : name, add, remove, overlap: overlap[0] }),
+      launch(view, {
+        link: { kind: 'network' },
+        network: network?.id,
+        create: network ? undefined : name,
+        add,
+        remove,
+        overlap: overlap[0],
+      }),
     onDone: onClose,
   })
   // Les appels qui ne passaient que par ce réseau.

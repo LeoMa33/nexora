@@ -235,6 +235,36 @@ type NetworkOrder struct {
 	Remove     []string `json:"remove"`
 	// Overlap liste les services à relancer sans coupure malgré un volume partagé.
 	Overlap []string `json:"overlap"`
+	Track   Track    `json:"-"`
+}
+
+// Track dit quel lien un changement de réseau concerne, pour le suivre sur la carte.
+type Track struct {
+	ID   string   `json:"id" pattern:"^[a-zA-Z0-9-]{8,64}$"`
+	Kind WorkKind `json:"kind" enum:"link,repair,cut,network"`
+	From string   `json:"from" maxLength:"64"`
+	To   string   `json:"to" maxLength:"64"`
+	// Name est le réseau concerné.
+	Name string `json:"name" maxLength:"128"`
+}
+
+type WorkKind string
+
+type WorkState string
+
+const (
+	WorkRunning WorkState = "running"
+	WorkDone    WorkState = "done"
+	WorkFailed  WorkState = "failed"
+)
+
+// LinkWork est un changement de réseau suivi jusqu'à son issue vérifiée.
+type LinkWork struct {
+	Track
+	State    WorkState `json:"state" enum:"running,done,failed"`
+	Services []string  `json:"services"`
+	Since    time.Time `json:"since"`
+	Problem  string    `json:"problem"`
 }
 
 // NetworkChange est ce qui a été vérifié après coup, pas ce qui a été demandé.

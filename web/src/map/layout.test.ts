@@ -53,6 +53,7 @@ const view = (services: Service[], links: View['links'] = []): View => ({
   containers: [],
   agents: [],
   absent: [],
+  works: [],
 })
 
 describe('layout', () => {
@@ -101,10 +102,10 @@ describe('layout', () => {
     )
     expect(l.frames.map((f) => f.kind)).toEqual(['compose', 'swarm'])
     const [first, second] = l.frames
-    expect((first?.x ?? 0) + (first?.w ?? 0)).toBeLessThan(second?.x ?? 0)
+    expect((first?.y ?? 0) + (first?.h ?? 0)).toBeLessThan(second?.y ?? 0)
     for (const b of l.boxes) {
       const f = l.frames.find((x) => x.kind === b.kind)
-      expect(f && b.x > f.x && b.x + b.w < f.x + f.w && b.y + b.h < f.h).toBe(true)
+      expect(f && b.x > f.x && b.x + b.w < f.x + f.w && b.y > f.y && b.y + b.h < f.y + f.h).toBe(true)
     }
     expect(l.boxes.length).toBe(3)
   })
@@ -139,17 +140,15 @@ describe('layout', () => {
     const { groups } = groupNetworks(v)
     const l = layout(v, 1.7, groups)
     // « seul » n'a qu'un membre : il n'y a rien à relier.
-    expect(l.wires.map((w) => [w.name, w.plugs.length])).toEqual([
+    expect(l.wires.map((w) => [w.name, w.ids.length])).toEqual([
       ['web', 5],
       ['b', 3],
     ])
     for (const w of l.wires) expect(w.d).not.toMatch(/NaN|Infinity/)
-    const plugs = l.wires.flatMap((w) => w.plugs.map((p) => `${p.x},${p.y}`))
-    expect(new Set(plugs).size).toBe(plugs.length)
     v.links = [link('proxy', 'blog')]
     const idle = Object.fromEntries(groups.map((g) => [g.name, idleMembers(v, g).map((s) => s.id)]))
     // Des services qui se servent du réseau, un seul reste raccroché au pointillé.
-    expect(layout(v, 1.7, groups).wires[0]?.plugs.map((p) => p.id)).toEqual(['az', 'ae', 'wiki', 'proxy'])
+    expect(layout(v, 1.7, groups).wires[0]?.ids).toEqual(['az', 'ae', 'wiki', 'proxy'])
     expect(idle).toEqual({ web: ['az', 'ae', 'wiki'], b: ['proxy', 'az', 'ae'], seul: [] })
     // Un réseau dont tous les services s'appellent n'a plus de ligne : ses flèches suffisent.
     v.links = [link('proxy', 'az'), link('proxy', 'ae')]
@@ -174,6 +173,68 @@ describe('layout', () => {
       for (const b of l.boxes.slice(i + 1))
         expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
     for (const e of l.edges) expect(e.d).not.toContain('NaN')
+  })
+
+  // Les segments d'un tracé, coins arrondis ramenés à leur angle.
+  const segments = (d: string) => {
+    const out: { x1: number; y1: number; x2: number; y2: number }[] = []
+    for (const part of d.split('M').filter(Boolean)) {
+      const pts = part.split(/[LQ]/).map((p) => p.trim().split(/ /).slice(0, 2).map(Number))
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = [pts[i - 1] ?? [], pts[i] ?? []]
+        out.push({ x1: a[0] ?? 0, y1: a[1] ?? 0, x2: b[0] ?? 0, y2: b[1] ?? 0 })
+      }
+    }
+    return out
+  }
+  const busy = () => {
+    const services = Array.from({ length: 24 }, (_, i) =>
+      service(`s${i}`, `stack${i % 9}`, i % 6 ? {} : { ports: [port(8000 + i)] }),
+    )
+    return view(
+      services,
+      Array.from({ length: 20 }, (_, i) => link(`s${i}`, `s${(i * 5 + 7) % 24}`)),
+    )
+  }
+
+  it('ne fait passer aucune ligne sur une icône', () => {
+    const l = layout(busy())
+    for (const e of l.edges)
+      for (const s of segments(e.d))
+        for (const n of l.nodes) {
+          const clear =
+            Math.max(s.x1, s.x2) <= n.x - 45 ||
+            Math.min(s.x1, s.x2) >= n.x + 45 ||
+            Math.max(s.y1, s.y2) <= n.y - 45 ||
+            Math.min(s.y1, s.y2) >= n.y + 45
+          expect(clear, `${e.id} sur ${n.id}`).toBe(true)
+        }
+  })
+
+  it('donne sa voie à chaque lien', () => {
+    const l = layout(busy())
+    const all = l.edges.flatMap((e) => segments(e.d).map((s) => ({ ...s, id: e.id })))
+    for (const [i, a] of all.entries())
+      for (const b of all.slice(i + 1)) {
+        if (a.id === b.id) continue
+        const flat = a.y1 === a.y2 && b.y1 === b.y2 && Math.abs(a.y1 - b.y1) < 3
+        const tall = a.x1 === a.x2 && b.x1 === b.x2 && Math.abs(a.x1 - b.x1) < 3
+        const over = (p: number, q: number, r: number, t: number) =>
+          Math.min(Math.max(p, q), Math.max(r, t)) - Math.max(Math.min(p, q), Math.min(r, t)) > 4
+        expect(flat && over(a.x1, a.x2, b.x1, b.x2), `${a.id} et ${b.id}`).toBe(false)
+        expect(tall && over(a.y1, a.y2, b.y1, b.y2), `${a.id} et ${b.id}`).toBe(false)
+      }
+  })
+
+  it('ne déplace aucun service quand seul un lien change', () => {
+    const v = busy()
+    const before = layout(v)
+    v.links = [...v.links.slice(3), link('s2', 's20')]
+    const after = layout(v, 1.7, [], before.placement, [['s1', 's4']])
+    expect(after.placement).toBe(before.placement)
+    expect(after.drafts.map((d) => d.id)).toEqual(['s1>s4'])
+    v.services = v.services.slice(1)
+    expect(layout(v, 1.7, [], before.placement).placement).not.toBe(before.placement)
   })
 })
 

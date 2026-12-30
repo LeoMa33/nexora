@@ -18,6 +18,7 @@ type NetworkEdit struct {
 	Add      []core.Member `json:"add" maxItems:"100"`
 	Remove   []string      `json:"remove" maxItems:"100"`
 	Overlap  []string      `json:"overlap,omitempty" maxItems:"200"`
+	Track    *core.Track   `json:"track,omitempty"`
 }
 
 var journal = map[core.ServiceAction]string{
@@ -47,12 +48,23 @@ func (s *Server) manageRoutes(api huma.API) {
 			if b.Create == "" {
 				name, action = s.networkName(b.Network), "Réseau modifié"
 			}
-			change, err := s.State.ChangeNetwork(ctx, core.NetworkOrder{Network: b.Network, Create: b.Create, Internal: b.Internal, Add: b.Add, Remove: b.Remove, Overlap: b.Overlap})
+			order := core.NetworkOrder{Network: b.Network, Create: b.Create, Internal: b.Internal, Add: b.Add, Remove: b.Remove, Overlap: b.Overlap}
+			if b.Track != nil {
+				order.Track = *b.Track
+			}
+			change, err := s.State.ChangeNetwork(ctx, order)
 			if err != nil {
 				return nil, refused(err, "Ce réseau ou un de ces services n'existe plus.", action, name)
 			}
 			s.Auth.Record(context.WithoutCancel(ctx), action, fmt.Sprintf("%s, services modifiés : %d", name, len(change.Done)))
 			return &body[core.NetworkChange]{change}, nil
+		})
+	huma.Register(api, route("work-dismiss", "DELETE", "/api/works/{id}", "Fermer l'avis d'un changement terminé"),
+		func(_ context.Context, in *struct {
+			ID string `path:"id" pattern:"^[a-zA-Z0-9-]{8,64}$"`
+		}) (*none, error) {
+			s.State.Dismiss(in.ID)
+			return &none{}, nil
 		})
 	huma.Register(api, route("network-delete", "DELETE", "/api/networks/{id}", "Supprimer un réseau inutilisé"),
 		func(ctx context.Context, in *byID) (*none, error) {

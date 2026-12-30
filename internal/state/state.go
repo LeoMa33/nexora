@@ -3,7 +3,6 @@
 package state
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -48,6 +47,8 @@ type View struct {
 	Absent []core.Absent `json:"absent"`
 	// Agents liste les serveurs dont l'agent répond.
 	Agents []string `json:"agents"`
+	// Works liste les changements de réseau en cours ou qui viennent de finir.
+	Works []core.LinkWork `json:"works"`
 }
 
 // Metrics est la consommation la plus récente.
@@ -116,6 +117,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
 		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
+		Works: []core.LinkWork{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
@@ -644,19 +646,9 @@ func (s *Store) collectCluster(ctx context.Context) {
 		slices.Sort(v.Agents)
 	}
 
-	// Comparer sans la date : un état identique ne réveille pas les écrans.
-	v.SeenAt = time.Time{}
-	same, _ := json.Marshal(v)
-	v.SeenAt = s.view.SeenAt
 	if found != nil {
 		v.SeenAt = time.Now()
 	}
 	s.view = v
-	if bytes.Equal(same, s.lastView) {
-		return
-	}
-	s.lastView = same
-	if data, err := json.Marshal(v); err == nil {
-		s.publish(Event{"view", data})
-	}
+	s.show()
 }

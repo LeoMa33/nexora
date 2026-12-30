@@ -248,7 +248,14 @@ function DomainForm({
     action: async () => {
       if (!s && !kept) return
       if (joining.length > 0)
-        await send(view, { network: calm?.id, create: fresh, add: joining, remove: [], overlap: overlap[0] })
+        await send(view, {
+          link: { kind: 'link', from: npm.id, to: s?.id },
+          network: calm?.id,
+          create: fresh,
+          add: joining,
+          remove: [],
+          overlap: overlap[0],
+        })
       const body = {
         service: kept ? '' : target,
         names,

@@ -759,6 +759,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/works/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Fermer l'avis d'un changement terminé */
+        delete: operations["work-dismiss"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1042,6 +1059,20 @@ export interface components {
             to: string;
             via: string;
         };
+        LinkWork: {
+            from: string;
+            id: string;
+            /** @enum {string} */
+            kind: "link" | "repair" | "cut" | "network";
+            name: string;
+            problem: string;
+            services: string[];
+            /** Format: date-time */
+            since: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+            to: string;
+        };
         Lost: {
             conflict: boolean;
             drop: boolean;
@@ -1103,6 +1134,7 @@ export interface components {
             network?: string;
             overlap?: string[];
             remove: string[];
+            track?: components["schemas"]["Track"];
         };
         NewPassword: {
             password: string;
@@ -1362,6 +1394,14 @@ export interface components {
             name: string;
             node: string;
         };
+        Track: {
+            from: string;
+            id: string;
+            /** @enum {string} */
+            kind: "link" | "repair" | "cut" | "network";
+            name: string;
+            to: string;
+        };
         Usage: {
             /** Format: double */
             cpu: number;
@@ -1394,6 +1434,7 @@ export interface components {
             seenAt: string;
             services: components["schemas"]["Service"][];
             volumes: components["schemas"]["Volume"][];
+            works: components["schemas"]["LinkWork"][];
         };
         Volume: {
             driver: string;
@@ -2992,6 +3033,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["View"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "work-dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

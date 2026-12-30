@@ -273,11 +273,17 @@ func (r *Reader) connect(ctx context.Context, net network.Network, list []contai
 			continue
 		}
 		aliases := slices.Compact(slices.Sorted(slices.Values(append([]string{c.Labels[labelComposed]}, names...))))
+		// Docker retient tel quel ce qu'on donne à un conteneur arrêté : avec un
+		// identifiant, ni Docker ni Nexora ne reconnaîtraient ensuite le réseau.
+		target := net.ID
+		if c.State != container.StateRunning {
+			target = net.Name
+		}
 		// Swarm met parfois du temps à ouvrir un réseau à un conteneur, et Docker
 		// abandonne ou répond que le réseau n'existe pas. Un nouvel essai suffit.
 		var first error // la plus parlante : les suivantes disent seulement « not found »
 		for try := 1; ; try++ {
-			_, err := r.docker.NetworkConnect(ctx, net.ID, client.NetworkConnectOptions{Container: c.ID, EndpointConfig: &network.EndpointSettings{Aliases: aliases}})
+			_, err := r.docker.NetworkConnect(ctx, target, client.NetworkConnectOptions{Container: c.ID, EndpointConfig: &network.EndpointSettings{Aliases: aliases}})
 			if err == nil {
 				break
 			}

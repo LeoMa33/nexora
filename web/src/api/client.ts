@@ -9,6 +9,7 @@ export type Node = Schemas['Node']
 export type Metrics = Schemas['Metrics']
 export type Usage = Schemas['Usage']
 export type Point = Schemas['Point']
+export type LinkWork = Schemas['LinkWork']
 export type LogLine = { at: string; stream: string; taskId: string; text: string }
 
 export const api = createClient<paths>({ baseUrl: '/', credentials: 'same-origin' })
