@@ -1,0 +1,96 @@
+# Nexora
+
+Nexora affiche votre infrastructure Docker Swarm sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
+
+Cette version **lit** Swarm et ne modifie rien. La création et la gestion des services viendront ensuite.
+
+## Installer
+
+Sur un manager Swarm :
+
+```sh
+docker run --rm --pull always -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/leoma33/nexora install
+```
+
+La commande crée la stack `nexora`, puis affiche un code d'installation.
+
+Nexora n'est jamais ouvert sur Internet : il n'écoute que sur `127.0.0.1` du serveur. Depuis votre ordinateur, ouvrez une passerelle, puis allez sur <http://localhost:7600> :
+
+```sh
+ssh -N -L 7600:127.0.0.1:7600 utilisateur@serveur
+```
+
+Saisissez le code d'installation, choisissez un mot de passe et ajoutez le second facteur. Vous pourrez ensuite ajouter une passkey dans « Connexion ».
+
+### Construire l'image sur le serveur
+
+Pour ne pas dépendre d'un registre :
+
+```sh
+docker build -t nexora:local "https://github.com/LeoMa33/nexora.git#main"
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock nexora:local install
+```
+
+## Mettre à jour
+
+Relancez la commande d'installation. Le compte et les réglages sont conservés. Pour une image construite sur place, donnez-lui un nouveau nom à chaque version (`nexora:local-2`), sinon Swarm ne voit pas de changement.
+
+## Options
+
+| Option | Rôle |
+| --- | --- |
+| `--port 7700` | Change le port local du serveur. |
+| `--hosts nexora.exemple.fr` | Accepte un nom de domaine en plus de `localhost`. |
+| `--image registre/nexora:1.2` | Installe une autre image que celle de la commande. |
+
+## Compte perdu
+
+Sur le serveur :
+
+```sh
+docker exec $(docker ps -q -f label=com.docker.swarm.service.name=nexora_serveur) /nexora reset-account
+docker service update --force nexora_serveur
+docker service logs nexora_serveur
+```
+
+Les logs affichent un nouveau code d'installation.
+
+## Désinstaller
+
+```sh
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/leoma33/nexora uninstall
+```
+
+Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnees`.
+
+## Fonctionnement
+
+| Service | Rôle | Accès |
+| --- | --- | --- |
+| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'a que des routes de lecture. |
+| `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
+| `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
+
+- Swarm reste la seule source de vérité. Si Nexora s'arrête, vos services continuent.
+- La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
+- Les liens de la carte sont déduits des variables d'environnement et des ports publiés. Ils ne mesurent pas le trafic réel.
+
+## Développer
+
+Prérequis : Go 1.27, Node 24, pnpm 10 et un Docker en mode Swarm.
+
+```sh
+go test ./...
+cd web && pnpm install && pnpm test && pnpm lint
+pnpm dev     # interface seule, reliée à http://localhost:7600 ou à NEXORA_API
+pnpm types   # après un changement de l'API : régénère openapi.yaml et les types
+```
+
+| Dossier | Contenu |
+| --- | --- |
+| `cmd/nexora` | Point d'entrée. Une seule image, plusieurs rôles. |
+| `internal/core` | Modèle commun et règles, sans dépendance à un orchestrateur. |
+| `internal/adapters` | Un adaptateur par orchestrateur. Swarm aujourd'hui. |
+| `internal/state` | Dernier état connu et diffusion en direct. |
+| `internal/auth`, `internal/store` | Compte, sessions, passkeys, base SQLite. |
+| `web` | Interface React. |

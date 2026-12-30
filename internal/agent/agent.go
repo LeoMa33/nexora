@@ -1,0 +1,176 @@
+// Package agent expose, en lecture seule, une liste fermée d'opérations sur
+// l'orchestrateur local. C'est le seul composant qui accède à Docker.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/LeoMa33/nexora/internal/core"
+)
+
+const (
+	keepAlive = 15 * time.Second
+	// Un déploiement produit une rafale d'événements : un seul signal suffit.
+	debounce = 250 * time.Millisecond
+	maxTail  = 5000
+)
+
+var validID = regexp.MustCompile(`^[a-z0-9]{10,64}$`)
+
+type Agent struct {
+	reader core.ClusterReader
+	mu     sync.Mutex
+	subs   map[chan struct{}]struct{}
+}
+
+func New(reader core.ClusterReader) *Agent {
+	return &Agent{reader: reader, subs: map[chan struct{}]struct{}{}}
+}
+
+// Handler est la liste complète de ce que l'agent accepte. Toute autre
+// demande est refusée.
+func (a *Agent) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/cluster", a.cluster)
+	mux.HandleFunc("GET /v1/report", a.report)
+	mux.HandleFunc("GET /v1/events", a.events)
+	mux.HandleFunc("GET /v1/services/{id}/logs", a.logs)
+	return mux
+}
+
+// Run suit les événements de l'orchestrateur et reprend après une coupure.
+func (a *Agent) Run(ctx context.Context) {
+	for ctx.Err() == nil {
+		if err := a.reader.Watch(ctx, a.notify); err != nil {
+			slog.Warn("suivi interrompu", "erreur", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+			a.notify()
+		}
+	}
+}
+
+func (a *Agent) notify() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for sub := range a.subs {
+		select {
+		case sub <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (a *Agent) cluster(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Cluster(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) report(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Report(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) events(w http.ResponseWriter, r *http.Request) {
+	sub := make(chan struct{}, 1)
+	a.mu.Lock()
+	a.subs[sub] = struct{}{}
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		delete(a.subs, sub)
+		a.mu.Unlock()
+	}()
+
+	send := lineSender(w)
+	tick := time.NewTicker(keepAlive)
+	defer tick.Stop()
+	if send("ready") != nil {
+		return
+	}
+	for {
+		kind := "alive"
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+		case <-sub:
+			kind = "changed"
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(debounce):
+			}
+			select {
+			case <-sub:
+			default:
+			}
+		}
+		if send(kind) != nil {
+			return
+		}
+	}
+}
+
+func (a *Agent) logs(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	tail, err := strconv.Atoi(r.URL.Query().Get("tail"))
+	if err != nil || tail < 0 || tail > maxTail {
+		tail = 200
+	}
+	opts := core.LogOptions{Tail: tail, Follow: r.URL.Query().Get("follow") == "1"}
+	started := false
+	send := lineSender(w)
+	err = a.reader.Logs(r.Context(), id, opts, func(l core.LogLine) error {
+		started = true
+		return send(l)
+	})
+	if err != nil && !started {
+		respond(w, nil, err)
+	}
+}
+
+// lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.
+func lineSender(w http.ResponseWriter) func(any) error {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	enc, ctl := json.NewEncoder(w), http.NewResponseController(w)
+	return func(v any) error {
+		if err := enc.Encode(v); err != nil {
+			return err
+		}
+		return ctl.Flush()
+	}
+}
+
+func respond(w http.ResponseWriter, v any, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	status := http.StatusOK
+	switch {
+	case errors.Is(err, core.ErrNotManager):
+		status = http.StatusConflict
+	case errors.Is(err, core.ErrNotFound):
+		status = http.StatusNotFound
+	case err != nil:
+		slog.Error("opération refusée par l'orchestrateur", "erreur", err)
+		status = http.StatusBadGateway
+	}
+	w.WriteHeader(status)
+	if err != nil {
+		v = map[string]string{"error": err.Error()}
+	}
+	_ = json.NewEncoder(w).Encode(v)
+}

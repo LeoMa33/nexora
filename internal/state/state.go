@@ -1,0 +1,366 @@
+// Package state garde en mémoire la dernière vue connue de l'infrastructure
+// et prévient les écrans ouverts quand elle change.
+package state
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"maps"
+	"net/url"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/LeoMa33/nexora/internal/core"
+)
+
+const (
+	clusterEvery = 10 * time.Second
+	reportEvery  = 5 * time.Second
+	discover     = 15 * time.Second
+	history      = 180 // 15 minutes, une mesure toutes les 5 secondes
+)
+
+// View est ce que l'interface affiche. Online vaut false quand plus aucun
+// manager ne répond : le reste décrit alors le dernier état connu.
+type View struct {
+	Ready         bool                `json:"ready"`
+	Online        bool                `json:"online"`
+	SeenAt        time.Time           `json:"seenAt"`
+	Problem       string              `json:"problem"`
+	Orchestrators []core.Orchestrator `json:"orchestrators"`
+	Nodes         []core.Node         `json:"nodes"`
+	Services      []core.Service      `json:"services"`
+	Networks      []core.Network      `json:"networks"`
+	Volumes       []core.Volume       `json:"volumes"`
+	Secrets       []core.Sealed       `json:"secrets"`
+	Configs       []core.Sealed       `json:"configs"`
+	Links         []core.Link         `json:"links"`
+	Containers    []core.Container    `json:"containers"`
+	// Agents liste les serveurs dont l'agent répond.
+	Agents []string `json:"agents"`
+}
+
+// Metrics est la consommation la plus récente.
+type Metrics struct {
+	At       time.Time                 `json:"at"`
+	Nodes    map[string]core.HostUsage `json:"nodes"`
+	Services map[string]core.Usage     `json:"services"`
+}
+
+type Point struct {
+	At time.Time `json:"at"`
+	core.Usage
+}
+
+// Peer est un agent joignable.
+type Peer interface {
+	core.ClusterReader
+	Close()
+}
+
+type peer struct {
+	Peer
+	addr   string
+	cancel context.CancelFunc
+	report *core.NodeReport
+}
+
+type Store struct {
+	lookup func(context.Context) ([]string, error)
+	dial   func(addr string) Peer
+
+	mu       sync.Mutex
+	peers    map[string]*peer
+	manager  *peer
+	view     View
+	metrics  Metrics
+	points   map[string][]Point
+	subs     map[chan Event]struct{}
+	lastView []byte
+	kick     chan struct{}
+}
+
+// Event est envoyé aux écrans ouverts. Name vaut « view » ou « metrics ».
+type Event struct {
+	Name string
+	Data []byte
+}
+
+func New(lookup func(context.Context) ([]string, error), dial func(string) Peer) *Store {
+	s := &Store{
+		lookup: lookup, dial: dial, peers: map[string]*peer{}, points: map[string][]Point{},
+		subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
+	}
+	s.view = View{
+		Problem:       "Connexion à l'agent en cours.",
+		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
+		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
+		Links: []core.Link{}, Containers: []core.Container{}, Agents: []string{},
+	}
+	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
+	return s
+}
+
+func (s *Store) View() View       { s.mu.Lock(); defer s.mu.Unlock(); return s.view }
+func (s *Store) Metrics() Metrics { s.mu.Lock(); defer s.mu.Unlock(); return s.metrics }
+
+func (s *Store) History(service string) []Point {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Point{}, s.points[service]...)
+}
+
+// Logs suit les logs d'un service à travers le manager actuel.
+func (s *Store) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {
+	s.mu.Lock()
+	m := s.manager
+	s.mu.Unlock()
+	if m == nil {
+		return errors.New("aucun agent ne répond")
+	}
+	return m.Logs(ctx, id, opts, emit)
+}
+
+// Subscribe renvoie les événements à venir, précédés de l'état actuel.
+func (s *Store) Subscribe() (<-chan Event, func()) {
+	ch := make(chan Event, 16)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	view, _ := json.Marshal(s.view)
+	metrics, _ := json.Marshal(s.metrics)
+	ch <- Event{"view", view}
+	ch <- Event{"metrics", metrics}
+	s.subs[ch] = struct{}{}
+	return ch, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.subs[ch]; ok {
+			delete(s.subs, ch)
+			close(ch)
+		}
+	}
+}
+
+// publish coupe les écrans trop lents : ils se reconnectent et reçoivent
+// l'état complet, plutôt que de rater un changement. Appelé avec mu verrouillé.
+func (s *Store) publish(e Event) {
+	for ch := range s.subs {
+		select {
+		case ch <- e:
+		default:
+			delete(s.subs, ch)
+			close(ch)
+		}
+	}
+}
+
+func (s *Store) refreshSoon() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Store) Run(ctx context.Context) {
+	cluster, report, find := time.NewTicker(clusterEvery), time.NewTicker(reportEvery), time.NewTicker(discover)
+	defer cluster.Stop()
+	defer report.Stop()
+	defer find.Stop()
+	s.findPeers(ctx)
+	s.collectReports(ctx)
+	s.collectCluster(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-find.C:
+			s.findPeers(ctx)
+		case <-report.C:
+			s.collectReports(ctx)
+			// Sans agent, chercher plus souvent pour reprendre vite.
+			if s.View().Online {
+				continue
+			}
+			s.findPeers(ctx)
+			s.collectCluster(ctx)
+		case <-cluster.C:
+			s.collectCluster(ctx)
+		case <-s.kick:
+			s.collectCluster(ctx)
+		}
+	}
+}
+
+func (s *Store) findPeers(ctx context.Context) {
+	ctx2, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	addrs, err := s.lookup(ctx2)
+	if err != nil {
+		slog.Warn("recherche des agents", "erreur", err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for addr, p := range s.peers {
+		if !slices.Contains(addrs, addr) {
+			p.cancel()
+			p.Close()
+			delete(s.peers, addr)
+			if s.manager == p {
+				s.manager = nil
+			}
+		}
+	}
+	for _, addr := range addrs {
+		if s.peers[addr] != nil {
+			continue
+		}
+		pctx, stop := context.WithCancel(ctx)
+		p := &peer{Peer: s.dial(addr), addr: addr, cancel: stop}
+		s.peers[addr] = p
+		go s.follow(pctx, p)
+	}
+}
+
+func (s *Store) follow(ctx context.Context, p *peer) {
+	for ctx.Err() == nil {
+		_ = p.Watch(ctx, s.refreshSoon)
+		select {
+		case <-ctx.Done():
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+func (s *Store) list() []*peer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.SortedFunc(maps.Values(s.peers), func(a, b *peer) int { return cmp.Compare(a.addr, b.addr) })
+}
+
+func (s *Store) collectReports(ctx context.Context) {
+	peers := s.list()
+	reports := make([]*core.NodeReport, len(peers))
+	var wg sync.WaitGroup
+	for i, p := range peers {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			r, err := p.Report(ctx)
+			if err != nil {
+				slog.Warn("mesures indisponibles", "agent", p.addr, "erreur", err)
+				return
+			}
+			reports[i] = &r
+		})
+	}
+	wg.Wait()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := Metrics{At: time.Now(), Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
+	for i, r := range reports {
+		peers[i].report = r
+		if r == nil {
+			continue
+		}
+		next.Nodes[r.NodeID] = r.Host
+		for id, u := range r.Services {
+			next.Services[id] = next.Services[id].Add(u)
+		}
+	}
+	if len(next.Nodes) == 0 {
+		return
+	}
+	s.metrics = next
+	for id := range s.points {
+		if _, ok := next.Services[id]; !ok {
+			delete(s.points, id)
+		}
+	}
+	for id, u := range next.Services {
+		pts := append(s.points[id], Point{next.At, u})
+		s.points[id] = pts[max(0, len(pts)-history):]
+	}
+	if data, err := json.Marshal(next); err == nil {
+		s.publish(Event{"metrics", data})
+	}
+}
+
+func (s *Store) collectCluster(ctx context.Context) {
+	var (
+		cluster core.Cluster
+		found   *peer
+		problem = "Aucun agent ne répond."
+	)
+	for _, p := range s.list() {
+		c, err := p.Cluster(ctx)
+		if err == nil {
+			cluster, found = c, p
+			break
+		}
+		if errors.Is(err, core.ErrNotManager) {
+			problem = "Aucun manager Swarm ne répond."
+			continue
+		}
+		slog.Warn("lecture du cluster", "agent", p.addr, "erreur", err)
+		// Le détail réseau reste dans les logs du serveur.
+		var network *url.Error
+		if errors.As(err, &network) {
+			problem = "L'agent ne répond pas."
+		} else {
+			problem = err.Error()
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.manager = found
+	v := s.view
+	v.Online = found != nil
+	v.Problem = ""
+	if found == nil {
+		v.Problem = problem
+	} else {
+		v.Ready = true
+		v.Orchestrators = []core.Orchestrator{cluster.Orchestrator}
+		v.Nodes, v.Services, v.Networks = cluster.Nodes, cluster.Services, cluster.Networks
+		v.Secrets, v.Configs, v.Links = cluster.Secrets, cluster.Configs, cluster.Links
+		v.Volumes, v.Containers, v.Agents = []core.Volume{}, []core.Container{}, []string{}
+		for _, p := range s.peers {
+			if p.report != nil {
+				v.Volumes = append(v.Volumes, p.report.Volumes...)
+				v.Containers = append(v.Containers, p.report.Containers...)
+				v.Agents = append(v.Agents, p.report.NodeID)
+			}
+		}
+		slices.SortFunc(v.Volumes, func(a, b core.Volume) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
+		})
+		slices.SortFunc(v.Containers, func(a, b core.Container) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
+		})
+		slices.Sort(v.Agents)
+	}
+
+	// Comparer sans la date : un état identique ne réveille pas les écrans.
+	v.SeenAt = time.Time{}
+	same, _ := json.Marshal(v)
+	v.SeenAt = s.view.SeenAt
+	if found != nil {
+		v.SeenAt = time.Now()
+	}
+	s.view = v
+	if bytes.Equal(same, s.lastView) {
+		return
+	}
+	s.lastView = same
+	if data, err := json.Marshal(v); err == nil {
+		s.publish(Event{"view", data})
+	}
+}

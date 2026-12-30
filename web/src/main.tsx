@@ -1,0 +1,93 @@
+import '@fontsource/barlow/latin-400.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-600.css'
+import '@fontsource/barlow-semi-condensed/latin-500.css'
+import '@fontsource/barlow-semi-condensed/latin-600.css'
+import '@fontsource/overpass-mono/latin-400.css'
+import './styles.css'
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createRootRoute, createRoute, createRouter, Navigate, RouterProvider } from '@tanstack/react-router'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ApiError, api, messageOf, unwrap } from './api/client'
+import { Account } from './pages/Account'
+import { Login, Setup } from './pages/Gate'
+import { Infra } from './pages/Infra'
+import { Logs } from './pages/Logs'
+import { Networks, Secrets, Servers, Services, Stacks, Storage } from './pages/lists'
+import { Shell } from './Shell'
+
+const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+
+const root = createRootRoute({ notFoundComponent: () => <Navigate to="/" /> })
+const app = createRoute({ getParentRoute: () => root, id: 'app', component: Shell })
+const page = <P extends string>(path: P, component: () => React.ReactNode) =>
+  createRoute({ getParentRoute: () => app, path, component })
+const infra = createRoute({
+  getParentRoute: () => app,
+  path: '/',
+  component: Infra,
+  validateSearch: (s: Record<string, unknown>): { service?: string; stack?: string } => ({
+    service: text(s.service),
+    stack: text(s.stack),
+  }),
+})
+const logs = createRoute({
+  getParentRoute: () => app,
+  path: '/logs',
+  component: Logs,
+  validateSearch: (s: Record<string, unknown>): { service?: string } => ({ service: text(s.service) }),
+})
+const router = createRouter({
+  routeTree: root.addChildren([
+    app.addChildren([
+      infra,
+      logs,
+      page('/services', Services),
+      page('/stacks', Stacks),
+      page('/reseaux', Networks),
+      page('/stockage', Storage),
+      page('/secrets', Secrets),
+      page('/serveurs', Servers),
+      page('/connexion', Account),
+    ]),
+  ]),
+})
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}
+
+const queries = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500),
+      refetchOnWindowFocus: false,
+    },
+  },
+})
+
+function Entry() {
+  const client = useQueryClient()
+  const session = useQuery({
+    queryKey: ['session'],
+    queryFn: () => unwrap(api.GET('/api/session')),
+    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : false),
+  })
+  const enter = () => client.invalidateQueries({ queryKey: ['session'] })
+  if (!session.data) return <p className="empty">{session.isError ? messageOf(session.error) : ''}</p>
+  if (session.data.state === 'setup') return <Setup onDone={enter} />
+  if (session.data.state === 'login') return <Login passkey={session.data.passkey} onDone={enter} />
+  return <RouterProvider router={router} />
+}
+
+const el = document.getElementById('root')
+if (el)
+  createRoot(el).render(
+    <StrictMode>
+      <QueryClientProvider client={queries}>
+        <Entry />
+      </QueryClientProvider>
+    </StrictMode>,
+  )

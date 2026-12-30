@@ -1,0 +1,55 @@
+// Package gate ouvre l'accès local : il écoute sur 127.0.0.1 et transmet à
+// Nexora par un fichier socket. Swarm ne sait pas publier un port sur la seule
+// adresse locale, un port publié serait visible depuis Internet.
+package gate
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"sync"
+	"time"
+)
+
+func Run(ctx context.Context, listen, socket string) error {
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listen)
+	if err != nil {
+		return err
+	}
+	context.AfterFunc(ctx, func() { l.Close() })
+	slog.Info("accès local ouvert", "adresse", listen)
+	return serve(ctx, l, socket)
+}
+
+func serve(ctx context.Context, l net.Listener, socket string) error {
+	for {
+		in, err := l.Accept()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			slog.Warn("connexion refusée", "erreur", err)
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		go forward(in, socket)
+	}
+}
+
+func forward(in net.Conn, socket string) {
+	defer in.Close()
+	out, err := net.DialTimeout("unix", socket, 5*time.Second)
+	if err != nil {
+		slog.Warn("Nexora ne répond pas", "erreur", err)
+		return
+	}
+	defer out.Close()
+	var wg sync.WaitGroup
+	wg.Go(func() { _, _ = io.Copy(out, in); _ = out.(*net.UnixConn).CloseWrite() })
+	_, _ = io.Copy(in, out)
+	if c, ok := in.(*net.TCPConn); ok {
+		_ = c.CloseWrite()
+	}
+	wg.Wait()
+}

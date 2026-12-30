@@ -1,0 +1,225 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { api, type Point, type Service, unwrap, type View } from '../api/client'
+import { useLive } from '../api/live'
+import { ago, bytes, percent } from '../lib/format'
+import { MODES, stackColors } from '../lib/infra'
+import { Icon } from '../ui/Icon'
+import { Dot, ServiceLogo, Spark, StateText } from '../ui/parts'
+
+const TASKS: Record<string, string> = {
+  running: 'en marche',
+  failed: 'en échec',
+  rejected: 'refusée',
+  shutdown: 'arrêtée',
+  complete: 'terminée',
+  preparing: 'en préparation',
+  starting: 'démarre',
+  pending: 'en attente',
+  assigned: 'attribuée',
+  accepted: 'acceptée',
+  ready: 'prête',
+  new: 'créée',
+  allocated: 'créée',
+  remove: 'retirée',
+  orphaned: 'perdue',
+}
+
+function Section({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  return (
+    <details>
+      <summary>
+        <b>{title}</b>
+        <span>{summary}</span>
+        <Icon name="chevron" />
+      </summary>
+      <div>{children}</div>
+    </details>
+  )
+}
+
+export function ServicePanel({
+  service: s,
+  view,
+  onClose,
+  onOpen,
+}: {
+  service: Service
+  view: View
+  onClose: () => void
+  onOpen: (id: string) => void
+}) {
+  const usage = useLive((l) => l.metrics?.services[s.id])
+  const history = useQuery({
+    queryKey: ['history', s.id],
+    queryFn: () => unwrap(api.GET('/api/services/{id}/history', { params: { path: { id: s.id } } })),
+    refetchInterval: 10_000,
+  })
+  const points: Point[] = history.data ?? []
+  const byId = new Map(view.services.map((x) => [x.id, x]))
+  const callers = view.links.filter((l) => l.to === s.id).map((l) => byId.get(l.from))
+  const calls = view.links.filter((l) => l.from === s.id).map((l) => byId.get(l.to))
+  const networks = s.networks.map((id) => view.networks.find((n) => n.id === id)?.name ?? id)
+  const nodeName = (id: string) => view.nodes.find((n) => n.id === id)?.name ?? 'serveur inconnu'
+  const list = (items: (Service | undefined)[]) =>
+    items.length === 0 ? (
+      <span className="mute">Aucun service</span>
+    ) : (
+      items.map(
+        (x) =>
+          x && (
+            <button key={x.id} type="button" className="peer" onClick={() => onOpen(x.id)}>
+              <ServiceLogo service={x} size={30} /> {x.name}
+            </button>
+          ),
+      )
+    )
+
+  return (
+    <aside className="panel" aria-label={`Fiche de ${s.name}`}>
+      <header>
+        <ServiceLogo service={s} size={64} />
+        <div>
+          <h2>{s.shortName}</h2>
+          <span className="chip swarm">Docker Swarm</span> <StateText service={s} />
+        </div>
+        <button type="button" className="icon" aria-label="Fermer la fiche" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </header>
+      {s.issue && (
+        <p className="failure">
+          <b>Raison donnée par Swarm</b>
+          <br />
+          {s.issue}
+        </p>
+      )}
+      <Link to="/logs" search={{ service: s.id }} className="btn">
+        Voir les logs
+      </Link>
+      <div className="pair">
+        <section className="gauge">
+          <span>Processeur</span>
+          <strong>{usage ? percent(usage.cpu) : 'inconnu'}</strong>
+          <Spark values={points.map((p) => p.cpu)} floor={5} label="Processeur, 15 dernières minutes" />
+        </section>
+        <section className="gauge">
+          <span>{s.limits.memoryBytes ? `Mémoire sur ${bytes(s.limits.memoryBytes)}` : 'Mémoire, sans limite'}</span>
+          <strong>{usage ? bytes(usage.memory) : 'inconnue'}</strong>
+          <Spark
+            values={points.map((p) => p.memory)}
+            floor={s.limits.memoryBytes || 1}
+            label="Mémoire, 15 dernières minutes"
+          />
+        </section>
+      </div>
+      <dl>
+        <dt>{MODES[s.mode] ?? s.mode}</dt>
+        <dd>
+          {s.running} sur {s.desired}
+        </dd>
+        <dt>Stack</dt>
+        <dd>
+          {s.stack ? (
+            <>
+              <Dot color={stackColors(view).get(s.stack) ?? ''} /> {s.stack}
+            </>
+          ) : (
+            'aucune'
+          )}
+        </dd>
+        <dt>Image</dt>
+        <dd className="mono">{s.image}</dd>
+        <dt>Modifié</dt>
+        <dd>{ago(s.updatedAt)}</dd>
+      </dl>
+      <div className="pair">
+        <section>
+          <h3>Appelé par</h3>
+          {list(callers)}
+        </section>
+        <section>
+          <h3>Dépend de</h3>
+          {list(calls)}
+        </section>
+      </div>
+      <div className="sections">
+        <Section title="Répliques" summary={`${s.tasks.length} au total`}>
+          {s.tasks.map((t) => (
+            <p key={t.id} className="row">
+              <span>
+                {TASKS[t.state] ?? t.state} sur {nodeName(t.nodeId)}
+                {t.error && <small className="bad">{t.error}</small>}
+              </span>
+              <span className="mute">{ago(t.since)}</span>
+            </p>
+          ))}
+          {s.tasks.length === 0 && <p className="mute">Aucune réplique.</p>}
+        </Section>
+        <Section
+          title="Ports"
+          summary={
+            s.ports
+              .filter((p) => p.published)
+              .map((p) => p.published)
+              .join(', ') || 'aucun port ouvert'
+          }
+        >
+          {s.ports.map((p) => (
+            <p key={`${p.published}${p.protocol}${p.target}`} className="row">
+              <span className="mono">
+                {p.published || 'aucun'} vers {p.target}
+              </span>
+              <span className="mute">
+                {p.protocol}, {p.mode === 'host' ? 'direct' : 'tous les serveurs'}
+              </span>
+            </p>
+          ))}
+          {s.ports.length === 0 && <p className="mute">Ce service n’est joignable que par ses réseaux internes.</p>}
+        </Section>
+        <Section title="Variables" summary={s.env.length ? String(s.env.length) : 'aucune'}>
+          {s.env.map((e) => (
+            <p key={e.name} className="var mono">
+              <span>{e.name}</span>
+              {e.hidden ? <em>valeur masquée</em> : <span className="mute">{e.value || 'vide'}</span>}
+            </p>
+          ))}
+          {s.env.some((e) => e.hidden) && (
+            <p className="mute small">
+              Une valeur qui ressemble à un secret n’est jamais envoyée à Nexora. Un secret Swarm la protégerait mieux
+              qu’une variable.
+            </p>
+          )}
+        </Section>
+        <Section title="Volumes" summary={s.mounts.length ? String(s.mounts.length) : 'aucun'}>
+          {s.mounts.map((m) => (
+            <p key={m.target} className="var mono">
+              <span>{m.target}</span>
+              <span className="mute">
+                {m.source || 'volume anonyme'}
+                {m.readOnly && ', lecture seule'}
+              </span>
+            </p>
+          ))}
+        </Section>
+        <Section
+          title="Secrets et fichiers"
+          summary={s.secrets.length + s.configs.length ? String(s.secrets.length + s.configs.length) : 'aucun'}
+        >
+          {[...s.secrets, ...s.configs].map((f) => (
+            <p key={f.name + f.path} className="var mono">
+              <span>{f.name}</span>
+              <span className="mute">{f.path}</span>
+            </p>
+          ))}
+        </Section>
+        <Section title="Réseaux" summary={networks.length ? String(networks.length) : 'aucun'}>
+          {networks.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+        </Section>
+      </div>
+    </aside>
+  )
+}

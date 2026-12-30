@@ -1,0 +1,1120 @@
+components:
+  schemas:
+    AccountInfo:
+      additionalProperties: false
+      properties:
+        journal:
+          items:
+            $ref: "#/components/schemas/JournalEntry"
+          type: array
+        passkeys:
+          items:
+            $ref: "#/components/schemas/PasskeyInfo"
+          type: array
+        sessions:
+          items:
+            $ref: "#/components/schemas/OpenSession"
+          type: array
+      required:
+        - passkeys
+        - sessions
+        - journal
+      type: object
+    Ceremony:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        options: {}
+      required:
+        - id
+        - options
+      type: object
+    CeremonyResult:
+      additionalProperties: false
+      properties:
+        credential: {}
+        id:
+          maxLength: 64
+          type: string
+        name:
+          maxLength: 100
+          type: string
+      required:
+        - id
+        - credential
+      type: object
+    Container:
+      additionalProperties: false
+      properties:
+        image:
+          type: string
+        name:
+          type: string
+        nodeId:
+          type: string
+        state:
+          type: string
+      required:
+        - name
+        - image
+        - state
+        - nodeId
+      type: object
+    Credentials:
+      additionalProperties: false
+      properties:
+        digits:
+          maxLength: 12
+          type: string
+        password:
+          maxLength: 256
+          type: string
+      required:
+        - password
+        - digits
+      type: object
+    Enrollment:
+      additionalProperties: false
+      properties:
+        qr:
+          type: string
+        secret:
+          type: string
+      required:
+        - secret
+        - qr
+      type: object
+    EnvVar:
+      additionalProperties: false
+      properties:
+        hidden:
+          type: boolean
+        name:
+          type: string
+        value:
+          type: string
+      required:
+        - name
+        - value
+        - hidden
+      type: object
+    ErrorDetail:
+      additionalProperties: false
+      properties:
+        location:
+          description: Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
+          type: string
+        message:
+          description: Error message text
+          type: string
+        value:
+          description: The value at the given location
+      type: object
+    ErrorModel:
+      additionalProperties: false
+      properties:
+        detail:
+          description: A human-readable explanation specific to this occurrence of the problem.
+          examples:
+            - Property foo is required but is missing.
+          type: string
+        errors:
+          description: Optional list of individual error details
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+          type: array
+        instance:
+          description: A URI reference that identifies the specific occurrence of the problem.
+          examples:
+            - https://example.com/error-log/abc123
+          format: uri
+          type: string
+        status:
+          description: HTTP status code
+          examples:
+            - 400
+          format: int64
+          type: integer
+        title:
+          description: A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+          examples:
+            - Bad Request
+          type: string
+        type:
+          default: about:blank
+          description: A URI reference to human-readable documentation for the error.
+          examples:
+            - https://example.com/errors/example
+          format: uri
+          type: string
+      type: object
+    FileRef:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+      required:
+        - name
+        - path
+      type: object
+    HostUsage:
+      additionalProperties: false
+      properties:
+        cpu:
+          format: double
+          type: number
+        diskTotal:
+          format: int64
+          type: integer
+        diskUsed:
+          format: int64
+          type: integer
+        memoryTotal:
+          format: int64
+          type: integer
+        memoryUsed:
+          format: int64
+          type: integer
+      required:
+        - cpu
+        - memoryUsed
+        - memoryTotal
+        - diskUsed
+        - diskTotal
+      type: object
+    JournalEntry:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        at:
+          format: date-time
+          type: string
+        detail:
+          type: string
+        id:
+          format: int64
+          type: integer
+      required:
+        - id
+        - at
+        - action
+        - detail
+      type: object
+    Limits:
+      additionalProperties: false
+      properties:
+        cpus:
+          format: double
+          type: number
+        memoryBytes:
+          format: int64
+          type: integer
+      required:
+        - cpus
+        - memoryBytes
+      type: object
+    Link:
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+        port:
+          format: int64
+          type: integer
+        to:
+          type: string
+        via:
+          type: string
+      required:
+        - from
+        - to
+        - port
+        - via
+      type: object
+    Metrics:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        nodes:
+          additionalProperties:
+            $ref: "#/components/schemas/HostUsage"
+          type: object
+        services:
+          additionalProperties:
+            $ref: "#/components/schemas/Usage"
+          type: object
+      required:
+        - at
+        - nodes
+        - services
+      type: object
+    Mount:
+      additionalProperties: false
+      properties:
+        readOnly:
+          type: boolean
+        source:
+          type: string
+        target:
+          type: string
+        type:
+          type: string
+      required:
+        - type
+        - source
+        - target
+        - readOnly
+      type: object
+    Network:
+      additionalProperties: false
+      properties:
+        attachable:
+          type: boolean
+        driver:
+          type: string
+        encrypted:
+          type: boolean
+        id:
+          type: string
+        ingress:
+          type: boolean
+        internal:
+          type: boolean
+        name:
+          type: string
+        scope:
+          type: string
+        stack:
+          type: string
+      required:
+        - id
+        - name
+        - stack
+        - driver
+        - scope
+        - internal
+        - attachable
+        - ingress
+        - encrypted
+      type: object
+    NewPassword:
+      additionalProperties: false
+      properties:
+        password:
+          maxLength: 256
+          type: string
+      required:
+        - password
+      type: object
+    Node:
+      additionalProperties: false
+      properties:
+        availability:
+          type: string
+        cpus:
+          format: int64
+          type: integer
+        engine:
+          type: string
+        id:
+          type: string
+        leader:
+          type: boolean
+        memoryBytes:
+          format: int64
+          type: integer
+        name:
+          type: string
+        platform:
+          type: string
+        ready:
+          type: boolean
+        role:
+          type: string
+      required:
+        - id
+        - name
+        - role
+        - leader
+        - ready
+        - availability
+        - engine
+        - platform
+        - cpus
+        - memoryBytes
+      type: object
+    OpenSession:
+      additionalProperties: false
+      properties:
+        agent:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        current:
+          type: boolean
+        id:
+          type: string
+        method:
+          type: string
+        seenAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - method
+        - agent
+        - current
+        - createdAt
+        - seenAt
+      type: object
+    Orchestrator:
+      additionalProperties: false
+      properties:
+        capabilities:
+          items:
+            type: string
+          type: array
+        kind:
+          enum:
+            - swarm
+            - kubernetes
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+      required:
+        - kind
+        - name
+        - version
+        - capabilities
+      type: object
+    PasskeyInfo:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        usedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - createdAt
+        - usedAt
+      type: object
+    Point:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        cpu:
+          format: double
+          type: number
+        memory:
+          format: int64
+          type: integer
+        rxRate:
+          format: double
+          type: number
+        txRate:
+          format: double
+          type: number
+      required:
+        - at
+        - cpu
+        - memory
+        - rxRate
+        - txRate
+      type: object
+    Port:
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+        protocol:
+          type: string
+        published:
+          format: int64
+          type: integer
+        target:
+          format: int64
+          type: integer
+      required:
+        - target
+        - published
+        - protocol
+        - mode
+      type: object
+    Sealed:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        stack:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - stack
+        - createdAt
+        - updatedAt
+      type: object
+    Service:
+      additionalProperties: false
+      properties:
+        configs:
+          items:
+            $ref: "#/components/schemas/FileRef"
+          type: array
+        constraints:
+          items:
+            type: string
+          type: array
+        createdAt:
+          format: date-time
+          type: string
+        desired:
+          format: int64
+          type: integer
+        digest:
+          type: string
+        env:
+          items:
+            $ref: "#/components/schemas/EnvVar"
+          type: array
+        id:
+          type: string
+        image:
+          type: string
+        issue:
+          type: string
+        limits:
+          $ref: "#/components/schemas/Limits"
+        mode:
+          type: string
+        mounts:
+          items:
+            $ref: "#/components/schemas/Mount"
+          type: array
+        name:
+          type: string
+        networks:
+          items:
+            type: string
+          type: array
+        orchestrator:
+          enum:
+            - swarm
+            - kubernetes
+          type: string
+        ports:
+          items:
+            $ref: "#/components/schemas/Port"
+          type: array
+        running:
+          format: int64
+          type: integer
+        secrets:
+          items:
+            $ref: "#/components/schemas/FileRef"
+          type: array
+        shortName:
+          type: string
+        stack:
+          type: string
+        state:
+          enum:
+            - ok
+            - degraded
+            - down
+            - stopped
+            - updating
+            - starting
+            - done
+          type: string
+        tasks:
+          items:
+            $ref: "#/components/schemas/ServiceTask"
+          type: array
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - shortName
+        - stack
+        - orchestrator
+        - image
+        - digest
+        - mode
+        - desired
+        - running
+        - state
+        - issue
+        - ports
+        - networks
+        - mounts
+        - env
+        - secrets
+        - configs
+        - limits
+        - constraints
+        - tasks
+        - createdAt
+        - updatedAt
+      type: object
+    ServiceTask:
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+        id:
+          type: string
+        nodeId:
+          type: string
+        since:
+          format: date-time
+          type: string
+        slot:
+          format: int64
+          type: integer
+        state:
+          type: string
+      required:
+        - id
+        - slot
+        - nodeId
+        - state
+        - since
+        - error
+      type: object
+    SessionInfo:
+      additionalProperties: false
+      properties:
+        fresh:
+          description: Identité vérifiée récemment
+          type: boolean
+        passkey:
+          description: Au moins une passkey est enregistrée
+          type: boolean
+        state:
+          enum:
+            - setup
+            - login
+            - ok
+          type: string
+        version:
+          type: string
+      required:
+        - state
+        - fresh
+        - passkey
+        - version
+      type: object
+    SetupFinish:
+      additionalProperties: false
+      properties:
+        code:
+          maxLength: 40
+          type: string
+        digits:
+          maxLength: 12
+          type: string
+      required:
+        - code
+        - digits
+      type: object
+    SetupStart:
+      additionalProperties: false
+      properties:
+        code:
+          maxLength: 40
+          type: string
+        password:
+          maxLength: 256
+          type: string
+      required:
+        - code
+        - password
+      type: object
+    Usage:
+      additionalProperties: false
+      properties:
+        cpu:
+          format: double
+          type: number
+        memory:
+          format: int64
+          type: integer
+        rxRate:
+          format: double
+          type: number
+        txRate:
+          format: double
+          type: number
+      required:
+        - cpu
+        - memory
+        - rxRate
+        - txRate
+      type: object
+    View:
+      additionalProperties: false
+      properties:
+        agents:
+          items:
+            type: string
+          type: array
+        configs:
+          items:
+            $ref: "#/components/schemas/Sealed"
+          type: array
+        containers:
+          items:
+            $ref: "#/components/schemas/Container"
+          type: array
+        links:
+          items:
+            $ref: "#/components/schemas/Link"
+          type: array
+        networks:
+          items:
+            $ref: "#/components/schemas/Network"
+          type: array
+        nodes:
+          items:
+            $ref: "#/components/schemas/Node"
+          type: array
+        online:
+          type: boolean
+        orchestrators:
+          items:
+            $ref: "#/components/schemas/Orchestrator"
+          type: array
+        problem:
+          type: string
+        ready:
+          type: boolean
+        secrets:
+          items:
+            $ref: "#/components/schemas/Sealed"
+          type: array
+        seenAt:
+          format: date-time
+          type: string
+        services:
+          items:
+            $ref: "#/components/schemas/Service"
+          type: array
+        volumes:
+          items:
+            $ref: "#/components/schemas/Volume"
+          type: array
+      required:
+        - ready
+        - online
+        - seenAt
+        - problem
+        - orchestrators
+        - nodes
+        - services
+        - networks
+        - volumes
+        - secrets
+        - configs
+        - links
+        - containers
+        - agents
+      type: object
+    Volume:
+      additionalProperties: false
+      properties:
+        driver:
+          type: string
+        name:
+          type: string
+        nodeId:
+          type: string
+        stack:
+          type: string
+      required:
+        - name
+        - nodeId
+        - stack
+        - driver
+      type: object
+info:
+  title: Nexora
+  version: dev
+openapi: 3.1.0
+paths:
+  /api/account:
+    get:
+      operationId: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountInfo"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Passkeys, sessions et activité
+  /api/account/confirm:
+    post:
+      operationId: confirm
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Confirmer son identité
+  /api/account/passkeys/finish:
+    post:
+      operationId: passkey-finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CeremonyResult"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Terminer l'ajout d'une passkey
+  /api/account/passkeys/start:
+    post:
+      operationId: passkey-start
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ceremony"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Commencer l'ajout d'une passkey
+  /api/account/passkeys/{id}:
+    delete:
+      operationId: passkey-delete
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 1400
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Supprimer une passkey
+  /api/account/password:
+    post:
+      operationId: password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPassword"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Changer le mot de passe
+  /api/account/sessions/{id}:
+    delete:
+      operationId: session-delete
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 1400
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Fermer une session
+  /api/health:
+    get:
+      operationId: health
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Nexora répond
+  /api/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+        required: true
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Se connecter par mot de passe et code
+  /api/login/passkey/finish:
+    post:
+      operationId: login-passkey-finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CeremonyResult"
+        required: true
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Terminer une connexion par passkey
+  /api/login/passkey/start:
+    post:
+      operationId: login-passkey-start
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ceremony"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Commencer une connexion par passkey
+  /api/logout:
+    post:
+      operationId: logout
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Se déconnecter
+  /api/metrics:
+    get:
+      operationId: metrics
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Metrics"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Dernières mesures
+  /api/services/{id}/history:
+    get:
+      operationId: service-history
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Point"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Mesures des 15 dernières minutes
+  /api/session:
+    get:
+      operationId: session
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionInfo"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: État de la connexion
+  /api/setup/finish:
+    post:
+      operationId: setup-finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupFinish"
+        required: true
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Terminer la création du compte
+  /api/setup/start:
+    post:
+      operationId: setup-start
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupStart"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Commencer la création du compte
+  /api/view:
+    get:
+      operationId: view
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/View"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Dernier état connu de l'infrastructure
