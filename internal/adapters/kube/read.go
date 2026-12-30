@@ -14,7 +14,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/LeoMa33/nexora/internal/core"
@@ -112,7 +111,7 @@ func (s *session) read(ctx context.Context) (result, error) {
 		func() (err error) { in.configs, err = core1.ConfigMaps(all).List(ctx, any); return },
 		func() (err error) {
 			// Les noms seulement : la valeur d'un secret n'est jamais demandée.
-			in.secrets, err = s.meta.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).List(ctx, any)
+			in.secrets, err = s.meta.Resource(secretKind).List(ctx, any)
 			return
 		},
 		func() (err error) { in.deploys, err = apps.Deployments(all).List(ctx, any); return },
@@ -154,7 +153,9 @@ func assemble(in raw, now time.Time) result {
 	for _, c := range in.configs.Items {
 		configs[place(c.Namespace, c.Name)] = c.Data
 		if !system(c.Namespace) && c.Name != "kube-root-ca.crt" {
-			k.Configs = append(k.Configs, sealed(c.ObjectMeta))
+			x := sealed(c.ObjectMeta)
+			x.Keys = sortedKeys(c.Data)
+			k.Configs = append(k.Configs, x)
 		}
 	}
 	for _, s := range in.secrets.Items {
@@ -162,7 +163,9 @@ func assemble(in raw, now time.Time) result {
 		if system(s.Namespace) || s.Annotations[corev1.ServiceAccountNameKey] != "" || s.Labels["owner"] == "helm" {
 			continue
 		}
-		k.Secrets = append(k.Secrets, sealed(s.ObjectMeta))
+		x := sealed(s.ObjectMeta)
+		x.Keys = keysOf(s.ManagedFields)
+		k.Secrets = append(k.Secrets, x)
 	}
 	for _, c := range in.claims.Items {
 		if !system(c.Namespace) {
@@ -229,6 +232,17 @@ func assemble(in raw, now time.Time) result {
 		svc.Env, src.Env = envOf(l, configs)
 		k.Services = append(k.Services, svc)
 		sources = append(sources, src)
+	}
+	first := map[string]time.Time{} // démarrage du plus ancien pod de chaque service
+	for _, l := range loads {
+		for _, p := range pods[l.uid] {
+			if at := started(p); !at.IsZero() && p.DeletionTimestamp == nil && (first[l.id()].IsZero() || at.Before(first[l.id()])) {
+				first[l.id()] = at
+			}
+		}
+	}
+	for i, x := range k.Secrets {
+		k.Secrets[i].Outdated = outdated(x.UpdatedAt, x.Name, k.Services, first)
 	}
 	k.Passages = passages(in.services.Items)
 	for _, p := range k.Passages {
@@ -398,7 +412,7 @@ func envOf(l load, configs map[string]map[string]string) (shown []core.EnvVar, f
 		case v.ConfigMapKeyRef != nil:
 			put(e.Name, configs[place(l.ns, v.ConfigMapKeyRef.Name)][v.ConfigMapKeyRef.Key])
 		case v.SecretKeyRef != nil:
-			shown = append(shown, core.EnvVar{Name: e.Name, Hidden: true})
+			shown = append(shown, core.EnvVar{Name: e.Name, Hidden: true, From: origin(e)})
 		case v.FieldRef != nil:
 			shown = append(shown, core.EnvVar{Name: e.Name, Value: "(" + v.FieldRef.FieldPath + ")"})
 		default:

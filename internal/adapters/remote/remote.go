@@ -72,7 +72,12 @@ func (c *Client) get(ctx context.Context, path string, q url.Values) (*http.Resp
 }
 
 func (c *Client) call(ctx context.Context, method, path string, q url.Values, body io.Reader) (*http.Response, error) {
-	u := url.URL{Scheme: "https", Host: c.addr, Path: path, RawQuery: q.Encode()}
+	// path est déjà échappé : le nom d'un volume Kubernetes contient un « / ».
+	plain, err := url.PathUnescape(path)
+	if err != nil {
+		return nil, err
+	}
+	u := url.URL{Scheme: "https", Host: c.addr, Path: plain, RawPath: path, RawQuery: q.Encode()}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
 		return nil, err
@@ -124,8 +129,8 @@ func (c *Client) Report(ctx context.Context) (core.NodeReport, error) {
 	return fetch[core.NodeReport](ctx, c, "/v1/report")
 }
 
-func (c *Client) ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (core.SecretChange, error) {
-	return c.secret(ctx, id, "replace", core.SecretOrder{Value: value, Services: services})
+func (c *Client) ReplaceSecret(ctx context.Context, id, key string, value []byte, services []string) (core.SecretChange, error) {
+	return c.secret(ctx, id, "replace", core.SecretOrder{Key: key, Value: value, Services: services})
 }
 
 func (c *Client) ApplySecret(ctx context.Context, id string, services []string) (core.SecretChange, error) {

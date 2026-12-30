@@ -11,17 +11,21 @@ import {
   type File,
   type Form,
   fullName,
+  inKube,
   joinCommand,
+  moveForm,
   parseEnv,
   type Row,
+  reachable,
   row,
+  sourceOf,
   splitCommand,
   splitImage,
   toDraft,
   toForm,
 } from '../lib/draft'
 import { plural } from '../lib/format'
-import { isOwn, published } from '../lib/infra'
+import { isKube, isOwn, published, spaceOf } from '../lib/infra'
 import { Combo } from '../ui/Combo'
 import { Icon } from '../ui/Icon'
 import { Dialog, Failure, Field, Page, ServiceLogo } from '../ui/parts'
@@ -31,7 +35,7 @@ const route = getRouteApi('/app/service')
 
 /** Crée un service, ou modifie celui de l'adresse. */
 export function Editor() {
-  const { id, stack } = route.useSearch()
+  const { id, stack, kube } = route.useSearch()
   const view = useLive((s) => s.view)
   const current = useQuery({
     queryKey: ['draft', id],
@@ -47,16 +51,23 @@ export function Editor() {
         <Failure>{current.isError && messageOf(current.error)}</Failure>
       </Page>
     )
-  return <Sheet key={id ?? 'nouveau'} view={view} id={id} start={current.data ?? emptyDraft(stack)} />
+  // Kubernetes est proposé d'abord, dès qu'un cluster est relié. Le choix reste ouvert.
+  const linked = view.orchestrators.some((o) => o.kind === 'kubernetes')
+  const first =
+    linked && (kube || !stack)
+      ? { ...toDraft(moveForm(toForm(emptyDraft()), 'kubernetes')), stack: stack ?? '' }
+      : emptyDraft(stack)
+  return <Sheet key={id ?? 'nouveau'} view={view} id={id} start={current.data ?? first} choice={linked && !id} />
 }
 
-function Sheet({ view, id, start }: { view: View; id?: string; start: Draft }) {
+function Sheet({ view, id, start, choice }: { view: View; id?: string; start: Draft; choice: boolean }) {
   const navigate = useNavigate()
   const [form, setForm] = useState<Form>(() => toForm(start))
   const [review, setReview] = useState(false)
   const set = (part: Partial<Form>) => setForm((f) => ({ ...f, ...part }))
   const draft = toDraft(form)
   const networkName = (n: string) => view.networks.find((x) => x.id === n)?.name ?? n
+  const kube = inKube(draft)
   const changes = changesOf(id ? start : emptyDraft(), draft, networkName)
   const name = fullName(draft)
   const title = id ? `Modifier ${name}` : 'Créer un service'
@@ -75,31 +86,63 @@ function Sheet({ view, id, start }: { view: View; id?: string; start: Draft }) {
           intro={
             id
               ? 'Rien n’est appliqué avant votre confirmation. Les réglages que Nexora n’affiche pas sont gardés.'
-              : 'Le service sera créé dans Docker Swarm. Rien n’est appliqué avant votre confirmation.'
+              : `Le service sera créé dans ${kube ? 'Kubernetes' : 'Docker Swarm'}. Rien n’est appliqué avant votre confirmation.`
           }
         >
+          {choice && (
+            <fieldset className="checks ways where">
+              <legend>Où le lancer</legend>
+              {(
+                [
+                  ['kubernetes', 'Kubernetes', 'Mises à jour sans coupure, retour aux versions précédentes'],
+                  ['swarm', 'Docker Swarm', 'À côté de vos services Swarm, sur leurs réseaux'],
+                ] as const
+              ).map(([kind, title, text]) => (
+                <label key={kind} className="check">
+                  <input
+                    type="radio"
+                    name="ou"
+                    checked={kube === (kind === 'kubernetes')}
+                    onChange={() => setForm((f) => moveForm(f, kind))}
+                  />
+                  <span>
+                    {title}
+                    <small className="mute">{text}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <Identity view={view} form={form} set={set} fixed={!!id} />
           <Ports form={form} set={set} view={view} own={id} />
-          <Variables form={form} set={set} />
+          <Variables form={form} set={set} view={view} />
           <Volumes form={form} set={set} view={view} />
-          <Networks form={form} set={set} view={view} />
+          {!kube && <Networks form={form} set={set} view={view} />}
           <Files
             title="Secrets"
             intro="Un secret arrive dans un fichier que l’application lit. Sa valeur ne peut plus être relue ensuite."
             add="Ajouter un secret"
             rows={form.secrets}
             onChange={(secrets) => set({ secrets })}
-            known={view.secrets.filter((x) => !isOwn(x)).map((x) => x.name)}
+            known={reachable(
+              view.secrets.filter((x) => !isOwn(x)),
+              draft,
+            )}
+            kube={kube}
             path={(n) => `/run/secrets/${n}`}
             masked
           />
           <Files
             title="Fichiers de configuration"
-            intro="Un fichier posé dans le conteneur, lisible dans Docker. N’y mettez pas de mot de passe."
+            intro={`Un fichier posé dans le conteneur, lisible dans ${kube ? 'Kubernetes' : 'Docker'}. N’y mettez pas de mot de passe.`}
             add="Ajouter un fichier"
             rows={form.configs}
             onChange={(configs) => set({ configs })}
-            known={view.configs.filter((x) => !isOwn(x)).map((x) => x.name)}
+            known={reachable(
+              view.configs.filter((x) => !isOwn(x)),
+              draft,
+            )}
+            kube={kube}
             path={(n) => `/etc/${n}`}
           />
           <Running form={form} set={set} start={start} />
@@ -149,6 +192,11 @@ export function Review({
   onDone: (id: string) => void
 }) {
   const name = fullName(draft)
+  const kube = inKube(draft)
+  const spaces =
+    useLive((s) => s.view)
+      ?.services.filter(isKube)
+      .map(spaceOf) ?? []
   const run = useSensitive({
     action: async () => {
       if (id) {
@@ -221,7 +269,21 @@ export function Review({
           </p>
         </>
       )}
-      {id && !draft.file && (
+      {id && kube && (
+        <p className="mute">
+          {changes.every((c) => c.label === 'Répliques')
+            ? 'Kubernetes change le nombre de copies sans relancer les autres.'
+            : changes.every((c) => c.label.startsWith('Port'))
+              ? 'Seule l’adresse du service change. Il n’est pas relancé.'
+              : draft.startFirst
+                ? 'Kubernetes démarre la nouvelle copie, attend qu’elle réponde, puis arrête l’ancienne. Si elle ne démarre pas, l’ancienne reste en service.'
+                : 'Kubernetes arrête l’ancienne copie avant de lancer la nouvelle : le service sera coupé quelques secondes.'}
+        </p>
+      )}
+      {!id && kube && draft.stack && !spaces.includes(draft.stack) && (
+        <p className="mute">L’espace de noms {draft.stack} sera créé.</p>
+      )}
+      {id && !kube && !draft.file && (
         <p className="mute">
           {changes.every((c) => c.label === 'Répliques')
             ? 'Swarm change le nombre de copies sans relancer les autres.'
@@ -311,7 +373,18 @@ export function VersionPicker({ form, set }: Part) {
 
 function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolean }) {
   const { repo } = splitImage(form.image)
-  const stacks = [...new Set(view.services.filter((s) => s.orchestrator === 'swarm' && !isOwn(s)).map((s) => s.stack))]
+  const kube = inKube(form)
+  const stacks = [
+    ...new Set(
+      view.services
+        .filter((s) => s.orchestrator === (kube ? 'kubernetes' : 'swarm') && !isOwn(s))
+        .map((s) => (kube ? spaceOf(s) : s.stack)),
+    ),
+  ]
+  // Kubernetes n'accepte que des minuscules, des chiffres et des tirets.
+  const named = kube
+    ? { pattern: '[a-z]([a-z0-9\\-]*[a-z0-9])?', title: 'Minuscules, chiffres et tirets' }
+    : { pattern: '[a-zA-Z0-9]([a-zA-Z0-9_\\-]*[a-zA-Z0-9])?', title: 'Lettres sans accent, chiffres et tirets' }
   const images = [...new Set(view.services.filter((s) => !isOwn(s)).map((s) => splitImage(s.image).repo))].sort()
   const preview = { image: form.image, shortName: form.name || repo.split('/').at(-1) || '?' } as Service
   return (
@@ -344,23 +417,22 @@ function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolea
             label="Nom"
             required
             maxLength={63}
-            pattern="[a-zA-Z0-9]([a-zA-Z0-9_\-]*[a-zA-Z0-9])?"
-            title="Lettres sans accent, chiffres et tirets"
+            {...named}
             value={form.name}
             onChange={(e) => set({ name: e.target.value })}
-            hint={form.stack && form.name ? `Nom complet : ${fullName(form)}` : undefined}
+            hint={(form.stack || kube) && form.name ? `Nom complet : ${fullName(form)}` : undefined}
           />
           <Combo
-            label="Stack (facultatif)"
+            label={kube ? 'Espace de noms' : 'Stack (facultatif)'}
             maxLength={40}
-            pattern="[a-zA-Z0-9]([a-zA-Z0-9_\-]*[a-zA-Z0-9])?"
-            title="Lettres sans accent, chiffres et tirets"
+            placeholder={kube ? 'default' : undefined}
+            {...named}
             value={form.stack}
             options={stacks.filter(Boolean).sort()}
             hint={
               form.stack && !stacks.includes(form.stack)
-                ? 'Nouvelle stack, créée avec ce service'
-                : 'Choisissez une stack, ou écrivez un nouveau nom'
+                ? `${kube ? 'Nouvel espace, créé' : 'Nouvelle stack, créée'} avec ce service`
+                : `Choisissez ${kube ? 'un espace' : 'une stack'}, ou écrivez un nouveau nom`
             }
             onChange={(stack) => set({ stack })}
           />
@@ -381,7 +453,7 @@ function Identity({ view, form, set, fixed }: Part & { view: View; fixed: boolea
               ]}
             />
           )}
-          {form.mode === 'replicated' && (
+          {(form.mode === 'replicated' || form.mode === 'stateful') && (
             <Field
               label="Répliques"
               type="number"
@@ -436,26 +508,44 @@ function edit<T>(rows: Row<T>[], k: number, part?: Partial<T>): Row<T>[] {
 }
 
 export function Ports({ form, set, view, own }: Part & { view: View; own?: string }) {
+  const kube = inKube(form)
+  const mode = form.ports[0]?.mode ?? 'cluster'
   const change = (k: number, p?: Partial<Form['ports'][number]>) => set({ ports: edit(form.ports, k, p) })
   const taken = (n: number, protocol: string) =>
     n > 0 &&
     view.services.find((s) => s.id !== own && published(s).some((p) => p.published === n && p.protocol === protocol))
   return (
     <Block
-      title="Ports ouverts"
-      intro="Un port ouvert est joignable depuis Internet. Entre services, un réseau commun suffit."
+      title={kube ? 'Ports' : 'Ports ouverts'}
+      intro={
+        kube
+          ? 'Les ports où l’application écoute. Kubernetes leur donne une adresse fixe, que NPM peut aussi joindre.'
+          : 'Un port ouvert est joignable depuis Internet. Entre services, un réseau commun suffit.'
+      }
     >
+      {kube && form.ports.length > 0 && (
+        <Choice
+          label="Joignables depuis"
+          value={mode}
+          onChange={(v) => set({ ports: form.ports.map((p) => ({ ...p, published: 0, mode: v as 'cluster' })) })}
+          options={[
+            ['cluster', 'Ce serveur seulement : Kubernetes, NPM et vos autres services'],
+            ['node', 'Internet, sur un port entre 30000 et 32767'],
+            ['balancer', 'Internet, sur le port de votre choix'],
+          ]}
+        />
+      )}
       {form.ports.map((p) => {
-        const other = taken(p.published, p.protocol)
+        const other = mode === 'cluster' && kube ? undefined : taken(p.published || (kube ? p.target : 0), p.protocol)
         return (
           <div key={p.k} className="line ports">
             <Field
-              label="Port du serveur"
+              label={kube && mode === 'cluster' ? 'Port de l’adresse' : 'Port du serveur'}
               type="number"
-              min={0}
-              max={65535}
+              min={kube && mode === 'node' ? 30000 : 0}
+              max={kube && mode === 'node' ? 32767 : 65535}
               value={p.published || ''}
-              placeholder="au choix"
+              placeholder={kube && mode !== 'node' ? 'le même' : 'au choix'}
               onChange={(e) => change(p.k, { published: Number(e.target.value) })}
             />
             <Field
@@ -480,7 +570,7 @@ export function Ports({ form, set, view, own }: Part & { view: View; own?: strin
             <Drop label="Retirer ce port" onClick={() => change(p.k)} />
             {other && (
               <p className="bad">
-                {other.name} utilise déjà le port {p.published}.
+                {other.name} utilise déjà le port {p.published || p.target}.
               </p>
             )}
           </div>
@@ -490,16 +580,27 @@ export function Ports({ form, set, view, own }: Part & { view: View; own?: strin
         type="button"
         className="btn small"
         onClick={() =>
-          set({ ports: [...form.ports, row({ target: 0, published: 0, protocol: 'tcp', mode: 'ingress' })] })
+          set({
+            ports: [
+              ...form.ports,
+              row({ target: 0, published: 0, protocol: 'tcp', mode: kube ? (mode as 'cluster') : 'ingress' }),
+            ],
+          })
         }
       >
-        Ouvrir un port
+        {kube ? 'Ajouter un port' : 'Ouvrir un port'}
       </button>
     </Block>
   )
 }
 
-export function Variables({ form, set }: Part) {
+export function Variables({ form, set, view }: Part & { view: View }) {
+  const kube = inKube(form)
+  // Un secret à créer avec le service peut déjà servir à ses variables.
+  const entries = [
+    ...reachable(view.secrets, form).flatMap((x) => (x.keys ?? []).map((k) => `${x.name}/${k}`)),
+    ...form.secrets.filter((x) => x.value && x.name).map((x) => `${x.name}/${x.key || x.path.split('/').at(-1)}`),
+  ]
   const change = (k: number, p?: Partial<Form['env'][number]>) => set({ env: edit(form.env, k, p) })
   const paste = (k: number) => (e: React.ClipboardEvent) => {
     const found = parseEnv(e.clipboardData.getData('text'))
@@ -526,11 +627,25 @@ export function Variables({ form, set }: Part) {
           />
           {e.hidden ? (
             <span className="kept">
-              <span className="mute">Valeur masquée, gardée telle quelle</span>
-              <button type="button" className="link" onClick={() => change(e.k, { hidden: false, value: '' })}>
+              <span className="mute">{e.from ? sourceOf(e.from) : 'Valeur masquée, gardée telle quelle'}</span>
+              <button
+                type="button"
+                className="link"
+                onClick={() => change(e.k, { hidden: false, value: '', from: undefined })}
+              >
                 Remplacer
               </button>
             </span>
+          ) : e.from !== undefined ? (
+            <Combo
+              label="Secret et entrée"
+              hidden
+              required
+              placeholder="Choisir un secret et son entrée"
+              value={e.from.replace(/^secret:/, '')}
+              options={entries}
+              onChange={(v) => change(e.k, { from: `secret:${v}` })}
+            />
           ) : (
             <input
               aria-label={`Valeur de ${e.name || 'la variable'}`}
@@ -552,17 +667,31 @@ export function Variables({ form, set }: Part) {
       >
         Ajouter une variable
       </button>
+      {kube && entries.length > 0 && (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => set({ env: [...form.env, row({ name: '', value: '', hidden: false, from: 'secret:' })] })}
+        >
+          Ajouter depuis un secret
+        </button>
+      )}
     </Block>
   )
 }
 
 export function Volumes({ form, set, view }: Part & { view: View }) {
   const change = (k: number, p?: Partial<Form['mounts'][number]>) => set({ mounts: edit(form.mounts, k, p) })
-  const known = [...new Set(view.volumes.map((v) => v.name))].filter(
+  const kube = inKube(form)
+  const known = [...new Set(reachable(view.volumes, form).map((v) => v.name))].filter(
     (n) => !/^[0-9a-f]{64}$/.test(n) && !isOwn({ name: n, stack: '' }),
   )
   const add = (type: string) =>
-    set({ mounts: [...form.mounts, row({ type, source: '', target: '', readOnly: false })] })
+    set({
+      mounts: [...form.mounts, row({ type, source: '', target: '', readOnly: false })],
+      // Un nouveau service avec des données n'a pas deux versions à la fois.
+      startFirst: kube && !form.version ? false : form.startFirst,
+    })
   const labels: Record<string, string> = { volume: 'Volume', bind: 'Dossier du serveur', tmpfs: 'Mémoire' }
   return (
     <Block title="Volumes" intro="Ce qui n’est pas dans un volume disparaît à chaque relance.">
@@ -573,8 +702,12 @@ export function Volumes({ form, set, view }: Part & { view: View }) {
               label="Volume"
               value={m.source}
               options={known}
-              hint={m.source && !known.includes(m.source) ? 'Nouveau volume' : undefined}
-              onChange={(source) => change(m.k, { source })}
+              hint={m.source && form.mode !== 'stateful' && !known.includes(m.source) ? 'Nouveau volume' : undefined}
+              onChange={(source) =>
+                change(m.k, {
+                  source: kube && !known.includes(source) ? source.toLowerCase().replace(/[^a-z0-9.-]/g, '-') : source,
+                })
+              }
             />
           ) : (
             <Field
@@ -685,7 +818,8 @@ function Files({
   add,
   rows,
   onChange,
-  known,
+  known: list,
+  kube,
   path,
   masked,
 }: {
@@ -694,11 +828,13 @@ function Files({
   add: string
   rows: Row<File>[]
   onChange: (rows: Row<File>[]) => void
-  known: string[]
+  known: { name: string; keys?: string[] | null }[]
+  kube: boolean
   path: (name: string) => string
   masked?: boolean
 }) {
   const change = (k: number, p?: Partial<File>) => onChange(edit(rows, k, p))
+  const known = list.map((x) => x.name)
   return (
     <Block title={title} intro={intro}>
       {rows.map((f) => {
@@ -712,17 +848,29 @@ function Files({
               value={f.name}
               options={known}
               hint={fresh ? 'Nouveau, créé avec le service' : undefined}
-              onChange={(name) =>
+              onChange={(typed) => {
+                const name = kube && !known.includes(typed) ? typed.toLowerCase().replace(/[^a-z0-9.-]/g, '-') : typed
+                const keys = list.find((x) => x.name === name)?.keys ?? []
                 // Le chemin suit le nom tant qu'il n'a pas été changé.
                 change(f.k, {
                   name,
                   path: !f.path || f.path === path(f.name) ? path(name) : f.path,
                   value: known.includes(name) ? undefined : f.value,
+                  key: keys.length === 1 ? keys[0] : undefined,
                 })
-              }
+              }}
             />
+            {kube && !fresh && f.name && (
+              <Combo
+                label="Entrée"
+                placeholder="toutes, dans un dossier"
+                value={f.key ?? ''}
+                options={list.find((x) => x.name === f.name)?.keys ?? []}
+                onChange={(key) => change(f.k, { key: key || undefined })}
+              />
+            )}
             <Field
-              label="Chemin dans le conteneur"
+              label={kube && !fresh && !f.key ? 'Dossier dans le conteneur' : 'Chemin dans le conteneur'}
               required
               value={f.path}
               onChange={(e) => change(f.k, { path: e.target.value })}
@@ -799,18 +947,26 @@ export function Running({ form, set, start }: Part & { start: Draft }) {
       )}
       {!form.file && (
         <>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.autoRollback}
-              onChange={(e) => set({ autoRollback: e.target.checked })}
-            />
-            Revenir seul à la version précédente si une mise à jour échoue
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={form.startFirst} onChange={(e) => set({ startFirst: e.target.checked })} />
-            Démarrer la nouvelle version avant d’arrêter l’ancienne
-          </label>
+          {!inKube(form) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.autoRollback}
+                onChange={(e) => set({ autoRollback: e.target.checked })}
+              />
+              Revenir seul à la version précédente si une mise à jour échoue
+            </label>
+          )}
+          {!(inKube(form) && form.mode !== 'replicated') && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.startFirst}
+                onChange={(e) => set({ startFirst: e.target.checked })}
+              />
+              Démarrer la nouvelle version avant d’arrêter l’ancienne
+            </label>
+          )}
         </>
       )}
     </Block>

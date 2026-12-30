@@ -39,6 +39,8 @@ func (s *Server) infraRoutes(api huma.API) {
 
 // NewSecret porte la nouvelle valeur d'un secret et les services à relancer.
 type NewSecret struct {
+	// Key est l'entrée à remplacer, dans un secret Kubernetes.
+	Key      string   `json:"key,omitempty" maxLength:"253"`
 	Value    string   `json:"value" minLength:"1" maxLength:"512000"`
 	Services []string `json:"services" maxItems:"500"`
 }
@@ -60,7 +62,7 @@ func (s *Server) secretRoutes(api huma.API) {
 	replace.MaxBodyBytes = maxSecretBody
 	huma.Register(api, replace, func(ctx context.Context, in *replaceIn) (*body[core.SecretChange], error) {
 		return s.changeSecret(ctx, in.ID, "Secret modifié", func() (core.SecretChange, error) {
-			return s.State.ReplaceSecret(ctx, in.ID, []byte(in.Body.Value), in.Body.Services)
+			return s.State.ReplaceSecret(ctx, in.ID, in.Body.Key, []byte(in.Body.Value), in.Body.Services)
 		})
 	})
 	huma.Register(api, route("secret-apply", "POST", "/api/secrets/{id}/apply", "Relancer des services avec la dernière valeur d'un secret"),

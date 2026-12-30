@@ -4,6 +4,7 @@ import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, dateTime, percent, plural } from '../lib/format'
 import {
+  isKube,
   isOwn,
   type Network,
   NO_STACK,
@@ -114,7 +115,7 @@ export function Services() {
                 <span className="mute">protégé</span>
               ) : (
                 <span className="acts">
-                  {s.orchestrator === 'swarm' && (
+                  {(s.orchestrator === 'swarm' || (isKube(s) && !/pod|job/.test(s.mode))) && (
                     <Link to="/service" search={{ id: s.id }} className="btn small" aria-label={`Modifier ${s.name}`}>
                       Modifier
                     </Link>
@@ -251,6 +252,11 @@ export function Stacks() {
                   <button type="button" className="btn small caution" onClick={() => setRestoring(lost)}>
                     Remettre les réglages Nexora
                   </button>
+                )}
+                {kube && (
+                  <Link to="/service" search={{ stack: s.name, kube: true }} className="btn small">
+                    Ajouter un service
+                  </Link>
                 )}
                 {s.name !== 'nexora' && s.kind === 'swarm' && (
                   <>

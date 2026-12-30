@@ -481,6 +481,7 @@ components:
             - global
             - replicated-job
             - global-job
+            - stateful
           type: string
         mounts:
           items:
@@ -497,6 +498,12 @@ components:
           type: array
         newNetwork:
           maxLength: 63
+          type: string
+        orchestrator:
+          enum:
+            - swarm
+            - compose
+            - kubernetes
           type: string
         ports:
           items:
@@ -548,6 +555,9 @@ components:
     DraftFile:
       additionalProperties: false
       properties:
+        key:
+          maxLength: 253
+          type: string
         name:
           maxLength: 64
           minLength: 1
@@ -570,6 +580,9 @@ components:
           enum:
             - ingress
             - host
+            - cluster
+            - node
+            - balancer
           type: string
         protocol:
           enum:
@@ -622,6 +635,8 @@ components:
     EnvVar:
       additionalProperties: false
       properties:
+        from:
+          type: string
         hidden:
           type: boolean
         name:
@@ -1409,6 +1424,9 @@ components:
       properties:
         readOnly:
           type: boolean
+        size:
+          format: int64
+          type: integer
         source:
           type: string
         target:
@@ -1540,6 +1558,9 @@ components:
     NewSecret:
       additionalProperties: false
       properties:
+        key:
+          maxLength: 253
+          type: string
         services:
           items:
             type: string
@@ -2154,6 +2175,10 @@ components:
           type: string
         id:
           type: string
+        keys:
+          items:
+            type: string
+          type: array
         kube:
           type: boolean
         name:
@@ -2197,6 +2222,11 @@ components:
     SecretCreate:
       additionalProperties: false
       properties:
+        key:
+          maxLength: 253
+          type: string
+        kube:
+          type: boolean
         name:
           maxLength: 64
           minLength: 1

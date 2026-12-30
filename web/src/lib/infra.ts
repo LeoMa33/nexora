@@ -82,7 +82,7 @@ export const isProxy = (s: Service) =>
 export type Impact = 'none' | 'smooth' | 'brief' | 'cut'
 /** Ce que la relance d'un service provoque, avec l'accord éventuel sur son volume. */
 export const impactOf = (s: Service, overlap: string[] = []): Impact =>
-  s.orchestrator !== 'swarm' || s.running === 0
+  s.orchestrator === 'compose' || s.running === 0
     ? 'none'
     : s.relaunch.mode === 'cut' && s.relaunch.optional && overlap.includes(s.id)
       ? 'brief'

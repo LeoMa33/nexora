@@ -1,7 +1,9 @@
 package state
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 
@@ -165,4 +167,50 @@ func moved(a, b *core.Kube) bool {
 	x, y := *a, *b
 	x.SeenAt = y.SeenAt
 	return !reflect.DeepEqual(x, y)
+}
+
+// home rend l'agent qui crée des services pour cet orchestrateur.
+func (s *Store) home(kind core.Kind) (*peer, error) {
+	if kind != core.KindKubernetes {
+		return s.leader()
+	}
+	p, err := s.gated()
+	if err != nil {
+		return nil, err
+	}
+	if k, _ := s.Kube(); k == nil || !k.Linked {
+		return nil, core.Refusal("Aucun cluster Kubernetes n'est relié à Nexora.")
+	}
+	return p, nil
+}
+
+// keeper rend l'agent qui tient un secret.
+func (s *Store) keeper(id string) (*peer, error) {
+	kind := core.KindSwarm
+	if slices.ContainsFunc(s.View().Secrets, func(x core.Sealed) bool { return x.ID == id && x.Kube }) {
+		kind = core.KindKubernetes
+	}
+	return s.home(kind)
+}
+
+// openable refuse un port public que Kubernetes ne pourrait pas ouvrir : le
+// service attendrait sans fin.
+func (s *Store) openable(ctx context.Context, d core.Draft) error {
+	if d.Orchestrator != core.KindKubernetes || len(d.Ports) == 0 || d.Ports[0].Mode != "balancer" {
+		return nil
+	}
+	site, err := s.KubeSite(ctx)
+	if err != nil {
+		return err
+	}
+	if site.Ours && !site.Public.Balancer {
+		return core.Refusal("Kubernetes n'a pas le droit d'ouvrir des ports publics. Activez-les d'abord dans Orchestrateurs, « Ports publics ».")
+	}
+	for _, p := range d.Ports {
+		port := cmp.Or(p.Published, p.Target)
+		if name := holder(s.View(), port); name != "" {
+			return core.Refusal(fmt.Sprintf("Le port %d est déjà pris par %s.", port, name))
+		}
+	}
+	return nil
 }

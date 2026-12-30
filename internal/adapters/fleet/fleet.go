@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"strings"
 
 	"github.com/LeoMa33/nexora/internal/adapters/kube"
 	"github.com/LeoMa33/nexora/internal/adapters/swarm"
@@ -50,6 +51,56 @@ func (f *Fleet) RunService(ctx context.Context, id string, o core.ServiceOrder) 
 		return f.kube.RunService(ctx, id, o)
 	}
 	return f.Reader.RunService(ctx, id, o)
+}
+
+func (f *Fleet) Draft(ctx context.Context, id string) (core.Draft, error) {
+	if f.kube.Has(id) {
+		return f.kube.Draft(ctx, id)
+	}
+	return f.Reader.Draft(ctx, id)
+}
+
+func (f *Fleet) CreateService(ctx context.Context, o core.DraftOrder) (core.Created, error) {
+	if o.Draft.Orchestrator == core.KindKubernetes {
+		return f.kube.CreateService(ctx, o)
+	}
+	return f.Reader.CreateService(ctx, o)
+}
+
+func (f *Fleet) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {
+	if f.kube.Has(id) {
+		return f.kube.UpdateService(ctx, id, o)
+	}
+	return f.Reader.UpdateService(ctx, id, o)
+}
+
+func (f *Fleet) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {
+	if o.Kube {
+		return f.kube.CreateSecret(ctx, o)
+	}
+	return f.Reader.CreateSecret(ctx, o)
+}
+
+func (f *Fleet) ReplaceSecret(ctx context.Context, id, key string, value []byte, services []string) (core.SecretChange, error) {
+	if f.kube.HasSecret(id) {
+		return f.kube.ReplaceSecret(ctx, id, key, value, services)
+	}
+	return f.Reader.ReplaceSecret(ctx, id, key, value, services)
+}
+
+func (f *Fleet) ApplySecret(ctx context.Context, id string, services []string) (core.SecretChange, error) {
+	if f.kube.HasSecret(id) {
+		return f.kube.ApplySecret(ctx, id, services)
+	}
+	return f.Reader.ApplySecret(ctx, id, services)
+}
+
+// DropVolume : seul un volume de Kubernetes a un « / » dans son nom.
+func (f *Fleet) DropVolume(ctx context.Context, name string) error {
+	if strings.Contains(name, "/") {
+		return f.kube.DropVolume(ctx, name)
+	}
+	return f.Reader.DropVolume(ctx, name)
 }
 
 func (f *Fleet) LinkKube(ctx context.Context, a core.KubeAccess) error {

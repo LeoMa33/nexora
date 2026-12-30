@@ -4,7 +4,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { api, messageOf, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { useChooseLogo, useLogos } from '../lib/chosen'
-import { adviceFor, changesOf, type Draft, type Form, splitImage, toDraft, toForm } from '../lib/draft'
+import { adviceFor, changesOf, type Draft, type Form, sourceOf, splitImage, toDraft, toForm } from '../lib/draft'
 import { ago, bytes, known, percent, plural, time } from '../lib/format'
 import {
   entryLabel,
@@ -61,7 +61,7 @@ type Part = 'acces' | 'env' | 'vol' | 'ver' | 'regl' | 'secrets' | 'nets' | 'log
  * avant l'aperçu : les modifications s'accumulent ici, d'une rubrique à l'autre.
  */
 function useEditing(s: Service, view: View) {
-  const allowed = (s.orchestrator === 'swarm' || s.orchestrator === 'compose') && !isOwn(s)
+  const allowed = !isOwn(s) && !['pod', 'replicated-job'].includes(isKube(s) ? s.mode : '')
   const draft = useQuery({
     queryKey: ['draft', s.id, s.updatedAt],
     enabled: allowed,
@@ -222,7 +222,7 @@ export function ServicePanel({
     edit.allowed && <p className="mute">Lecture des réglages.</p>
   )
   const note = form?.file
-  const scales = form?.mode === 'replicated' && !note
+  const scales = (form?.mode === 'replicated' || form?.mode === 'stateful') && !note
   // La rubrique peut être sous le bas de la fiche : l'amener à l'écran.
   const reveal = (id: Part) => {
     setOpen(id)
@@ -485,13 +485,17 @@ export function ServicePanel({
           'Variables',
           s.env.length ? String(s.env.length) : 'aucune',
           form ? (
-            <Variables form={form} set={set} />
+            <Variables form={form} set={set} view={view} />
           ) : (
             <>
               {s.env.map((e) => (
                 <p key={e.name} className="var mono">
                   <span>{e.name}</span>
-                  {e.hidden ? <em>valeur masquée</em> : <span className="mute">{e.value || 'vide'}</span>}
+                  {e.hidden ? (
+                    <em>{e.from ? sourceOf(e.from) : 'valeur masquée'}</em>
+                  ) : (
+                    <span className="mute">{e.value || 'vide'}</span>
+                  )}
                 </p>
               ))}
               {file}
@@ -652,11 +656,19 @@ export function ServicePanel({
             {start && !note && (
               <dl>
                 <dt>Placement</dt>
-                <dd>{s.constraints.join(', ') || 'au choix de Swarm'}</dd>
+                <dd>{s.constraints.join(', ') || `au choix de ${TOOLS[s.orchestrator].short}`}</dd>
                 <dt>Mise à jour</dt>
                 <dd>{start.startFirst ? 'la nouvelle copie démarre d’abord' : 'l’ancienne copie s’arrête d’abord'}</dd>
                 <dt>En cas d’échec</dt>
-                <dd>{start.autoRollback ? 'retour à la version précédente' : 'la mise à jour s’arrête'}</dd>
+                <dd>
+                  {kube
+                    ? start.startFirst
+                      ? 'l’ancienne version reste en service'
+                      : 'le service reste arrêté'
+                    : start.autoRollback
+                      ? 'retour à la version précédente'
+                      : 'la mise à jour s’arrête'}
+                </dd>
               </dl>
             )}
             {s.tasks.map((t) => (

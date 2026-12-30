@@ -1380,11 +1380,13 @@ export interface components {
             image: string;
             limits: components["schemas"]["Limits"];
             /** @enum {string} */
-            mode: "replicated" | "global" | "replicated-job" | "global-job";
+            mode: "replicated" | "global" | "replicated-job" | "global-job" | "stateful";
             mounts: components["schemas"]["Mount"][];
             name: string;
             networks: string[];
             newNetwork: string;
+            /** @enum {string} */
+            orchestrator?: "swarm" | "compose" | "kubernetes";
             ports: components["schemas"]["DraftPort"][];
             refresh: boolean;
             /** Format: int64 */
@@ -1396,13 +1398,14 @@ export interface components {
             version: number;
         };
         DraftFile: {
+            key?: string;
             name: string;
             path: string;
             value?: string;
         };
         DraftPort: {
             /** @enum {string} */
-            mode: "ingress" | "host";
+            mode: "ingress" | "host" | "cluster" | "node" | "balancer";
             /** @enum {string} */
             protocol: "tcp" | "udp" | "sctp";
             /** Format: int64 */
@@ -1421,6 +1424,7 @@ export interface components {
             username: string;
         };
         EnvVar: {
+            from?: string;
             hidden: boolean;
             name: string;
             value: string;
@@ -1710,6 +1714,8 @@ export interface components {
         };
         Mount: {
             readOnly: boolean;
+            /** Format: int64 */
+            size?: number;
             source: string;
             target: string;
             type: string;
@@ -1750,6 +1756,7 @@ export interface components {
             password: string;
         };
         NewSecret: {
+            key?: string;
             services: string[];
             value: string;
         };
@@ -1965,6 +1972,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            keys?: string[];
             kube: boolean;
             name: string;
             outdated: string[];
@@ -1978,6 +1986,8 @@ export interface components {
             relaunched: string[];
         };
         SecretCreate: {
+            key?: string;
+            kube?: boolean;
             name: string;
             stack: string;
             value: string;

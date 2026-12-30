@@ -154,7 +154,7 @@ func versionName(base string, n int) string {
 	return base[:min(len(base), maxName-len(suffix))] + suffix
 }
 
-func (r *Reader) ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (core.SecretChange, error) {
+func (r *Reader) ReplaceSecret(ctx context.Context, id, _ string, value []byte, services []string) (core.SecretChange, error) {
 	r.secrets.mu.Lock()
 	defer r.secrets.mu.Unlock()
 	f, err := r.find(ctx, id)

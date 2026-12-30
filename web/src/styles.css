@@ -2115,3 +2115,7 @@ dialog .pair {
   gap: 2px;
   overflow-wrap: anywhere;
 }
+.line.env > .combo {
+  margin: 0;
+  align-self: center;
+}

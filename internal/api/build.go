@@ -13,6 +13,8 @@ const goneService = "Ce service n'existe plus."
 
 // SecretCreate crée un secret, sans l'attacher à un service.
 type SecretCreate struct {
+	Kube  bool   `json:"kube,omitempty"`
+	Key   string `json:"key,omitempty" maxLength:"253"`
 	Name  string `json:"name" minLength:"1" maxLength:"64"`
 	Stack string `json:"stack" maxLength:"63"`
 	Value string `json:"value" minLength:"1" maxLength:"512000"`
@@ -90,7 +92,7 @@ func (s *Server) buildRoutes(api huma.API) {
 				return nil, fail(err)
 			}
 			b := in.Body
-			made, err := s.State.CreateSecret(ctx, core.SealedOrder{Name: b.Name, Stack: b.Stack, Value: []byte(b.Value)})
+			made, err := s.State.CreateSecret(ctx, core.SealedOrder{Kube: b.Kube, Key: b.Key, Name: b.Name, Stack: b.Stack, Value: []byte(b.Value)})
 			if err != nil {
 				return nil, refused(err, "Ce secret n'existe plus.", "Secret créé", b.Name)
 			}

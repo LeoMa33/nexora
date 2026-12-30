@@ -55,9 +55,10 @@ const service = createRoute({
   getParentRoute: () => app,
   path: '/service',
   component: Editor,
-  validateSearch: (s: Record<string, unknown>): { id?: string; stack?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { id?: string; stack?: string; kube?: boolean } => ({
     id: text(s.id),
     stack: text(s.stack),
+    kube: s.kube === true || undefined,
   }),
 })
 const domains = createRoute({

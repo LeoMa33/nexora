@@ -131,6 +131,8 @@ type Mount struct {
 	Source   string `json:"source"`
 	Target   string `json:"target"`
 	ReadOnly bool   `json:"readOnly"`
+	// Size est la taille demandée pour un nouveau volume Kubernetes.
+	Size int64 `json:"size,omitempty"`
 }
 
 // EnvVar décrit une variable. Value reste vide quand Hidden vaut true : la
@@ -139,6 +141,8 @@ type EnvVar struct {
 	Name   string `json:"name"`
 	Value  string `json:"value"`
 	Hidden bool   `json:"hidden"`
+	// From dit d'où Kubernetes tire la valeur, comme « secret:nom/entrée ».
+	From string `json:"from,omitempty"`
 }
 
 type FileRef struct {
@@ -208,11 +212,14 @@ type Sealed struct {
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	Kube      bool      `json:"kube"`
+	// Keys liste les entrées d'un secret Kubernetes, sans leur valeur.
+	Keys []string `json:"keys,omitempty"`
 }
 
 // SecretOrder est une demande de changement envoyée à l'agent.
 type SecretOrder struct {
 	Value    []byte   `json:"value,omitempty"`
+	Key      string   `json:"key,omitempty"`
 	Services []string `json:"services"`
 }
 

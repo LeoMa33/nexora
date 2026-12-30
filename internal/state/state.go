@@ -207,17 +207,17 @@ func (s *Store) leader() (*peer, error) {
 
 // ReplaceSecret enregistre une valeur. Elle ne fait que passer : ni le serveur
 // ni ses logs n'en gardent trace.
-func (s *Store) ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (core.SecretChange, error) {
-	m, err := s.leader()
+func (s *Store) ReplaceSecret(ctx context.Context, id, key string, value []byte, services []string) (core.SecretChange, error) {
+	m, err := s.keeper(id)
 	if err != nil {
 		return core.SecretChange{}, err
 	}
 	defer s.refreshSoon()
-	return m.ReplaceSecret(ctx, id, value, services)
+	return m.ReplaceSecret(ctx, id, key, value, services)
 }
 
 func (s *Store) ApplySecret(ctx context.Context, id string, services []string) (core.SecretChange, error) {
-	m, err := s.leader()
+	m, err := s.keeper(id)
 	if err != nil {
 		return core.SecretChange{}, err
 	}
@@ -283,6 +283,13 @@ func (s *Store) RunService(ctx context.Context, id string, o core.ServiceOrder) 
 }
 
 func (s *Store) dropVolume(ctx context.Context, v core.Volume) error {
+	if v.Kube {
+		p, err := s.gated()
+		if err != nil {
+			return err
+		}
+		return p.DropVolume(ctx, v.Name)
+	}
 	for _, p := range s.list() {
 		s.mu.Lock()
 		here := p.report != nil && p.report.NodeID == v.NodeID
@@ -328,7 +335,10 @@ func (s *Store) Draft(ctx context.Context, id string) (core.Draft, error) {
 }
 
 func (s *Store) CreateService(ctx context.Context, o core.DraftOrder) (core.Created, error) {
-	m, err := s.leader()
+	m, err := s.home(o.Draft.Orchestrator)
+	if err == nil {
+		err = s.openable(ctx, o.Draft)
+	}
 	if err != nil {
 		return core.Created{}, err
 	}
@@ -339,6 +349,9 @@ func (s *Store) CreateService(ctx context.Context, o core.DraftOrder) (core.Crea
 func (s *Store) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {
 	m, err := s.owner(id)
 	if err != nil {
+		return err
+	}
+	if err := s.openable(ctx, o.Draft); err != nil {
 		return err
 	}
 	defer s.refreshSoon()
@@ -354,7 +367,11 @@ func (s *Store) PreviewFile(ctx context.Context, id string, d core.Draft) (core.
 }
 
 func (s *Store) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {
-	m, err := s.leader()
+	kind := core.KindSwarm
+	if o.Kube {
+		kind = core.KindKubernetes
+	}
+	m, err := s.home(kind)
 	if err != nil {
 		return core.Created{}, err
 	}

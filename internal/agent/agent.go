@@ -256,7 +256,7 @@ func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, core.Refusal("La valeur d'un secret doit faire entre 1 octet et 500 Kio."))
 		return
 	}
-	v, err := a.reader.ReplaceSecret(ctx, id, in.Value, in.Services)
+	v, err := a.reader.ReplaceSecret(ctx, id, in.Key, in.Value, in.Services)
 	respond(w, v, err)
 }
 

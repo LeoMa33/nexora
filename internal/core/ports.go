@@ -25,7 +25,7 @@ func (r Refusal) Error() string { return string(r) }
 type SecretWriter interface {
 	// ReplaceSecret enregistre une nouvelle valeur, puis relance les services
 	// donnés pour qu'ils la lisent. Les autres gardent l'ancienne.
-	ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (SecretChange, error)
+	ReplaceSecret(ctx context.Context, id, key string, value []byte, services []string) (SecretChange, error)
 	// ApplySecret relance les services donnés avec la dernière valeur.
 	ApplySecret(ctx context.Context, id string, services []string) (SecretChange, error)
 }

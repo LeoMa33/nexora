@@ -1,7 +1,7 @@
 import type { Service, View } from '../api/client'
 import type { components } from '../api/schema'
 import { bytes } from './format'
-import { isDatabase, isProxy } from './infra'
+import { isDatabase, isProxy, spaceOf } from './infra'
 
 export type Draft = components['schemas']['Draft']
 export type Env = Draft['env'][number]
@@ -64,7 +64,40 @@ export const toDraft = (f: Form): Draft => ({
   configs: f.configs.map(bare).filter((x) => x.name || x.value),
 })
 
-export const fullName = (d: Pick<Draft, 'name' | 'stack'>) => (d.stack ? `${d.stack}_${d.name}` : d.name)
+export const inKube = (d: Pick<Draft, 'orchestrator'>) => d.orchestrator === 'kubernetes'
+export const fullName = (d: Pick<Draft, 'name' | 'stack' | 'orchestrator'>) =>
+  inKube(d) ? `${d.stack || 'default'}/${d.name}` : d.stack ? `${d.stack}_${d.name}` : d.name
+
+/** Un nom que Kubernetes accepte. */
+export const kubeSlug = (s: string) =>
+  s
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^[^a-z]+|-+$/g, '')
+    .slice(0, 63)
+
+/** Adapte un formulaire commencé à l'orchestrateur choisi. */
+export function moveForm(f: Form, orchestrator: 'swarm' | 'kubernetes'): Form {
+  const kube = orchestrator === 'kubernetes'
+  const slug = kube ? kubeSlug : (s: string) => s
+  const files = (list: Form['secrets']) => list.map((x) => ({ ...x, name: slug(x.name), key: undefined }))
+  return {
+    ...f,
+    orchestrator,
+    name: slug(f.name),
+    stack: '',
+    networks: [],
+    newNetwork: '',
+    autoRollback: !kube,
+    startFirst: kube && !f.mounts.some((m) => m.type === 'volume'),
+    ports: f.ports.map((p) => ({ ...p, published: 0, mode: kube ? 'cluster' : 'ingress' })),
+    mounts: f.mounts.map((m) => (m.type === 'volume' ? { ...m, source: slug(m.source) } : m)),
+    env: f.env.filter((e) => !e.from),
+    secrets: files(f.secrets),
+    configs: files(f.configs),
+  }
+}
 
 /** Sépare « registre:5000/app:1.2 » en nom et version. */
 export function splitImage(full: string): { repo: string; tag: string } {
@@ -143,11 +176,14 @@ export function adviceFor(form: Form, view: View): Advice[] {
   const out: Advice[] = []
   if (!d.image) return out
   const { tag } = splitImage(d.image)
+  const kube = inKube(d)
   const slug = (s: string) =>
-    `${fullName(d)}_${s}`
-      .toLowerCase()
-      .replace(/[^a-z0-9_.-]/g, '_')
-      .slice(0, 64)
+    kube
+      ? kubeSlug(`${d.name}-${s}`)
+      : `${fullName(d)}_${s}`
+          .toLowerCase()
+          .replace(/[^a-z0-9_.-]/g, '_')
+          .slice(0, 64)
   const database = isDatabase({ image: d.image } as Service)
   const path = dataPath(d.image)
 
@@ -212,50 +248,67 @@ export function adviceFor(form: Form, view: View): Advice[] {
     out.push({
       id: `env-${e.name}`,
       tone: 'warn',
-      title: `${e.name} est lisible par tout administrateur de Docker`,
-      text: file
-        ? 'Un secret ne peut plus être relu après sa création.'
-        : 'Si l’application sait lire cette valeur dans un fichier, utilisez plutôt un secret.',
-      fix: file
-        ? {
-            label: 'En faire un secret',
-            apply: (f) => ({
-              ...f,
-              env: f.env.map((x) => (x.k === e.k ? { ...x, name: file, value: `/run/secrets/${name}` } : x)),
-              secrets: [...f.secrets, row({ name, path: `/run/secrets/${name}`, value: e.value })],
-            }),
-          }
-        : undefined,
+      title: `${e.name} est lisible par tout administrateur ${kube ? 'du cluster' : 'de Docker'}`,
+      text: kube
+        ? 'Kubernetes peut la garder dans un secret et la donner au service sous le même nom.'
+        : file
+          ? 'Un secret ne peut plus être relu après sa création.'
+          : 'Si l’application sait lire cette valeur dans un fichier, utilisez plutôt un secret.',
+      fix:
+        kube && !d.version
+          ? {
+              label: 'En faire un secret',
+              apply: (f) => ({
+                ...f,
+                env: f.env.map((x) => (x.k === e.k ? { ...x, value: '', from: `secret:${name}/valeur` } : x)),
+                secrets: [...f.secrets, row({ name, key: 'valeur', path: `/run/secrets/${name}`, value: e.value })],
+              }),
+            }
+          : file
+            ? {
+                label: 'En faire un secret',
+                apply: (f) => ({
+                  ...f,
+                  env: f.env.map((x) => (x.k === e.k ? { ...x, name: file, value: `/run/secrets/${name}` } : x)),
+                  secrets: [...f.secrets, row({ name, path: `/run/secrets/${name}`, value: e.value })],
+                }),
+              }
+            : undefined,
     })
   }
 
-  const kept = d.env.filter((e) => e.hidden).map((e) => e.name)
+  const kept = d.env.filter((e) => e.hidden && !e.from).map((e) => e.name)
   if (kept.length > 0)
     out.push({
       id: 'env-gardees',
       tone: 'info',
-      title: `${kept.join(', ')} : valeur en clair dans Docker`,
-      text: 'Nexora la masque, mais Docker la montre à tout administrateur. Remplacez-la par un secret si l’application sait lire un fichier.',
+      title: `${kept.join(', ')} : valeur en clair dans ${kube ? 'Kubernetes' : 'Docker'}`,
+      text: 'Nexora la masque, mais tout administrateur peut la lire. Remplacez-la par un secret si l’application sait lire un fichier.',
     })
 
-  const open = d.ports.filter((p) => p.published > 0)
+  const open = d.ports.filter((p) => (kube ? p.mode !== 'cluster' : p.published > 0))
   const proxy = view.services.find(isProxy)
   const web = open.filter((p) => p.published !== 80 && p.published !== 443)
   if (database && open.length > 0)
     out.push({
       id: 'base-ouverte',
       tone: 'bad',
-      title: `Votre base sera joignable depuis Internet sur le port ${open.map((p) => p.published).join(', ')}`,
+      title: `Votre base sera joignable depuis Internet sur le port ${open.map((p) => p.published || p.target).join(', ')}`,
       text: 'Vos autres services la joignent déjà par leur réseau commun, sans port ouvert.',
-      fix: { label: 'Fermer ce port', apply: (f) => ({ ...f, ports: [] }) },
+      fix: {
+        label: kube ? 'Garder ce port dans le cluster' : 'Fermer ce port',
+        apply: (f) => ({ ...f, ports: kube ? f.ports.map((p) => ({ ...p, published: 0, mode: 'cluster' })) : [] }),
+      },
     })
   else if (web.length > 0)
     out.push({
       id: 'ports',
       tone: 'warn',
-      title: `Port ${web.map((p) => p.published).join(', ')} ouvert à tout Internet, sans chiffrement`,
+      title: `Port ${web.map((p) => p.published || p.target).join(', ')} ouvert à tout Internet, sans chiffrement`,
       text: proxy
-        ? `Pour un site, passez plutôt par ${proxy.name} : placez les deux services dans un même réseau, puis laissez ce port fermé.`
+        ? kube
+          ? `Pour un site, gardez ce port dans le cluster et publiez-le par ${proxy.name}, depuis la page Domaines.`
+          : `Pour un site, passez plutôt par ${proxy.name} : placez les deux services dans un même réseau, puis laissez ce port fermé.`
         : 'Pour un site, un reverse proxy ajoute le HTTPS et garde ce port fermé.',
     })
 
@@ -277,6 +330,7 @@ export function adviceFor(form: Form, view: View): Advice[] {
         apply: (f) => ({
           ...f,
           mounts: [...f.mounts, row({ type: 'volume', source: slug('donnees'), target: path, readOnly: false })],
+          startFirst: kube && !f.version ? false : f.startFirst,
         }),
       },
     })
@@ -296,7 +350,7 @@ export function adviceFor(form: Form, view: View): Advice[] {
       text: 'Pendant une mise à jour, la nouvelle démarre avant l’arrêt de l’ancienne.',
       fix: { label: 'Arrêter l’ancienne d’abord', apply: (f) => ({ ...f, startFirst: false }) },
     })
-  if (d.networks.length === 0 && !d.newNetwork)
+  if (!kube && d.networks.length === 0 && !d.newNetwork)
     out.push({
       id: 'reseau',
       tone: 'info',
@@ -346,8 +400,10 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
     b.ports,
     (p) => `${p.target}/${p.protocol}`,
     (p) =>
-      (p.published ? `ouvert sur ${p.published}` : 'ouvert sur un port au choix') +
-      (p.mode === 'host' ? ', sur son serveur seulement' : ''),
+      p.mode === 'cluster'
+        ? `dans le cluster${p.published && p.published !== p.target ? `, sur ${p.published}` : ''}`
+        : (p.published ? `ouvert sur ${p.published}` : 'ouvert sur un port au choix') +
+          (p.mode === 'host' ? ', sur son serveur seulement' : ''),
   )
   // Une valeur sensible n'est jamais réaffichée, même dans l'aperçu.
   many(
@@ -355,7 +411,8 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
     a.env,
     b.env,
     (e) => e.name,
-    (e) => (e.hidden ? 'masquée' : looksSecret(e) ? 'nouvelle valeur masquée' : e.value || 'vide'),
+    (e) =>
+      e.from ? sourceOf(e.from) : e.hidden ? 'masquée' : looksSecret(e) ? 'nouvelle valeur masquée' : e.value || 'vide',
   )
   many(
     'Volume',
@@ -383,8 +440,31 @@ export function changesOf(a: Draft, b: Draft, networkName: (id: string) => strin
   one('Limite de mémoire', limit(a.limits.memoryBytes), limit(b.limits.memoryBytes))
   one('Limite de processeur', cores(a.limits.cpus), cores(b.limits.cpus))
   one('Démarrer avant d’arrêter', yes(a.startFirst), yes(b.startFirst))
-  one('Retour automatique en cas d’échec', yes(a.autoRollback), yes(b.autoRollback))
+  if (!inKube(b)) one('Retour automatique en cas d’échec', yes(a.autoRollback), yes(b.autoRollback))
   return out
+}
+/** « secret:nom/entrée », en clair. */
+export const sourceOf = (from: string) => {
+  const [kind = '', rest = ''] = from.split(/:(.*)/)
+  const [name, key] = rest.split('/')
+  const where: Record<string, string> = { secret: 'secret', config: 'fichier' }
+  return where[kind]
+    ? `${where[kind]} ${name}, entrée ${key}`
+    : kind === 'champ'
+      ? `Kubernetes, ${rest}`
+      : 'donnée par Kubernetes'
+}
+
+/** Les volumes, secrets et fichiers qu'un service peut prendre, sous le nom qu'il leur donne. */
+export function reachable<T extends { name: string; kube: boolean }>(
+  list: T[],
+  d: Pick<Draft, 'orchestrator' | 'stack'>,
+): T[] {
+  if (!inKube(d)) return list.filter((x) => !x.kube)
+  const space = d.stack || 'default'
+  return list
+    .filter((x) => x.kube && spaceOf(x as unknown as Service) === space)
+    .map((x) => ({ ...x, name: x.name.slice(space.length + 1) }))
 }
 /** Une image rappelée par son empreinte reste lisible. */
 const shortImage = (x: string) => x.replace(/@sha256:(.{12}).*/, ' (exemplaire $1)')

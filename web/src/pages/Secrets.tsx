@@ -2,7 +2,8 @@ import { useId, useState } from 'react'
 import { api, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, dateTime, plural } from '../lib/format'
-import { isDatabase, isOwn } from '../lib/infra'
+import { isDatabase, isKube, isOwn, spaceOf } from '../lib/infra'
+import { Combo } from '../ui/Combo'
 import { Dialog, Field, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { StackName, Users } from './lists'
@@ -56,9 +57,7 @@ export function Secrets() {
               label: 'Action',
               width: '110px',
               cell: (x) =>
-                x.kube ? (
-                  <span className="mute">dans Kubernetes</span>
-                ) : isOwn(x) ? (
+                isOwn(x) ? (
                   <span className="mute">protégé</span>
                 ) : (
                   <button
@@ -93,17 +92,22 @@ export function Secrets() {
         />
       </section>
       {pending && <SecretDialog view={view} {...pending} onClose={() => setPending(undefined)} />}
-      {creating && <CreateSecret onClose={() => setCreating(false)} />}
+      {creating && <CreateSecret view={view} onClose={() => setCreating(false)} />}
     </Page>
   )
 }
 
-function CreateSecret({ onClose }: { onClose: () => void }) {
+function CreateSecret({ view, onClose }: { view: View; onClose: () => void }) {
   const field = useId()
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
+  const linked = view.orchestrators.some((o) => o.kind === 'kubernetes')
+  const [kube, setKube] = useState(linked)
+  const [stack, setStack] = useState('')
+  const [key, setKey] = useState('valeur')
   const run = useSensitive({
-    action: () => unwrap(api.POST('/api/secrets', { body: { name, value, stack: '' } })),
+    action: () =>
+      unwrap(api.POST('/api/secrets', { body: { name, value, kube, ...(kube ? { stack, key } : { stack: '' }) } })),
     onDone: onClose,
   })
   return (
@@ -117,16 +121,49 @@ function CreateSecret({ onClose }: { onClose: () => void }) {
         </button>
       }
     >
+      {linked && (
+        <fieldset className="checks ways">
+          <legend>Pour quels services</legend>
+          <label className="check">
+            <input type="radio" name="ou" checked={kube} onChange={() => setKube(true)} /> Kubernetes
+          </label>
+          <label className="check">
+            <input type="radio" name="ou" checked={!kube} onChange={() => setKube(false)} /> Docker Swarm
+          </label>
+        </fieldset>
+      )}
+      {kube && (
+        <Combo
+          label="Espace de noms"
+          placeholder="default"
+          hint="Seuls les services de cet espace pourront le lire"
+          value={stack}
+          options={[...new Set(view.services.filter(isKube).map(spaceOf))].sort()}
+          onChange={setStack}
+        />
+      )}
       <Field
         label="Nom"
         required
         maxLength={64}
         autoComplete="off"
-        pattern="[a-zA-Z0-9]([a-zA-Z0-9._\-]*[a-zA-Z0-9])?"
-        title="Lettres sans accent, chiffres, tirets et points"
+        pattern={kube ? '[a-z0-9]([a-z0-9.\\-]*[a-z0-9])?' : '[a-zA-Z0-9]([a-zA-Z0-9._\\-]*[a-zA-Z0-9])?'}
+        title={kube ? 'Minuscules, chiffres, tirets et points' : 'Lettres sans accent, chiffres, tirets et points'}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
+      {kube && (
+        <Field
+          label="Entrée"
+          required
+          maxLength={253}
+          pattern="[a-zA-Z0-9._\-]+"
+          title="Lettres sans accent, chiffres, tirets et points"
+          hint="Un secret de Kubernetes peut en contenir plusieurs"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+        />
+      )}
       <div className="field">
         <label htmlFor={field}>Valeur</label>
         <textarea
@@ -173,6 +210,8 @@ function SecretDialog({ view, secret, only, onClose }: Pending & { view: View; o
   const [chosen, setChosen] = useState(() => users.map((s) => s.id))
   const [value, setValue] = useState('')
   const [shown, setShown] = useState(false)
+  const keys = secret.keys ?? []
+  const [key, setKey] = useState(keys[0] ?? '')
   const [failed, setFailed] = useState<string[]>()
 
   const run = useSensitive({
@@ -180,7 +219,12 @@ function SecretDialog({ view, secret, only, onClose }: Pending & { view: View; o
       const params = { path: { id: secret.id } }
       const change = applying
         ? await unwrap(api.POST('/api/secrets/{id}/apply', { params, body: { services: chosen } }))
-        : await unwrap(api.POST('/api/secrets/{id}/replace', { params, body: { value, services: chosen } }))
+        : await unwrap(
+            api.POST('/api/secrets/{id}/replace', {
+              params,
+              body: { value, key: secret.kube ? key : undefined, services: chosen },
+            }),
+          )
       setFailed(change.failed)
       if (change.failed.length === 0) onClose()
     },
@@ -194,8 +238,8 @@ function SecretDialog({ view, secret, only, onClose }: Pending & { view: View; o
     return (
       <Dialog title="Relance incomplète" onClose={onClose} onSubmit={onClose} actions={null} cancel="Fermer">
         <p>
-          La nouvelle valeur est enregistrée, mais Swarm n’a pas pu relancer {names(failed).join(', ')}. Vous pourrez
-          réessayer depuis la liste des secrets.
+          La nouvelle valeur est enregistrée, mais {secret.kube ? 'Kubernetes' : 'Swarm'} n’a pas pu relancer{' '}
+          {names(failed).join(', ')}. Vous pourrez réessayer depuis la liste des secrets.
         </p>
       </Dialog>
     )
@@ -210,6 +254,16 @@ function SecretDialog({ view, secret, only, onClose }: Pending & { view: View; o
         </button>
       }
     >
+      {!applying && secret.kube && (
+        <Combo
+          label="Entrée"
+          required
+          value={key}
+          options={keys}
+          hint={key && !keys.includes(key) ? 'Nouvelle entrée, ajoutée au secret' : undefined}
+          onChange={setKey}
+        />
+      )}
       {!applying && (
         <div className="field">
           <label htmlFor={field}>Nouvelle valeur</label>

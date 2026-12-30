@@ -99,11 +99,12 @@ func (s *Store) kubeDoor(ctx context.Context, from, to string, port int) (core.K
 	return p.AddDoor(ctx, core.DoorOrder{Service: to, Port: port})
 }
 
-// holder nomme le service de Docker qui tient un port public du serveur.
+// holder nomme le service de Docker qui tient un port public du serveur. Swarm
+// garde le port d'un service même arrêté.
 func holder(v View, port int) string {
 	for _, x := range v.Services {
 		for _, p := range x.Ports {
-			if x.Orchestrator != core.KindKubernetes && x.Desired > 0 && p.Published == port && !p.Local && p.Protocol == "tcp" {
+			if x.Orchestrator != core.KindKubernetes && (x.Desired > 0 || p.Mode == "ingress") && p.Published == port && !p.Local && p.Protocol == "tcp" {
 				return x.Name
 			}
 		}
@@ -132,7 +133,7 @@ func (s *Store) SetKubePorts(ctx context.Context, o core.KubePorts) error {
 	}
 	for _, port := range wanted {
 		if name := holder(v, port); name != "" {
-			return core.Refusal(fmt.Sprintf("Le port %d est tenu par %s, hors de Kubernetes. Arrêtez ce service ou retirez-lui ce port d'abord : rien n'a été modifié.", port, name))
+			return core.Refusal(fmt.Sprintf("Le port %d est tenu par %s, hors de Kubernetes. Retirez-lui ce port d'abord : rien n'a été modifié.", port, name))
 		}
 	}
 	p, err := s.gated()

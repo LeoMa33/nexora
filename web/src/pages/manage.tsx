@@ -107,8 +107,8 @@ export function RelaunchNote({
       )}
       {brief.length > 0 && (
         <p>
-          <b>{list(brief)}</b> : la nouvelle copie démarre avant l’arrêt de l’ancienne. Sans contrôle de santé, Swarm ne
-          sait pas quand elle est prête : quelques requêtes peuvent échouer.
+          <b>{list(brief)}</b> : la nouvelle copie démarre avant l’arrêt de l’ancienne. Sans contrôle de santé, rien ne
+          dit quand elle est prête : quelques requêtes peuvent échouer.
         </p>
       )}
       {cut.map((s) => (
@@ -785,22 +785,24 @@ export function ActionDialog({
               s.stack &&
               ` Votre propre fichier ${swarm ? 'de stack' : 'Compose'} n’est pas modifié : un redéploiement le recréerait.`}
           </p>
-          {!kube && (
+          {(!kube || own.length > 0) && (
             <fieldset className="checks ways">
               <legend>Supprimer aussi</legend>
-              <label className="check">
-                <input type="checkbox" checked={purge} onChange={(e) => setPurge(e.target.checked)} />
-                <span>
-                  Sa configuration
-                  <small className="mute">
-                    {swarm
-                      ? purge
-                        ? 'Les réglages gardés sur le serveur sont effacés, anciennes versions comprises. Nexora ne pourra plus recréer ce service.'
-                        : 'Sinon Nexora la garde sur le serveur, pour recréer ce service depuis la liste des services.'
-                      : 'Les changements de réseau que Nexora a retenus pour ce service.'}
-                  </small>
-                </span>
-              </label>
+              {!kube && (
+                <label className="check">
+                  <input type="checkbox" checked={purge} onChange={(e) => setPurge(e.target.checked)} />
+                  <span>
+                    Sa configuration
+                    <small className="mute">
+                      {swarm
+                        ? purge
+                          ? 'Les réglages gardés sur le serveur sont effacés, anciennes versions comprises. Nexora ne pourra plus recréer ce service.'
+                          : 'Sinon Nexora la garde sur le serveur, pour recréer ce service depuis la liste des services.'
+                        : 'Les changements de réseau que Nexora a retenus pour ce service.'}
+                    </small>
+                  </span>
+                </label>
+              )}
               {own.length > 0 && (
                 <label className="check">
                   <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
