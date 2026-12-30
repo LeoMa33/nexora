@@ -77,6 +77,38 @@ func (s *Server) shelfRoutes(api huma.API) {
 			}
 			return &none{}, nil
 		})
+	type sweepIn struct {
+		ID   string `path:"id" maxLength:"64"`
+		Body struct {
+			Apply    bool `json:"apply"`
+			Untagged bool `json:"untagged"`
+		}
+	}
+	huma.Register(api, route("shelf-sweep", "POST", "/api/services/{id}/sweep", "Libérer la place d'un registre qui tourne ici"),
+		func(ctx context.Context, in *sweepIn) (*body[core.Sweep], error) {
+			view, name := s.State.View(), ""
+			for _, x := range view.Services {
+				if x.ID == in.ID {
+					name = x.Name
+				}
+			}
+			if in.Body.Apply {
+				if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+					return nil, fail(err)
+				}
+				if !view.Online {
+					return nil, refused(core.Refusal("Nexora ne voit pas vos services en ce moment : il ne peut pas savoir quelles versions servent encore."), "", "", "")
+				}
+			}
+			a, err := s.State.SweepRegistry(ctx, in.ID, core.SweepOrder{Apply: in.Body.Apply, Untagged: in.Body.Untagged, Keep: registry.InUse(view.Services)})
+			if err != nil {
+				return nil, refused(err, "Ce service n'existe plus.", "Nettoyage d'un registre", name)
+			}
+			if in.Body.Apply {
+				s.Auth.Record(context.WithoutCancel(ctx), "Registre nettoyé", fmt.Sprintf("%s, %d Mo libérés", name, a.Bytes/1_000_000))
+			}
+			return &body[core.Sweep]{a}, nil
+		})
 	type cleanIn struct{ Body ShelfClean }
 	huma.Register(api, route("shelf-clean", "POST", "/api/registries/clean", "Supprimer d'anciennes versions d'une image"),
 		func(ctx context.Context, in *cleanIn) (*body[core.Cleaned], error) {

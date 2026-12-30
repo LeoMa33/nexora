@@ -81,6 +81,7 @@ type Peer interface {
 	core.Cleaner
 	core.ShelfKeeper
 	core.Scanner
+	core.Sweeper
 	core.Messenger
 	Close()
 }
@@ -365,6 +366,15 @@ func (s *Store) Scan(ctx context.Context, node string, o core.ScanOrder) (core.S
 		return core.Scan{}, err
 	}
 	return m.Scan(ctx, o)
+}
+
+func (s *Store) SweepRegistry(ctx context.Context, id string, o core.SweepOrder) (core.Sweep, error) {
+	m, err := s.owner(id)
+	if err != nil {
+		return core.Sweep{}, err
+	}
+	defer s.refreshSoon()
+	return m.SweepRegistry(ctx, id, o)
 }
 
 func (s *Store) EndScans(ctx context.Context, node string) error {

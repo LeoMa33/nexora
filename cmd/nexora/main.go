@@ -48,7 +48,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall
+Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, registry-size, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall
 `
 
 func main() {
@@ -110,6 +110,11 @@ func run(ctx context.Context, args []string) error {
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "registry":
 		return registry.ServeShelf(ctx, os.Stdin, os.Stdout)
+	case "registry-size":
+		if len(args) != 2 {
+			return errors.New("indiquez le dossier du registre")
+		}
+		return registry.ServeMeasure(args[1], os.Stdin, os.Stdout)
 	case "flaws":
 		return flaws.Serve(args[1:], os.Stdin, os.Stdout)
 	case "vault":

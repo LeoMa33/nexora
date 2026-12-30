@@ -51,6 +51,7 @@ type Cluster interface {
 	core.Cleaner
 	core.ShelfKeeper
 	core.Scanner
+	core.Sweeper
 	core.Messenger
 }
 
@@ -97,6 +98,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/images/versions", a.versions)
 	mux.HandleFunc("POST /v1/registry", a.shelf)
 	mux.HandleFunc("POST /v1/scan", a.scan)
+	mux.HandleFunc("POST /v1/services/{id}/sweep", a.sweep)
 	mux.HandleFunc("DELETE /v1/scan", a.endScans)
 	mux.HandleFunc("POST /v1/services/{id}/restore", a.restore)
 	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
@@ -480,6 +482,21 @@ func (a *Agent) scan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.reader.Scan(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) sweep(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[core.SweepOrder](w, r, smallOrder, core.SweepWait)
+	defer cancel()
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.SweepRegistry(ctx, id, in)
 	respond(w, v, err)
 }
 

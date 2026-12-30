@@ -2412,6 +2412,50 @@ components:
         - copies
         - root
       type: object
+    Sweep:
+      additionalProperties: false
+      properties:
+        blobs:
+          format: int64
+          type: integer
+        bytes:
+          format: int64
+          type: integer
+        images:
+          items:
+            type: string
+          type: array
+        kept:
+          items:
+            type: string
+          type: array
+        total:
+          format: int64
+          type: integer
+        untagged:
+          type: boolean
+        version:
+          type: string
+      required:
+        - version
+        - blobs
+        - bytes
+        - total
+        - images
+        - kept
+        - untagged
+      type: object
+    SweepInBody:
+      additionalProperties: false
+      properties:
+        apply:
+          type: boolean
+        untagged:
+          type: boolean
+      required:
+        - apply
+        - untagged
+      type: object
     Target:
       additionalProperties: false
       properties:
@@ -4168,6 +4212,36 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Agir sur un service
+  /api/services/{id}/sweep:
+    post:
+      operationId: shelf-sweep
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SweepInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sweep"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Libérer la place d'un registre qui tourne ici
   /api/session:
     get:
       operationId: session

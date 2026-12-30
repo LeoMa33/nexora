@@ -101,6 +101,7 @@ func (r *Reader) Settle() {
 func (r *Reader) Mend(ctx context.Context) {
 	r.renewHost(ctx)
 	r.renewLocals(ctx)
+	r.mendSweep(ctx)
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", labelRole+"="+roleVault)})
 	if err != nil {
 		slog.Error("chercher une sauvegarde interrompue", "erreur", err)

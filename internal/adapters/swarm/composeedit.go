@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -102,6 +103,7 @@ type job struct {
 	network string // aucun par défaut
 	memory  int64
 	env     []string
+	labels  map[string]string
 }
 
 func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code int64, err error) {
@@ -127,6 +129,7 @@ func (r *Reader) job(ctx context.Context, j job) (stdout, stderr string, code in
 		host.NetworkMode = container.NetworkMode(j.network)
 	}
 	conf.Env = j.env
+	maps.Copy(conf.Labels, j.labels)
 	if j.entry != "" {
 		conf.Entrypoint = []string{j.entry}
 	}

@@ -39,7 +39,7 @@ func New(addr string, conf *tls.Config) *Client {
 		IdleConnTimeout:       time.Minute,
 	}
 	patient := transport.Clone()
-	patient.ResponseHeaderTimeout = core.CertificateWait + 5*time.Second
+	patient.ResponseHeaderTimeout = core.SweepWait + 5*time.Second
 	return &Client{addr: addr, http: &http.Client{Transport: transport}, slow: &http.Client{Transport: patient}}
 }
 
@@ -57,6 +57,7 @@ var (
 	_ core.Cleaner        = (*Client)(nil)
 	_ core.ShelfKeeper    = (*Client)(nil)
 	_ core.Scanner        = (*Client)(nil)
+	_ core.Sweeper        = (*Client)(nil)
 	_ core.FirewallKeeper = (*Client)(nil)
 )
 
@@ -263,6 +264,10 @@ func (c *Client) AskShelf(ctx context.Context, q core.ShelfQuery) (core.ShelfAns
 
 func (c *Client) Scan(ctx context.Context, o core.ScanOrder) (core.Scan, error) {
 	return send[core.Scan](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/scan", o)
+}
+
+func (c *Client) SweepRegistry(ctx context.Context, id string, o core.SweepOrder) (core.Sweep, error) {
+	return send[core.Sweep](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/sweep", o)
 }
 
 func (c *Client) EndScans(ctx context.Context) error {
