@@ -1619,3 +1619,21 @@ input:read-only:not([type="checkbox"]) {
     margin-top: 0;
   }
 }
+
+.btn.caution {
+  color: var(--warn);
+}
+.code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  font: 13px / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.code.tall {
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre;
+}

@@ -71,12 +71,7 @@ func (s *Server) manageRoutes(api huma.API) {
 			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
 				return nil, fail(err)
 			}
-			name, action := in.ID, journal[in.Body.Action]
-			for _, x := range s.State.View().Services {
-				if x.ID == in.ID {
-					name = x.Name
-				}
-			}
+			name, action := s.serviceName(in.ID), journal[in.Body.Action]
 			if err := s.State.RunService(ctx, in.ID, in.Body); err != nil {
 				return nil, refused(err, "Ce service n'existe plus.", action, name)
 			}
@@ -87,6 +82,81 @@ func (s *Server) manageRoutes(api huma.API) {
 			s.Auth.Record(context.WithoutCancel(ctx), action, detail)
 			return &none{}, nil
 		})
+}
+
+func (s *Server) keepRoutes(api huma.API) {
+	type restoreIn struct {
+		ID   string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Body core.RestoreOrder
+	}
+	type byName struct {
+		Name string `path:"name" pattern:"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"`
+	}
+	huma.Register(api, route("service-restore", "POST", "/api/services/{id}/restore", "Remettre les réglages de Nexora sur un service"),
+		func(ctx context.Context, in *restoreIn) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			name := s.serviceName(in.ID)
+			if err := s.State.Restore(ctx, in.ID, in.Body); err != nil {
+				return nil, refused(err, goneService, "Réglages remis", name)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Réglages remis", fmt.Sprintf("%s, %d réglages", name, len(in.Body.Keys)))
+			return &none{}, nil
+		})
+	huma.Register(api, route("absent-recreate", "POST", "/api/absent/{name}", "Recréer un service disparu"),
+		func(ctx context.Context, in *byName) (*body[core.Created], error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			image := ""
+			for _, a := range s.State.View().Absent {
+				if a.Name == in.Name {
+					image = a.Image
+				}
+			}
+			if image == "" {
+				return nil, refused(core.ErrNotFound, "Nexora n'a plus les réglages de ce service.", "Service recréé", in.Name)
+			}
+			auth, err := s.Registries.For(ctx, image)
+			if err != nil {
+				return nil, refused(err, "", "Service recréé", in.Name)
+			}
+			made, err := s.State.Recreate(ctx, in.Name, auth)
+			if err != nil {
+				return nil, refused(err, "Nexora n'a plus les réglages de ce service.", "Service recréé", in.Name)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Service recréé", in.Name)
+			return &body[core.Created]{made}, nil
+		})
+	huma.Register(api, route("absent-forget", "DELETE", "/api/absent/{name}", "Oublier un service disparu"),
+		func(ctx context.Context, in *byName) (*none, error) {
+			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+				return nil, fail(err)
+			}
+			if err := s.State.Forget(ctx, in.Name); err != nil {
+				return nil, refused(err, "Nexora n'a plus les réglages de ce service.", "Service oublié", in.Name)
+			}
+			s.Auth.Record(context.WithoutCancel(ctx), "Service oublié", in.Name)
+			return &none{}, nil
+		})
+	huma.Register(api, route("stack-file", "GET", "/api/stacks/{name}/file", "Fichier à jour d'une stack, sans ses valeurs sensibles"),
+		func(ctx context.Context, in *byName) (*body[core.StackFile], error) {
+			f, err := s.State.StackFile(ctx, in.Name)
+			if err != nil {
+				return nil, refused(err, "Cette stack n'existe plus.", "Lecture d'une stack", in.Name)
+			}
+			return &body[core.StackFile]{f}, nil
+		})
+}
+
+func (s *Server) serviceName(id string) string {
+	for _, x := range s.State.View().Services {
+		if x.ID == id {
+			return x.Name
+		}
+	}
+	return id
 }
 
 func (s *Server) networkName(id string) string {

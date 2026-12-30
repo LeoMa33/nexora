@@ -39,9 +39,12 @@ type Overlap = [string[], (ids: string[]) => void]
 /** Dit, service par service, si la relance se verra. */
 export function RelaunchNote({
   services,
+  joining,
   overlap: [accepted, accept] = [[], undefined],
 }: {
   services: Service[]
+  /** La relance vient de l'ajout d'un réseau. */
+  joining?: boolean
   overlap?: Overlap | [string[], undefined]
 }) {
   const by = (x: ReturnType<typeof impactOf>) => services.filter((s) => impactOf(s, accepted) === x)
@@ -64,6 +67,7 @@ export function RelaunchNote({
       {cut.map((s) => (
         <p key={s.id} className="cutting">
           <b>{s.name} sera coupé quelques secondes.</b> {s.relaunch.reason}
+          {isProxy(s) && joining && ' Pour l’éviter, faites entrer l’autre service dans un réseau où il est déjà.'}
         </p>
       ))}
       {accept &&
@@ -94,7 +98,7 @@ function Effects({ add, remove, overlap }: { add: Service[]; remove: Service[]; 
   const list = (x: Service[]) => x.map((s) => s.name).join(', ')
   return (
     <div className="note calm">
-      <RelaunchNote services={swarm} overlap={overlap} />
+      <RelaunchNote services={swarm} joining={add.length > 0} overlap={overlap} />
       {compose.length > 0 && (
         <p>
           <b>{list(compose)}</b> {compose.length > 1 ? 'changent' : 'change'} de réseau sans être relancé
@@ -106,7 +110,7 @@ function Effects({ add, remove, overlap }: { add: Service[]; remove: Service[]; 
           Votre fichier {stacked ? 'de stack' : ''}
           {stacked && compose.length > 0 ? ' ou ' : ''}
           {compose.length > 0 ? 'Compose' : ''} n’est pas modifié. Un redéploiement depuis ce fichier annulerait le
-          changement.
+          changement, et Nexora vous proposerait de le remettre.
         </p>
       )}
     </div>
@@ -518,6 +522,7 @@ export function ActionDialog({
           {s.stack && (
             <p className="mute">
               Votre fichier {swarm ? 'de stack' : 'Compose'} n’est pas modifié : un redéploiement recréerait ce service.
+              {swarm && ' Nexora garde ses réglages : vous pourrez le recréer depuis la liste des services.'}
             </p>
           )}
           <Field

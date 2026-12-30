@@ -44,6 +44,7 @@ var (
 	_ core.SecretWriter  = (*Client)(nil)
 	_ core.Operator      = (*Client)(nil)
 	_ core.Builder       = (*Client)(nil)
+	_ core.Keeper        = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -173,6 +174,24 @@ func (c *Client) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Cre
 
 func (c *Client) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Versions, error) {
 	return send[core.Versions](ctx, c, http.MethodPost, "/v1/images/versions", q)
+}
+
+func (c *Client) Restore(ctx context.Context, id string, o core.RestoreOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/restore", o)
+	return err
+}
+
+func (c *Client) Recreate(ctx context.Context, name string, auth *core.RegistryAuth) (core.Created, error) {
+	return send[core.Created](ctx, c, http.MethodPost, "/v1/absent/"+name, auth)
+}
+
+func (c *Client) Forget(ctx context.Context, name string) error {
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/absent/"+name, nil)
+	return err
+}
+
+func (c *Client) StackFile(ctx context.Context, stack string) (core.StackFile, error) {
+	return fetch[core.StackFile](ctx, c, "/v1/stacks/"+stack+"/file")
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { api, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, percent } from '../lib/format'
@@ -17,6 +17,7 @@ import {
 } from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Dot, ServiceLogo, Spark, StateText } from '../ui/parts'
+import { lostLabel, RestoreDialog } from './keep'
 import { type Pair, ServiceActions } from './manage'
 
 const TASKS: Record<string, string> = {
@@ -64,6 +65,7 @@ export function ServicePanel({
   onLink: (pair: Pair) => void
 }) {
   const usage = useLive((l) => l.metrics?.services[s.id])
+  const [restoring, setRestoring] = useState(false)
   const history = useQuery({
     queryKey: ['history', s.id],
     queryFn: () => unwrap(api.GET('/api/services/{id}/history', { params: { path: { id: s.id } } })),
@@ -146,6 +148,20 @@ export function ServicePanel({
           )
         )
       })}
+      {s.lost.length > 0 && (
+        <div className="failure soft">
+          <b>
+            {s.lost.length > 1
+              ? `${s.lost.length} réglages faits dans Nexora ont disparu`
+              : 'Un réglage fait dans Nexora a disparu'}
+          </b>
+          <p>{s.lost.map(lostLabel).join(', ')}</p>
+          <button type="button" className="btn small" onClick={() => setRestoring(true)}>
+            Voir et remettre
+          </button>
+        </div>
+      )}
+      {restoring && <RestoreDialog services={[s]} onClose={() => setRestoring(false)} />}
       <Link to="/logs" search={{ service: s.id }} className="btn">
         Voir les logs
       </Link>

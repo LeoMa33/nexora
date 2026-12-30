@@ -63,7 +63,7 @@ export const TOOLS: Record<Service['orchestrator'], { name: string; short: strin
 
 /** Un reverse proxy se reconnaît à son image et au fait qu'il reçoit le web. */
 export const isProxy = (s: Service) =>
-  /nginx-proxy|traefik|caddy|haproxy|swag|zoraxy/.test(s.image) || exposed(s).some((p) => p.published === 443)
+  /nginx-proxy|npmplus|traefik|caddy|haproxy|swag|zoraxy/.test(s.image) || exposed(s).some((p) => p.published === 443)
 
 export type Impact = 'none' | 'smooth' | 'brief' | 'cut'
 /** Ce que la relance d'un service provoque, avec l'accord éventuel sur son volume. */

@@ -78,7 +78,11 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 	for _, m := range o.Add {
 		try(m.Service, func() error {
 			if list := composed[m.Service]; list != nil {
-				return r.connect(ctx, net.ID, list, m.Names)
+				err := r.connect(ctx, net.ID, list, m.Names)
+				if err == nil {
+					r.rememberNetwork(list, net.Name, m.Names, true)
+				}
+				return err
 			}
 			return r.update(ctx, m.Service, func(s *swarm.Service) (bool, error) {
 				if slices.Contains(serviceNetworks(*s), net.ID) {
@@ -94,7 +98,11 @@ func (r *Reader) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.N
 	for _, id := range o.Remove {
 		try(id, func() error {
 			if list := composed[id]; list != nil {
-				return r.disconnect(ctx, net.ID, list)
+				err := r.disconnect(ctx, net.ID, list)
+				if err == nil {
+					r.rememberNetwork(list, net.Name, nil, false)
+				}
+				return err
 			}
 			return r.update(ctx, id, func(s *swarm.Service) (bool, error) {
 				t := &s.Spec.TaskTemplate
@@ -275,15 +283,28 @@ func (r *Reader) update(ctx context.Context, id string, change func(*swarm.Servi
 		if isOwn(s.Spec.Name, s.Spec.Labels) {
 			return errOwn
 		}
+		before := cloneSpec(s.Spec)
 		changed, err := change(&s)
 		if err != nil || !changed {
 			return err
 		}
-		_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromSpec})
+		// Une nouvelle image doit être cherchée dans son registre.
+		look := imageOf(before) != imageOf(s.Spec)
+		_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromSpec, QueryRegistry: look})
+		if err == nil {
+			r.remember(ctx, before, s.Spec)
+		}
 		if err == nil || try == 3 || !strings.Contains(err.Error(), "out of sequence") {
 			return err
 		}
 	}
+}
+
+func imageOf(s swarm.ServiceSpec) string {
+	if s.TaskTemplate.ContainerSpec == nil {
+		return ""
+	}
+	return s.TaskTemplate.ContainerSpec.Image
 }
 
 // DeleteNetwork supprime un réseau que plus personne n'utilise.
@@ -342,9 +363,11 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 		return r.rollback(ctx, id, o.Overlap)
 	case core.ActionRemove:
 		// update contrôle que le service existe et n'appartient pas à Nexora.
-		if err := r.update(ctx, id, func(*swarm.Service) (bool, error) { return false, nil }); err != nil {
+		var last swarm.ServiceSpec
+		if err := r.update(ctx, id, func(s *swarm.Service) (bool, error) { last = s.Spec; return false, nil }); err != nil {
 			return err
 		}
+		r.remember(ctx, last, last) // de quoi le recréer
 		_, err := r.docker.ServiceRemove(ctx, id, client.ServiceRemoveOptions{})
 		return err
 	}
@@ -406,9 +429,13 @@ func (r *Reader) rollback(ctx context.Context, id string, overlap bool) error {
 	}
 	// Le retour de Swarm suivrait l'ordre de relance de l'ancienne version, qui
 	// peut couper le service. Une mise à jour ordinaire donne le même résultat.
+	before := s.Spec
 	s.Spec = *s.PreviousSpec
 	r.soften(ctx, &s, overlap)
 	_, err = r.docker.ServiceUpdate(ctx, id, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec, RegistryAuthFrom: swarm.RegistryAuthFromPreviousSpec})
+	if err == nil {
+		r.remember(ctx, before, s.Spec)
+	}
 	return err
 }
 

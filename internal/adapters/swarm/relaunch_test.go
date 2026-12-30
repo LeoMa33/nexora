@@ -24,6 +24,7 @@ func TestRelaunchOf(t *testing.T) {
 		{"avec contrôle de santé", "site:1", nil, "", true, 1, core.RelaunchSmooth, false},
 		{"NPM", "jc21/nginx-proxy-manager:2", data, swarm.PortConfigPublishModeIngress, false, 1, core.RelaunchSmooth, false},
 		{"NPM sur un port du serveur", "jc21/nginx-proxy-manager:2", data, swarm.PortConfigPublishModeHost, false, 1, core.RelaunchCut, false},
+		{"proxy maison sur 443", "moi/proxy:1", data, swarm.PortConfigPublishModeIngress, false, 1, core.RelaunchBrief, false},
 		{"base", "postgres:18", data, "", true, 1, core.RelaunchCut, false},
 		{"volume", "site:1", data, "", true, 1, core.RelaunchCut, true},
 		{"volume déjà partagé", "site:1", data, "", true, 2, core.RelaunchSmooth, false},

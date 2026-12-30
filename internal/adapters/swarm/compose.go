@@ -64,6 +64,20 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 	used := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
 		svc, src := mapCompose(id, node, groups[id], r.imageEnv(ctx, groups[id][0].Image), time.Now())
+		if c, ok := r.memory.get(recordKey(svc.Name, true)); ok {
+			now := func() facets {
+				joined := map[string]bool{}
+				for _, x := range groups[id] {
+					if x.NetworkSettings != nil {
+						for name := range x.NetworkSettings.Networks {
+							joined[name] = true
+						}
+					}
+				}
+				return composeFacets(c, slices.Sorted(maps.Keys(joined)))
+			}
+			svc.Lost = r.memory.lost(c.key(), now)
+		}
 		out.Services = append(out.Services, svc)
 		sources = append(sources, src)
 		for _, n := range svc.Networks {
@@ -146,8 +160,8 @@ func mapCompose(id, node string, list []container.InspectResponse, defaults []st
 		ID: id, Name: labels[labelProject] + "_" + labels[labelComposed], ShortName: labels[labelComposed], Stack: labels[labelProject],
 		Orchestrator: core.KindCompose, Mode: "replicated", CreatedAt: created(first), UpdatedAt: created(last),
 		Ports: []core.Port{}, Networks: []string{}, Mounts: []core.Mount{}, Env: []core.EnvVar{},
-		Relaunch: core.RelaunchPlan{Mode: core.RelaunchCut},
-		Secrets:  []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
+		Relaunch: core.RelaunchPlan{Mode: core.RelaunchCut}, Lost: []core.Lost{},
+		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
 	}
 	out.Image, out.Digest, _ = strings.Cut(last.Config.Image, "@")
 	src := core.LinkSource{ID: id, Stack: out.Stack, Names: map[string][]string{}, Known: []string{out.ShortName}}

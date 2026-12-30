@@ -72,9 +72,11 @@ type Service struct {
 	// Previous est l'image de la version que Swarm peut remettre, si elle existe.
 	Previous string `json:"previous"`
 	// Relaunch dit ce que provoque une relance de ce service.
-	Relaunch  RelaunchPlan `json:"relaunch"`
-	CreatedAt time.Time    `json:"createdAt"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+	Relaunch RelaunchPlan `json:"relaunch"`
+	// Lost liste les réglages de Nexora que le service n'a plus.
+	Lost      []Lost    `json:"lost"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // RelaunchMode dit si un service reste joignable pendant qu'on le relance.
@@ -275,6 +277,7 @@ type Cluster struct {
 	Links        []Link       `json:"links"`
 	Missed       []Link       `json:"missed"`
 	Directory    []LinkSource `json:"directory"`
+	Absent       []Absent     `json:"absent"`
 }
 
 // Compose décrit les projets Docker Compose d'un serveur.

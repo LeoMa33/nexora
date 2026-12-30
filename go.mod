@@ -11,6 +11,7 @@ require (
 	github.com/moby/moby/client v0.6.4
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.30.2
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.62.0
 	modernc.org/sqlite v1.64.0
 )

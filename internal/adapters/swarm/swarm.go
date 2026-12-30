@@ -43,6 +43,7 @@ type Reader struct {
 	npm map[string]routeCache
 
 	secrets secretWork
+	memory  *memory
 }
 
 func New() (*Reader, error) {
@@ -50,7 +51,9 @@ func New() (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{docker: docker, samples: map[string]sample{}, images: map[string]imageInfo{}, npm: map[string]routeCache{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
+	r := &Reader{docker: docker, samples: map[string]sample{}, images: map[string]imageInfo{}, npm: map[string]routeCache{}, secrets: secretWork{pending: map[string][]byte{}}}
+	r.memory = newMemory(hostDisk{r})
+	return r, nil
 }
 
 var (
@@ -119,6 +122,14 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 		out.Services = append(out.Services, svc)
 		sources = append(sources, linkSource(s, svc))
 	}
+	known := names{networks: map[string]string{}, secrets: baseNames(secrets.Items)}
+	for _, n := range networks.Items {
+		known.networks[n.ID] = n.Name
+	}
+	for i, s := range services.Items {
+		out.Services[i].Lost = r.memory.lost(recordKey(s.Spec.Name, false), func() facets { return facetsOf(s.Spec, known) })
+	}
+	out.Absent = r.memory.absent(services.Items)
 	secretNames := map[string]string{}
 	for _, f := range families(secrets.Items) {
 		out.Secrets = append(out.Secrets, f.sealed(services.Items))
@@ -175,7 +186,7 @@ func mapService(s swarm.Service, tasks []swarm.Task, ingress map[string]bool, no
 		ID: s.ID, Name: spec.Name, ShortName: spec.Name, Stack: spec.Labels[labelStack],
 		Orchestrator: core.KindSwarm, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		Ports: []core.Port{}, Networks: []string{}, Mounts: []core.Mount{}, Env: []core.EnvVar{},
-		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{},
+		Secrets: []core.FileRef{}, Configs: []core.FileRef{}, Constraints: []string{}, Tasks: []core.ServiceTask{}, Lost: []core.Lost{},
 	}
 	if out.Stack != "" {
 		out.ShortName = strings.TrimPrefix(spec.Name, out.Stack+"_")

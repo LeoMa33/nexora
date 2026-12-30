@@ -82,7 +82,10 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Une relance Swarm démarre la nouvelle copie avant d'arrêter l'ancienne. Nexora garde l'ancien ordre, et annonce la coupure avant de confirmer, dans trois cas : une base de données, un port pris directement sur le serveur, un volume que deux copies partageraient. Ce dernier cas se force d'une case à cocher.
 - L'image de NPM ne dit pas à Swarm quand elle est prête. À la première relance, Nexora ajoute au service le contrôle de santé fourni par cette image.
 - Supprimer un service garde ses volumes. Pour un service Compose, Nexora supprime ses conteneurs.
-- Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre fichier de stack ou Compose n'est pas modifié : un redéploiement annulerait le changement.
+- Changer le réseau d'un service Swarm le relance. Un conteneur Compose change de réseau sans redémarrer. Dans les deux cas votre propre fichier de stack ou Compose n'est pas modifié.
+- Nexora retient chaque changement fait depuis son interface. Si un redéploiement depuis un ancien fichier en annule, la fiche du service et la carte le signalent, et un bouton les remet. Les autres changements apportés par votre fichier, comme une nouvelle image, sont conservés.
+- Un service Swarm supprimé peut être recréé avec ses derniers réglages depuis la liste des services.
+- Ces réglages sont écrits dans `/var/lib/nexora/save` sur le serveur, avec un fichier à jour par stack Swarm (`stacks/<stack>.yml`) que `docker stack deploy` lit sans Nexora. Les versions précédentes restent dans `stacks/anciens`. Seul root peut lire ces fichiers : ils contiennent les valeurs des variables, mais jamais celles des secrets.
 - Un service Swarm arrêté depuis Nexora garde son nombre de répliques dans l'étiquette `nexora.replicas`, pour le retrouver au démarrage.
 - Créer ou modifier un service passe toujours par un aperçu des changements, puis une confirmation. Nexora ne touche pas aux réglages qu'il n'affiche pas, et refuse d'écraser une modification faite ailleurs entre-temps.
 - Pendant la saisie, des conseils signalent les risques courants : base ouverte sur Internet, mot de passe en clair, données hors d'un volume, version non fixée. La plupart se corrigent en un clic.

@@ -2,9 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
-import { bytes, percent, plural } from '../lib/format'
+import { ago, bytes, dateTime, percent, plural } from '../lib/format'
 import { isOwn, type Network, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
+import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
 import { ActionDialog, DropNetwork, NetworkDialog } from './manage'
 
 const ServiceLink = ({ service }: { service: Service }) => (
@@ -39,6 +40,7 @@ export function Services() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
   const [dropping, setDropping] = useState<Service>()
+  const [gone, setGone] = useState<{ service: View['absent'][number]; forget: boolean }>()
   if (!view) return null
   const rows = [...view.services].sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
   return (
@@ -125,6 +127,51 @@ export function Services() {
         ]}
       />
       {dropping && <ActionDialog service={dropping} action="remove" onClose={() => setDropping(undefined)} />}
+      {view.absent.length > 0 && (
+        <section>
+          <h2>Services disparus</h2>
+          <Table
+            rows={view.absent}
+            id={(a) => a.name}
+            empty=""
+            columns={[
+              { label: 'Service', width: '26%', cell: (a) => <b>{a.name}</b> },
+              { label: 'Image', cell: (a) => <span className="mono">{a.image}</span> },
+              { label: 'Stack', width: '14%', cell: (a) => <StackName view={view} name={a.stack} /> },
+              {
+                label: 'Derniers réglages',
+                width: '16%',
+                cell: (a) => <span title={dateTime(a.at)}>{ago(a.at)}</span>,
+              },
+              {
+                label: 'Actions',
+                width: '182px',
+                cell: (a) => (
+                  <span className="acts">
+                    <button
+                      type="button"
+                      className="btn small"
+                      aria-label={`Recréer ${a.name}`}
+                      onClick={() => setGone({ service: a, forget: false })}
+                    >
+                      Recréer
+                    </button>
+                    <button
+                      type="button"
+                      className="btn small alert"
+                      aria-label={`Oublier ${a.name}`}
+                      onClick={() => setGone({ service: a, forget: true })}
+                    >
+                      Oublier
+                    </button>
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </section>
+      )}
+      {gone && <AbsentDialog {...gone} onClose={() => setGone(undefined)} />}
       {view.containers.length > 0 && (
         <section>
           <h2>Conteneurs hors de Swarm et de Compose</h2>
@@ -146,6 +193,8 @@ export function Services() {
 
 export function Stacks() {
   const view = useLive((s) => s.view)
+  const [file, setFile] = useState<string>()
+  const [restoring, setRestoring] = useState<Service[]>()
   if (!view) return null
   const stacks = stacksOf(view)
   const colors = stackColors(view)
@@ -155,6 +204,7 @@ export function Stacks() {
       <div className="cards">
         {stacks.map((s) => {
           const bad = s.services.filter(troubled).length
+          const lost = s.services.filter((x) => x.lost.length > 0)
           return (
             <section key={s.name}>
               <header>
@@ -180,15 +230,29 @@ export function Stacks() {
               <p className="mute small">
                 {plural(s.networks.length, 'réseau', 'réseaux')}, {plural(s.volumes.length, 'volume')}
               </p>
-              {s.name !== 'nexora' && s.services[0]?.orchestrator === 'swarm' && (
-                <Link to="/service" search={{ stack: s.name }} className="btn small">
-                  Ajouter un service
-                </Link>
-              )}
+              <span className="acts">
+                {lost.length > 0 && (
+                  <button type="button" className="btn small caution" onClick={() => setRestoring(lost)}>
+                    Remettre les réglages Nexora
+                  </button>
+                )}
+                {s.name !== 'nexora' && s.services[0]?.orchestrator === 'swarm' && (
+                  <>
+                    <Link to="/service" search={{ stack: s.name }} className="btn small">
+                      Ajouter un service
+                    </Link>
+                    <button type="button" className="btn small" onClick={() => setFile(s.name)}>
+                      Fichier à jour
+                    </button>
+                  </>
+                )}
+              </span>
             </section>
           )
         })}
       </div>
+      {file && <StackFileDialog stack={file} onClose={() => setFile(undefined)} />}
+      {restoring && <RestoreDialog services={restoring} onClose={() => setRestoring(undefined)} />}
     </Page>
   )
 }

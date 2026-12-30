@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -173,6 +172,7 @@ func (r *Reader) CreateService(ctx context.Context, o core.DraftOrder) (core.Cre
 		made.run(ctx)
 		return core.Created{}, explain(err)
 	}
+	r.remember(ctx, spec, spec)
 	return core.Created{ID: res.ID}, nil
 }
 
@@ -205,6 +205,7 @@ func (r *Reader) UpdateService(ctx context.Context, id string, o core.DraftOrder
 	if c := s.Spec.TaskTemplate.ContainerSpec; c != nil {
 		old = c.Image
 	}
+	was := cloneSpec(s.Spec)
 	before, _ := json.Marshal(s.Spec.TaskTemplate)
 	made := &undo{r: r}
 	if err := r.fill(ctx, &s.Spec, d, made); err != nil {
@@ -226,6 +227,7 @@ func (r *Reader) UpdateService(ctx context.Context, id string, o core.DraftOrder
 		made.run(ctx)
 		return explain(err)
 	}
+	r.remember(ctx, was, s.Spec)
 	return nil
 }
 
@@ -573,18 +575,14 @@ func (r *Reader) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Ver
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	host, err := os.Hostname()
+	image, err := r.ownImage(ctx)
 	if err != nil {
 		return none, err
-	}
-	self, err := r.docker.ContainerInspect(ctx, host, client.ContainerInspectOptions{})
-	if err != nil {
-		return none, fmt.Errorf("retrouver l'image de Nexora : %w", err)
 	}
 	pids := int64(50)
 	made, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{
-			Image: self.Container.Image, Cmd: []string{"versions"}, User: "10001:10001",
+			Image: image, Cmd: []string{"versions"}, User: "10001:10001",
 			OpenStdin: true, StdinOnce: true, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 			Labels: map[string]string{labelStack: ownStack},
 		},

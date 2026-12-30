@@ -41,6 +41,7 @@ type Cluster interface {
 	core.SecretWriter
 	core.Operator
 	core.Builder
+	core.Keeper
 }
 
 type Agent struct {
@@ -71,6 +72,10 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/services", a.create)
 	mux.HandleFunc("POST /v1/secrets", a.newSecret)
 	mux.HandleFunc("POST /v1/images/versions", a.versions)
+	mux.HandleFunc("POST /v1/services/{id}/restore", a.restore)
+	mux.HandleFunc("POST /v1/absent/{name}", a.recreate)
+	mux.HandleFunc("DELETE /v1/absent/{name}", a.forget)
+	mux.HandleFunc("GET /v1/stacks/{name}/file", a.stackFile)
 	return mux
 }
 
@@ -314,6 +319,39 @@ func (a *Agent) versions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.reader.ImageVersions(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) restore(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.RestoreOrder](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.Restore(ctx, id, in))
+}
+
+func (a *Agent) recreate(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[*core.RegistryAuth](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.Recreate(ctx, r.PathValue("name"), in)
+	respond(w, v, err)
+}
+
+func (a *Agent) forget(w http.ResponseWriter, r *http.Request) {
+	respond(w, struct{}{}, a.reader.Forget(r.Context(), r.PathValue("name")))
+}
+
+func (a *Agent) stackFile(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.StackFile(r.Context(), r.PathValue("name"))
 	respond(w, v, err)
 }
 

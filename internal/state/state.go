@@ -43,6 +43,8 @@ type View struct {
 	Links         []core.Link         `json:"links"`
 	Missed        []core.Link         `json:"missed"`
 	Containers    []core.Container    `json:"containers"`
+	// Absent liste les services disparus que Nexora sait recréer.
+	Absent []core.Absent `json:"absent"`
 	// Agents liste les serveurs dont l'agent répond.
 	Agents []string `json:"agents"`
 }
@@ -65,6 +67,7 @@ type Peer interface {
 	core.SecretWriter
 	core.Operator
 	core.Builder
+	core.Keeper
 	Close()
 }
 
@@ -105,7 +108,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 		Problem:       "Connexion à l'agent en cours.",
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
-		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{},
+		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
@@ -332,6 +335,41 @@ func (s *Store) ImageVersions(ctx context.Context, q core.ImageQuery) (core.Vers
 	return m.ImageVersions(ctx, q)
 }
 
+func (s *Store) Restore(ctx context.Context, id string, o core.RestoreOrder) error {
+	p, err := s.owner(id)
+	if err != nil {
+		return err
+	}
+	defer s.refreshSoon()
+	return p.Restore(ctx, id, o)
+}
+
+func (s *Store) Recreate(ctx context.Context, name string, auth *core.RegistryAuth) (core.Created, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.Created{}, err
+	}
+	defer s.refreshSoon()
+	return m.Recreate(ctx, name, auth)
+}
+
+func (s *Store) Forget(ctx context.Context, name string) error {
+	m, err := s.leader()
+	if err != nil {
+		return err
+	}
+	defer s.refreshSoon()
+	return m.Forget(ctx, name)
+}
+
+func (s *Store) StackFile(ctx context.Context, stack string) (core.StackFile, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.StackFile{}, err
+	}
+	return m.StackFile(ctx, stack)
+}
+
 // Subscribe renvoie les événements à venir, précédés de l'état actuel.
 func (s *Store) Subscribe() (<-chan Event, func()) {
 	ch := make(chan Event, 16)
@@ -546,6 +584,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Ready = true
 		v.Orchestrators = []core.Orchestrator{cluster.Orchestrator}
 		v.Nodes, v.Services, v.Networks = cluster.Nodes, cluster.Services, cluster.Networks
+		v.Absent = cluster.Absent
 		v.Secrets, v.Configs, v.Links, v.Missed = cluster.Secrets, cluster.Configs, cluster.Links, cluster.Missed
 		composed, directory, routes := false, slices.Clone(cluster.Directory), []core.Route{}
 		v.Volumes, v.Containers, v.Agents = []core.Volume{}, []core.Container{}, []string{}

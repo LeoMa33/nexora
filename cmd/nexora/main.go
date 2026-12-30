@@ -114,6 +114,7 @@ func runAgent(ctx context.Context) error {
 	}
 	a := agent.New(reader)
 	go a.Run(ctx)
+	go reader.Keep(ctx)
 	srv := &http.Server{Addr: env("NEXORA_LISTEN", ":7601"), Handler: a.Handler(), TLSConfig: conf, ReadHeaderTimeout: 5 * time.Second}
 	slog.Info("agent prêt", "adresse", srv.Addr, "version", version)
 	return serve(ctx, srv, func() error { return srv.ListenAndServeTLS("", "") })

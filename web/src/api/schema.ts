@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/absent/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recréer un service disparu */
+        post: operations["absent-recreate"];
+        /** Oublier un service disparu */
+        delete: operations["absent-forget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account": {
         parameters: {
             query?: never;
@@ -430,6 +448,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remettre les réglages de Nexora sur un service */
+        post: operations["service-restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/run": {
         parameters: {
             query?: never;
@@ -498,6 +533,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stacks/{name}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fichier à jour d'une stack, sans ses valeurs sensibles */
+        get: operations["stack-file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/view": {
         parameters: {
             query?: never;
@@ -519,6 +571,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Absent: {
+            /** Format: date-time */
+            at: string;
+            image: string;
+            name: string;
+            stack: string;
+        };
         AccountInfo: {
             journal: components["schemas"]["JournalEntry"][];
             passkeys: components["schemas"]["PasskeyInfo"][];
@@ -680,6 +739,17 @@ export interface components {
             to: string;
             via: string;
         };
+        Lost: {
+            conflict: boolean;
+            drop: boolean;
+            hidden: boolean;
+            key: string;
+            /** @enum {string} */
+            kind: "image" | "command" | "env" | "mount" | "network" | "secret" | "config" | "port" | "replicas" | "limits";
+            name: string;
+            now: string;
+            value: string;
+        };
         Member: {
             names: string[];
             service: string;
@@ -806,6 +876,10 @@ export interface components {
             optional: boolean;
             reason: string;
         };
+        RestoreOrder: {
+            keys: string[];
+            overlap?: boolean;
+        };
         Sealed: {
             /** Format: date-time */
             createdAt: string;
@@ -839,6 +913,7 @@ export interface components {
             image: string;
             issue: string;
             limits: components["schemas"]["Limits"];
+            lost: components["schemas"]["Lost"][];
             mode: string;
             mounts: components["schemas"]["Mount"][];
             name: string;
@@ -893,6 +968,11 @@ export interface components {
             code: string;
             password: string;
         };
+        StackFile: {
+            masked: boolean;
+            path: string;
+            text: string;
+        };
         Usage: {
             /** Format: double */
             cpu: number;
@@ -908,6 +988,7 @@ export interface components {
             versions: string[];
         };
         View: {
+            absent: components["schemas"]["Absent"][];
             agents: string[];
             configs: components["schemas"]["Sealed"][];
             containers: components["schemas"]["Container"][];
@@ -940,6 +1021,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "absent-recreate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "absent-forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     account: {
         parameters: {
             query?: never;
@@ -1739,6 +1880,39 @@ export interface operations {
             };
         };
     };
+    "service-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "service-run": {
         parameters: {
             query?: never;
@@ -1853,6 +2027,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Enrollment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stack-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackFile"];
                 };
             };
             /** @description Error */

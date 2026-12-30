@@ -26,6 +26,7 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   constraints: [],
   tasks: [],
   previous: '',
+  lost: [],
   relaunch: { mode: 'brief', reason: '', optional: false },
   createdAt: '',
   updatedAt: '',
@@ -49,6 +50,7 @@ const view = (services: Service[], links: View['links'] = []): View => ({
   missed: [],
   containers: [],
   agents: [],
+  absent: [],
 })
 
 describe('layout', () => {

@@ -5,6 +5,7 @@ import { plural } from '../lib/format'
 import { type Grouping, groupServices, isOwn, troubled } from '../lib/infra'
 import { InfraMap } from '../map/Map'
 import { Strip } from '../ui/Strip'
+import { RestoreDialog } from './keep'
 import { LinkDialog, NetworkDialog, type Pair } from './manage'
 import { ServicePanel } from './ServicePanel'
 
@@ -22,6 +23,7 @@ export function Infra() {
   const [wanted, setWanted] = useState<Grouping>(localStorage.getItem(MEMORY) === 'stacks' ? 'stacks' : 'networks')
   const [pair, setPair] = useState<Pair>()
   const [editing, setEditing] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const navigate = route.useNavigate()
   if (!view) return null
   const current = view.services.find((s) => s.id === service)
@@ -45,6 +47,7 @@ export function Infra() {
     navigate({ search: (s) => ({ ...s, stack: undefined, network: undefined }) })
   }
   const outside = view.containers.length
+  const lost = view.services.filter((s) => s.lost.length > 0)
   return (
     <div className="split">
       <div className="stage">
@@ -75,7 +78,7 @@ export function Infra() {
             </button>
           )}
         </div>
-        {(bad.length > 0 || outside > 0) && (
+        {(bad.length > 0 || outside > 0 || lost.length > 0) && (
           <div className="bar second">
             {bad.map((s) => (
               <button
@@ -87,6 +90,11 @@ export function Infra() {
                 {s.name} : {s.state === 'down' ? 'en panne' : 'dégradé'}
               </button>
             ))}
+            {lost.length > 0 && (
+              <button type="button" className="btn small caution" onClick={() => setRestoring(true)}>
+                {lost.length > 1 ? `${lost.length} services ont` : `${lost[0]?.name} a`} perdu des réglages Nexora
+              </button>
+            )}
             {outside > 0 && (
               <span className="mute push" title={view.containers.map((c) => c.name).join(', ')}>
                 {plural(outside, 'conteneur')} hors de Swarm et de Compose
@@ -119,6 +127,7 @@ export function Infra() {
           onOpen={(id) => navigate({ search: (s) => ({ ...s, service: id }) })}
         />
       )}
+      {restoring && <RestoreDialog services={lost} onClose={() => setRestoring(false)} />}
       {pair && <LinkDialog view={view} pair={pair} onClose={() => setPair(undefined)} />}
       {editing && network && <NetworkDialog view={view} network={network} onClose={() => setEditing(false)} />}
     </div>

@@ -14,7 +14,7 @@ import (
 
 var (
 	databaseImage = regexp.MustCompile(`postgres|postgis|timescale|pgvector|mariadb|mysql|percona|mongo|redis|valkey|elasticsearch|opensearch|influxdb|clickhouse|rabbitmq|etcd|minio`)
-	proxyImage    = regexp.MustCompile(`nginx-proxy|traefik|caddy|haproxy|swag|zoraxy`)
+	proxyImage    = regexp.MustCompile(`nginx-proxy|npmplus|traefik|caddy|haproxy|swag|zoraxy`)
 	npmImage      = regexp.MustCompile(`nginx-proxy-manager`)
 )
 
@@ -41,7 +41,7 @@ func relaunchOf(spec swarm.ServiceSpec, health bool) core.RelaunchPlan {
 		writes = writes || (!m.ReadOnly && (m.Type == "volume" || m.Type == "bind"))
 	}
 	switch {
-	case !writes, proxyImage.MatchString(c.Image):
+	case !writes, isProxy(spec):
 		return free
 	case databaseImage.MatchString(c.Image):
 		return core.RelaunchPlan{Mode: core.RelaunchCut, Reason: "Deux copies d'une base sur les mêmes données pourraient les abîmer."}
@@ -49,6 +49,12 @@ func relaunchOf(spec swarm.ServiceSpec, health bool) core.RelaunchPlan {
 		return free // ses copies partagent déjà le volume
 	}
 	return core.RelaunchPlan{Mode: core.RelaunchCut, Reason: "Il écrit dans un volume, que deux copies partageraient un instant.", Optional: true}
+}
+
+// isProxy reconnaît un reverse proxy à son image ou au port 443, comme la carte.
+func isProxy(spec swarm.ServiceSpec) bool {
+	c, e := spec.TaskTemplate.ContainerSpec, spec.EndpointSpec
+	return proxyImage.MatchString(c.Image) || (e != nil && slices.ContainsFunc(e.Ports, func(p swarm.PortConfig) bool { return p.PublishedPort == 443 }))
 }
 
 func hasHealth(c *swarm.ContainerSpec) bool {

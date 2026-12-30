@@ -1,5 +1,23 @@
 components:
   schemas:
+    Absent:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        image:
+          type: string
+        name:
+          type: string
+        stack:
+          type: string
+      required:
+        - name
+        - stack
+        - image
+        - at
+      type: object
     AccountInfo:
       additionalProperties: false
       properties:
@@ -412,6 +430,46 @@ components:
         - host
         - entries
       type: object
+    Lost:
+      additionalProperties: false
+      properties:
+        conflict:
+          type: boolean
+        drop:
+          type: boolean
+        hidden:
+          type: boolean
+        key:
+          type: string
+        kind:
+          enum:
+            - image
+            - command
+            - env
+            - mount
+            - network
+            - secret
+            - config
+            - port
+            - replicas
+            - limits
+          type: string
+        name:
+          type: string
+        now:
+          type: string
+        value:
+          type: string
+      required:
+        - key
+        - kind
+        - name
+        - value
+        - now
+        - hidden
+        - drop
+        - conflict
+      type: object
     Member:
       additionalProperties: false
       properties:
@@ -771,6 +829,19 @@ components:
         - reason
         - optional
       type: object
+    RestoreOrder:
+      additionalProperties: false
+      properties:
+        keys:
+          items:
+            type: string
+          maxItems: 500
+          type: array
+        overlap:
+          type: boolean
+      required:
+        - keys
+      type: object
     Sealed:
       additionalProperties: false
       properties:
@@ -866,6 +937,10 @@ components:
           type: string
         limits:
           $ref: "#/components/schemas/Limits"
+        lost:
+          items:
+            $ref: "#/components/schemas/Lost"
+          type: array
         mode:
           type: string
         mounts:
@@ -944,6 +1019,7 @@ components:
         - tasks
         - previous
         - relaunch
+        - lost
         - createdAt
         - updatedAt
       type: object
@@ -1044,6 +1120,20 @@ components:
         - code
         - password
       type: object
+    StackFile:
+      additionalProperties: false
+      properties:
+        masked:
+          type: boolean
+        path:
+          type: string
+        text:
+          type: string
+      required:
+        - path
+        - text
+        - masked
+      type: object
     Usage:
       additionalProperties: false
       properties:
@@ -1081,6 +1171,10 @@ components:
     View:
       additionalProperties: false
       properties:
+        absent:
+          items:
+            $ref: "#/components/schemas/Absent"
+          type: array
         agents:
           items:
             type: string
@@ -1149,6 +1243,7 @@ components:
         - links
         - missed
         - containers
+        - absent
         - agents
       type: object
     Volume:
@@ -1173,6 +1268,49 @@ info:
   version: dev
 openapi: 3.1.0
 paths:
+  /api/absent/{name}:
+    delete:
+      operationId: absent-forget
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Oublier un service disparu
+    post:
+      operationId: absent-recreate
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Recréer un service disparu
   /api/account:
     get:
       operationId: account
@@ -1722,6 +1860,32 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Mesures des 15 dernières minutes
+  /api/services/{id}/restore:
+    post:
+      operationId: service-restore
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Remettre les réglages de Nexora sur un service
   /api/services/{id}/run:
     post:
       operationId: service-run
@@ -1811,6 +1975,30 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Commencer la création du compte
+  /api/stacks/{name}/file:
+    get:
+      operationId: stack-file
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StackFile"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Fichier à jour d'une stack, sans ses valeurs sensibles
   /api/view:
     get:
       operationId: view
