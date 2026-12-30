@@ -619,7 +619,7 @@ button.name:disabled {
     stroke-dashoffset: -18;
   }
 }
-.chip {
+.progress {
   position: absolute;
   z-index: 4;
   transform: translate(-50%, -50%);
@@ -632,12 +632,12 @@ button.name:disabled {
   white-space: nowrap;
   pointer-events: none;
 }
-.chip.done {
+.progress.done {
   background: #11291a;
   border-color: #6fcf8b;
   color: #c9f2d5;
 }
-.chip.failed {
+.progress.failed {
   background: #331613;
   border-color: #ff6a5c;
   color: #ffd0ca;

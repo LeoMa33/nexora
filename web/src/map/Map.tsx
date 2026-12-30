@@ -430,7 +430,7 @@ export function InfraMap({
           )
         })}
         {chips.map(({ work: w, mid }) => (
-          <span key={w.id} className={`chip ${w.state}`} style={{ left: mid[0], top: mid[1] }}>
+          <span key={w.id} className={`progress ${w.state}`} style={{ left: mid[0], top: mid[1] }}>
             {workWords(w)}
           </span>
         ))}
