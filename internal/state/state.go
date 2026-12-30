@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -220,7 +221,70 @@ func (s *Store) RunService(ctx context.Context, id string, o core.ServiceOrder) 
 		return err
 	}
 	defer s.refreshSoon()
-	return p.RunService(ctx, id, o)
+	if o.Action != core.ActionRemove || len(o.Volumes) == 0 {
+		return p.RunService(ctx, id, o)
+	}
+	view := s.View()
+	if err := droppable(view.Services, id, o.Volumes); err != nil {
+		return err
+	}
+	// Une suppression commencée va au bout, même si le navigateur se ferme.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	if err := p.RunService(ctx, id, o); err != nil {
+		return err
+	}
+	kept := []string{}
+	for _, name := range o.Volumes {
+		for _, v := range view.Volumes {
+			if v.Name != name {
+				continue
+			}
+			if err := s.dropVolume(ctx, v); err != nil {
+				kept = append(kept, name+" ("+err.Error()+")")
+			}
+		}
+	}
+	if len(kept) > 0 {
+		return core.Refusal("Le service est supprimé, mais ces volumes sont restés : " + strings.Join(kept, ", "))
+	}
+	return nil
+}
+
+func (s *Store) dropVolume(ctx context.Context, v core.Volume) error {
+	for _, p := range s.list() {
+		s.mu.Lock()
+		here := p.report != nil && p.report.NodeID == v.NodeID
+		s.mu.Unlock()
+		if here {
+			return p.DropVolume(ctx, v.Name)
+		}
+	}
+	return core.Refusal("Son serveur ne répond pas.")
+}
+
+// droppable refuse de supprimer un volume étranger au service, ou dont un autre
+// service a besoin, même arrêté.
+func droppable(services []core.Service, id string, volumes []string) error {
+	uses := func(s core.Service, name string) bool {
+		return slices.ContainsFunc(s.Mounts, func(m core.Mount) bool { return m.Type == "volume" && m.Source == name })
+	}
+	for _, name := range volumes {
+		mine := false
+		for _, s := range services {
+			switch {
+			case !uses(s, name):
+			case s.ID == id:
+				mine = true
+			default:
+				return core.Refusal("Le volume " + name + " sert aussi à " + s.Name + ". Rien n'a été supprimé.")
+			}
+		}
+		if !mine {
+			return core.Refusal("Le volume " + name + " n'est pas à ce service. Rien n'a été supprimé.")
+		}
+	}
+	return nil
 }
 
 // Draft lit les réglages d'un service Swarm.

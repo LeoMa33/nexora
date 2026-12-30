@@ -6,7 +6,7 @@ import { ago, bytes, dateTime, percent, plural } from '../lib/format'
 import { isOwn, type Network, NO_STACK, portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
-import { ActionDialog, DropNetwork, NetworkDialog } from './manage'
+import { askRemoval, DropNetwork, NetworkDialog } from './manage'
 
 export const ServiceLink = ({ service }: { service: Service }) => (
   <Link to="/" search={{ service: service.id }}>
@@ -36,7 +36,6 @@ export function Users({ services }: { services: Service[] }): ReactNode {
 export function Services() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
-  const [dropping, setDropping] = useState<Service>()
   const [gone, setGone] = useState<{ service: View['absent'][number]; forget: boolean }>()
   if (!view) return null
   const rows = [...view.services].sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
@@ -114,7 +113,7 @@ export function Services() {
                     type="button"
                     className="btn small alert"
                     aria-label={`Supprimer ${s.name}`}
-                    onClick={() => setDropping(s)}
+                    onClick={() => askRemoval(s)}
                   >
                     Supprimer
                   </button>
@@ -123,7 +122,6 @@ export function Services() {
           },
         ]}
       />
-      {dropping && <ActionDialog service={dropping} action="remove" onClose={() => setDropping(undefined)} />}
       {view.absent.length > 0 && (
         <section>
           <h2>Services disparus</h2>

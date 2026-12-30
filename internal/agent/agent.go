@@ -71,6 +71,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/networks/{id}/{way}/{service}", a.attachment)
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
+	mux.HandleFunc("DELETE /v1/volumes/{name}", a.dropVolume)
 	mux.HandleFunc("GET /v1/services/{id}/draft", a.draft)
 	mux.HandleFunc("POST /v1/services/{id}/draft", a.update)
 	mux.HandleFunc("POST /v1/services", a.create)
@@ -374,6 +375,12 @@ func (a *Agent) recreate(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := a.reader.Recreate(ctx, r.PathValue("name"), in)
 	respond(w, v, err)
+}
+
+func (a *Agent) dropVolume(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer cancel()
+	respond(w, struct{}{}, a.reader.DropVolume(ctx, r.PathValue("name")))
 }
 
 func (a *Agent) forget(w http.ResponseWriter, r *http.Request) {

@@ -16,6 +16,8 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+
+	"github.com/LeoMa33/nexora/internal/tidy"
 )
 
 // SaveDir est le dossier du serveur où Nexora garde ses copies.
@@ -27,6 +29,8 @@ const SaveDir = "/var/lib/nexora/save"
 type disk interface {
 	read(ctx context.Context, name string) ([]byte, error) // nil si absent
 	write(ctx context.Context, files map[string][]byte) error
+	// scrub efface un service des fichiers de sa stack, anciennes versions comprises.
+	scrub(ctx context.Context, stack, service string) error
 }
 
 type hostDisk struct{ r *Reader }
@@ -99,6 +103,42 @@ func (d hostDisk) write(ctx context.Context, files map[string][]byte) error {
 	}
 	_, err = d.r.docker.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/save", Content: &buf, AllowOverwriteDirWithFile: false})
 	return err
+}
+
+// scrub passe par un conteneur : l'agent n'a pas accès aux fichiers du serveur.
+func (d hostDisk) scrub(ctx context.Context, stack, service string) error {
+	image, err := d.r.ownImage(ctx)
+	if err != nil {
+		return err
+	}
+	made, err := d.r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{Image: image, Cmd: []string{"tidy", stack, service}, User: "0:0", Labels: map[string]string{labelStack: ownStack}},
+		HostConfig: &container.HostConfig{
+			Binds: []string{SaveDir + "/stacks:" + tidy.Dir}, NetworkMode: "none", ReadonlyRootfs: true,
+			CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges"},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if _, err := d.r.docker.ContainerRemove(context.WithoutCancel(ctx), made.ID, client.ContainerRemoveOptions{Force: true}); err != nil {
+			slog.Warn("retirer le conteneur de ménage", "erreur", err)
+		}
+	}()
+	if _, err := d.r.docker.ContainerStart(ctx, made.ID, client.ContainerStartOptions{}); err != nil {
+		return err
+	}
+	wait := d.r.docker.ContainerWait(ctx, made.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	select {
+	case err := <-wait.Error:
+		return err
+	case end := <-wait.Result:
+		if end.StatusCode != 0 {
+			return fmt.Errorf("les fichiers de %s n'ont pas pu être réécrits (code %d)", SaveDir, end.StatusCode)
+		}
+		return nil
+	}
 }
 
 // ownImage est l'image avec laquelle cet agent tourne.

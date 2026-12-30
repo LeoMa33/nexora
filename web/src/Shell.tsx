@@ -5,6 +5,7 @@ import { api, unwrap } from './api/client'
 import { openStream, useLive } from './api/live'
 import { bytes, percent, time } from './lib/format'
 import { troubled } from './lib/infra'
+import { Removal } from './pages/manage'
 import { Icon, type IconName, Logo } from './ui/Icon'
 import { ServiceLogo } from './ui/parts'
 
@@ -52,6 +53,7 @@ export function Shell() {
         </button>
       </header>
       <Banner />
+      <Removal />
       <div className="frame-body">
         <Nav />
         <main>{view ? <Outlet /> : <p className="empty">Lecture de votre infrastructure.</p>}</main>

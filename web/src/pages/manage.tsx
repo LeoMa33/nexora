@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
+import { create } from 'zustand'
 import { ApiError, api, type Service, unwrap, type View } from '../api/client'
+import { useLive } from '../api/live'
 import { plural } from '../lib/format'
 import {
   entryLabel,
@@ -543,6 +545,24 @@ export function DropNetwork({ network, onClose }: { network: Network; onClose: (
 
 export type Action = 'restart' | 'scale' | 'stop' | 'start' | 'rollback' | 'remove'
 
+/** Le service disparaît avant la fin de sa suppression : sa fenêtre vit hors de sa fiche, pour dire comment elle s'est finie. */
+const useRemoval = create<{ service?: Service }>(() => ({}))
+export const askRemoval = (service: Service) => useRemoval.setState({ service })
+
+export function Removal() {
+  const service = useRemoval((s) => s.service)
+  return (
+    service && (
+      <ActionDialog
+        key={service.id}
+        service={service}
+        action="remove"
+        onClose={() => useRemoval.setState({ service: undefined })}
+      />
+    )
+  )
+}
+
 export function ServiceActions({ service: s }: { service: Service }) {
   const [action, setAction] = useState<Action>()
   if (isOwn(s)) return null
@@ -550,7 +570,11 @@ export function ServiceActions({ service: s }: { service: Service }) {
   const sized = swarm && s.mode === 'replicated'
   const off = s.desired === 0 || s.state === 'stopped'
   const button = (a: Action, label: string) => (
-    <button type="button" className={`btn small${a === 'remove' ? ' alert' : ''}`} onClick={() => setAction(a)}>
+    <button
+      type="button"
+      className={`btn small${a === 'remove' ? ' alert' : ''}`}
+      onClick={() => (a === 'remove' ? askRemoval(s) : setAction(a))}
+    >
       {label}
     </button>
   )
@@ -582,19 +606,33 @@ export function ActionDialog({
 }) {
   const [replicas, setReplicas] = useState(String(s.desired || 1))
   const [typed, setTyped] = useState('')
+  const [purge, setPurge] = useState(false)
+  const [wipe, setWipe] = useState(false)
+  const view = useLive((l) => l.view)
   const overlap = useState<string[]>([])
   const swarm = s.orchestrator === 'swarm'
+  const data = s.mounts.filter((m) => m.type === 'volume' && m.source)
+  const volumes = [...new Set(data.map((m) => m.source))]
+  const sharers = (v: string) =>
+    view?.services.filter((x) => x.id !== s.id && x.mounts.some((m) => m.type === 'volume' && m.source === v)) ?? []
+  const own = volumes.filter((v) => sharers(v).length === 0)
+  const common = volumes.filter((v) => sharers(v).length > 0)
   const run = useSensitive({
     action: () =>
       unwrap(
         api.POST('/api/services/{id}/run', {
           params: { path: { id: s.id } },
-          body: { action, replicas: action === 'scale' ? Number(replicas) : 0, overlap: overlap[0].includes(s.id) },
+          body: {
+            action,
+            replicas: action === 'scale' ? Number(replicas) : 0,
+            overlap: overlap[0].includes(s.id),
+            purge,
+            volumes: wipe ? own : [],
+          },
         }),
       ),
     onDone: onClose,
   })
-  const data = s.mounts.filter((m) => m.type === 'volume' && m.source)
   const text: Record<Action, { title: string; label: string; body: ReactNode }> = {
     restart: {
       title: `Relancer ${s.name}`,
@@ -665,15 +703,50 @@ export function ActionDialog({
       body: (
         <>
           <p>
-            Le service et ses réglages disparaissent.{' '}
-            {data.length > 0 && `Ses données restent dans ${data.map((m) => m.source).join(', ')}.`}
+            Le service s’arrête et disparaît.
+            {s.stack &&
+              ` Votre propre fichier ${swarm ? 'de stack' : 'Compose'} n’est pas modifié : un redéploiement le recréerait.`}
           </p>
-          {s.stack && (
-            <p className="mute">
-              Votre fichier {swarm ? 'de stack' : 'Compose'} n’est pas modifié : un redéploiement recréerait ce service.
-              {swarm && ' Nexora garde ses réglages : vous pourrez le recréer depuis la liste des services.'}
+          <fieldset className="checks ways">
+            <legend>Supprimer aussi</legend>
+            <label className="check">
+              <input type="checkbox" checked={purge} onChange={(e) => setPurge(e.target.checked)} />
+              <span>
+                Sa configuration
+                <small className="mute">
+                  {swarm
+                    ? purge
+                      ? 'Les réglages gardés sur le serveur sont effacés, anciennes versions comprises. Nexora ne pourra plus recréer ce service.'
+                      : 'Sinon Nexora la garde sur le serveur, pour recréer ce service depuis la liste des services.'
+                    : 'Les changements de réseau que Nexora a retenus pour ce service.'}
+                </small>
+              </span>
+            </label>
+            {own.length > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
+                <span>
+                  {own.length > 1 ? 'Ses volumes' : 'Son volume'} et {own.length > 1 ? 'leurs' : 'ses'} données
+                  <small className="mute">{own.join(', ')}</small>
+                </span>
+              </label>
+            )}
+          </fieldset>
+          {wipe && (
+            <p className="note">
+              Ces données seront perdues, sauf si une sauvegarde existe. Les copies déjà faites restent dans la page
+              Stockage.
             </p>
           )}
+          {common.map((v) => (
+            <p key={v} className="mute">
+              Le volume {v} est gardé : il sert aussi à{' '}
+              {sharers(v)
+                .map((x) => x.name)
+                .join(', ')}
+              .
+            </p>
+          ))}
           <Field
             label={`Écrivez ${s.name} pour confirmer`}
             autoComplete="off"

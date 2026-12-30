@@ -496,7 +496,11 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 		return err
 	}
 	if list := composed[id]; list != nil {
-		return r.runCompose(ctx, list, o)
+		if err := r.runCompose(ctx, list, o); err != nil || o.Action != core.ActionRemove || !o.Purge {
+			return err
+		}
+		l := list[0].Labels
+		return r.purge(ctx, record{Name: l[labelProject] + "_" + l[labelComposed], Compose: true})
 	}
 	switch o.Action {
 	case core.ActionRestart:
@@ -526,10 +530,48 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 			return err
 		}
 		r.remember(ctx, last, last) // de quoi le recréer
-		_, err := r.docker.ServiceRemove(ctx, id, client.ServiceRemoveOptions{})
-		return err
+		if _, err := r.docker.ServiceRemove(ctx, id, client.ServiceRemoveOptions{}); err != nil || !o.Purge {
+			return err
+		}
+		return r.purge(ctx, record{Name: last.Name, Stack: last.Labels[labelStack]})
 	}
 	return core.Refusal("Action inconnue.")
+}
+
+func (r *Reader) purge(ctx context.Context, c record) error {
+	if err := r.memory.purge(ctx, c); err != nil {
+		slog.Error("effacer la configuration d'un service", "service", c.Name, "erreur", err)
+		return core.Refusal("Le service est supprimé, mais sa configuration est restée sur le serveur : " + err.Error())
+	}
+	return nil
+}
+
+// DropVolume attend que Docker ait retiré les conteneurs du service supprimé :
+// tant qu'il en reste un, même arrêté, il refuse de supprimer le volume.
+func (r *Reader) DropVolume(ctx context.Context, name string) error {
+	v, err := r.docker.VolumeInspect(ctx, name, client.VolumeInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if isOwn(v.Volume.Name, v.Volume.Labels) {
+		return errOwn
+	}
+	for end := time.Now().Add(45 * time.Second); ; {
+		_, err := r.docker.VolumeRemove(ctx, name, client.VolumeRemoveOptions{})
+		if err == nil || errdefs.IsNotFound(err) {
+			return nil
+		}
+		if !errdefs.IsConflict(err) {
+			return err
+		}
+		if time.Now().After(end) {
+			return core.Refusal("Un conteneur l'utilise encore.")
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // scale change le nombre de répliques. À zéro, il retient l'ancien nombre dans

@@ -14,6 +14,10 @@ import (
 type fakeDisk map[string][]byte
 
 func (d fakeDisk) read(_ context.Context, name string) ([]byte, error) { return d[name], nil }
+func (d fakeDisk) scrub(_ context.Context, stack, _ string) error {
+	delete(d, stackPath(stack))
+	return nil
+}
 func (d fakeDisk) write(_ context.Context, files map[string][]byte) error {
 	for k, v := range files {
 		d[k] = v
@@ -141,6 +145,33 @@ func TestStackYAML(t *testing.T) {
 		if doc.Services["site"].Environment["PRIX"] != "5$$" || doc.Networks["default"].External || !doc.Networks["web"].External {
 			j, _ := json.Marshal(doc)
 			t.Fatal(string(j))
+		}
+	}
+}
+
+// Effacer un service ne doit rien en laisser, y compris dans la copie précédente.
+func TestPurge(t *testing.T) {
+	disk, ctx := fakeDisk{"stacks/site.yml": []byte("web")}, context.Background()
+	m := newMemory(disk)
+	if err := m.load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	spec := swarm.ServiceSpec{}
+	for _, value := range []string{`"secrete"`, `"secrete-2"`} {
+		m.note(record{Name: "site_web", Stack: "site", Spec: &spec}, facets{}, facets{"env/CLE": json.RawMessage(value)})
+		if err := m.save(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(string(disk[memoryBackup]), "secrete") {
+		t.Fatal("le test ne prouve rien")
+	}
+	if err := m.purge(ctx, record{Name: "site_web", Stack: "site"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range disk {
+		if strings.Contains(string(data), "site_web") || strings.Contains(string(data), "secrete") || name == "stacks/site.yml" {
+			t.Errorf("%s garde encore le service : %s", name, data)
 		}
 	}
 }

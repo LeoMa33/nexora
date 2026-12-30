@@ -153,7 +153,10 @@ export function AbsentDialog({
       }
     >
       {forget ? (
-        <p>Nexora ne pourra plus recréer ce service. Ses volumes ne sont pas touchés.</p>
+        <p>
+          Ses réglages sont effacés du serveur, anciennes versions comprises. Nexora ne pourra plus recréer ce service.
+          Ses volumes ne sont pas touchés.
+        </p>
       ) : (
         <p>
           Le service revient avec ses réglages du {dateTime(a.at)} : image {a.image}, variables, volumes, réseaux, ports

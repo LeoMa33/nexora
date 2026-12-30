@@ -280,6 +280,10 @@ type ServiceOrder struct {
 	Action   ServiceAction `json:"action" enum:"restart,scale,stop,start,rollback,remove"`
 	Replicas int           `json:"replicas" minimum:"0" maximum:"500"`
 	Overlap  bool          `json:"overlap,omitempty"`
+	// Purge efface aussi, à la suppression, les réglages que Nexora a gardés.
+	Purge bool `json:"purge,omitempty"`
+	// Volumes liste les volumes à supprimer avec le service.
+	Volumes []string `json:"volumes,omitempty" maxItems:"100"`
 }
 
 // Route est une redirection lue dans la configuration d'un reverse proxy.

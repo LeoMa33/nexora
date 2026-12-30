@@ -67,6 +67,9 @@ type memory struct {
 	last   []byte            // dernier contenu écrit
 	files  map[string]string // dernier fichier écrit, par stack
 	kick   chan struct{}
+	// io évite qu'une copie en cours réécrive ce qu'un effacement vient d'ôter.
+	io    sync.Mutex
+	scrub bool // réécrire aussi la copie précédente
 }
 
 func newMemory(d disk) *memory {
@@ -120,7 +123,10 @@ func (m *memory) save(ctx context.Context) error {
 		return nil
 	}
 	data, err := json.Marshal(m.list)
-	last := m.last
+	last, scrub := m.last, m.scrub
+	if scrub {
+		last = data
+	}
 	m.dirty = false
 	m.mu.Unlock()
 	if err == nil {
@@ -137,7 +143,37 @@ func (m *memory) save(ctx context.Context) error {
 		return err
 	}
 	m.last = data
+	if scrub {
+		m.scrub = false
+	}
 	return nil
+}
+
+// purge efface un service de tout ce que Nexora garde sur le serveur. Le
+// souvenir part en dernier : un échec laisse de quoi recommencer.
+func (m *memory) purge(ctx context.Context, c record) error {
+	m.io.Lock()
+	defer m.io.Unlock()
+	m.mu.Lock()
+	loaded := m.loaded
+	m.mu.Unlock()
+	if !loaded {
+		if err := m.load(ctx); err != nil {
+			return err
+		}
+	}
+	if !c.Compose && safeStack.MatchString(c.Stack) {
+		short := cmp.Or(strings.TrimPrefix(c.Name, c.Stack+"_"), c.Name)
+		if err := m.disk.scrub(ctx, c.Stack, short); err != nil {
+			return err
+		}
+	}
+	m.forget(c.key(), nil)
+	m.mu.Lock()
+	delete(m.files, c.Stack) // relire le fichier avant de le comparer
+	m.scrub, m.dirty = true, true
+	m.mu.Unlock()
+	return m.save(ctx)
 }
 
 // note ajoute au souvenir d'un service la différence entre deux états.
@@ -531,13 +567,12 @@ func (r *Reader) Recreate(ctx context.Context, name string, auth *core.RegistryA
 	return core.Created{ID: res.ID}, nil
 }
 
-func (r *Reader) Forget(_ context.Context, name string) error {
-	key := recordKey(name, false)
-	if _, ok := r.memory.get(key); !ok {
+func (r *Reader) Forget(ctx context.Context, name string) error {
+	c, ok := r.memory.get(recordKey(name, false))
+	if !ok {
 		return core.ErrNotFound
 	}
-	r.memory.forget(key, nil)
-	return nil
+	return r.memory.purge(ctx, c)
 }
 
 // Keep écrit sur le serveur les réglages retenus et un fichier par stack.
@@ -563,6 +598,8 @@ func (r *Reader) Keep(ctx context.Context) {
 func (r *Reader) keep(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
+	r.memory.io.Lock()
+	defer r.memory.io.Unlock()
 	r.memory.mu.Lock()
 	loaded := r.memory.loaded
 	r.memory.mu.Unlock()

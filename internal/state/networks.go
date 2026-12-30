@@ -36,6 +36,11 @@ func (s *Store) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.Ne
 	if err != nil {
 		return out, err
 	}
+	// Les noms d'abord : la vue change pendant l'opération.
+	names := map[string]string{}
+	for _, x := range s.View().Services {
+		names[x.ID] = x.Name
+	}
 	// Un changement commencé va au bout, même si le navigateur se ferme.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()
@@ -77,7 +82,7 @@ func (s *Store) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.Ne
 		}
 		if err == nil && t.compose && len(t.add) > 0 && len(change.Failed) > 0 {
 			f := change.Failed[0]
-			err = core.Refusal(s.nameOf(f.Service) + " n'a pas pu changer de réseau. Rien n'a été modifié. Raison donnée par Docker : " + f.Reason)
+			err = core.Refusal(names[f.Service] + " n'a pas pu changer de réseau. Rien n'a été modifié. Raison donnée par Docker : " + f.Reason)
 		}
 		if err != nil {
 			if len(out.Done) == 0 || t.compose {
@@ -102,7 +107,7 @@ func (s *Store) ChangeNetwork(ctx context.Context, o core.NetworkOrder) (core.Ne
 		undo()
 		reasons := []string{}
 		for _, f := range out.Failed {
-			reasons = append(reasons, s.nameOf(f.Service)+" n'a pas pu changer de réseau. "+f.Reason)
+			reasons = append(reasons, names[f.Service]+" n'a pas pu changer de réseau. "+f.Reason)
 		}
 		return out, core.Refusal("Le lien n'a pas été créé. " + strings.Join(reasons, " "))
 	}

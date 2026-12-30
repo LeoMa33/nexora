@@ -79,6 +79,12 @@ func (s *Server) manageRoutes(api huma.API) {
 			if in.Body.Action == core.ActionScale {
 				detail = fmt.Sprintf("%s, %d répliques", name, in.Body.Replicas)
 			}
+			if in.Body.Purge {
+				detail += ", avec sa configuration"
+			}
+			if n := len(in.Body.Volumes); n > 0 {
+				detail += fmt.Sprintf(", volumes supprimés : %d", n)
+			}
 			s.Auth.Record(context.WithoutCancel(ctx), action, detail)
 			return &none{}, nil
 		})

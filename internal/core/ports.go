@@ -38,6 +38,8 @@ type Operator interface {
 	Attachment(ctx context.Context, network, service string, in bool) (Attachment, error)
 	DeleteNetwork(ctx context.Context, id string) error
 	RunService(ctx context.Context, id string, order ServiceOrder) error
+	// DropVolume supprime un volume que plus aucun conteneur n'utilise.
+	DropVolume(ctx context.Context, name string) error
 }
 
 // Builder crée et modifie des services.

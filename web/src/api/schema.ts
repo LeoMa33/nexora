@@ -1305,8 +1305,10 @@ export interface components {
             /** @enum {string} */
             action: "restart" | "scale" | "stop" | "start" | "rollback" | "remove";
             overlap?: boolean;
+            purge?: boolean;
             /** Format: int64 */
             replicas: number;
+            volumes?: string[];
         };
         ServiceTask: {
             error: string;

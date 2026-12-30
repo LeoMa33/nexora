@@ -27,6 +27,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store"
+	"github.com/LeoMa33/nexora/internal/tidy"
 	"github.com/LeoMa33/nexora/internal/vault"
 	"github.com/LeoMa33/nexora/web"
 )
@@ -40,7 +41,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, versions, vault
+Rôles lancés par Nexora : server, agent, gate, versions, vault, tidy
 `
 
 func main() {
@@ -87,6 +88,11 @@ func run(ctx context.Context, args []string) error {
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "vault":
 		return vault.Serve(ctx, os.Stdin, os.Stdout)
+	case "tidy":
+		if len(args) != 3 {
+			return errors.New("indiquez la stack et le service")
+		}
+		return tidy.Run(tidy.Dir, args[1], args[2])
 	case "health":
 		return health(ctx)
 	case "openapi":

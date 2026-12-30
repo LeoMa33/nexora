@@ -1576,11 +1576,18 @@ components:
           type: string
         overlap:
           type: boolean
+        purge:
+          type: boolean
         replicas:
           format: int64
           maximum: 500
           minimum: 0
           type: integer
+        volumes:
+          items:
+            type: string
+          maxItems: 100
+          type: array
       required:
         - action
         - replicas
