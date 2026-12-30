@@ -21,8 +21,9 @@ const maxLine = 64 << 10
 
 func (r *Reader) Logs(ctx context.Context, serviceID string, opts core.LogOptions, emit func(core.LogLine) error) error {
 	svc, err := r.docker.ServiceInspect(ctx, serviceID, client.ServiceInspectOptions{})
-	if errdefs.IsNotFound(err) {
-		return core.ErrNotFound
+	if errdefs.IsNotFound(err) || errdefs.IsUnavailable(err) {
+		// Inconnu de Swarm, ou lu depuis un serveur qui ne dirige pas le cluster.
+		return r.composeLogs(ctx, serviceID, opts, emit)
 	} else if err != nil {
 		return err
 	}

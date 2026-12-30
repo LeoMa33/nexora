@@ -520,7 +520,7 @@ export interface components {
         Orchestrator: {
             capabilities: string[];
             /** @enum {string} */
-            kind: "swarm" | "kubernetes";
+            kind: "swarm" | "compose" | "kubernetes";
             name: string;
             version: string;
         };
@@ -545,6 +545,8 @@ export interface components {
             txRate: number;
         };
         Port: {
+            address: string;
+            local: boolean;
             mode: string;
             protocol: string;
             /** Format: int64 */
@@ -588,7 +590,7 @@ export interface components {
             name: string;
             networks: string[];
             /** @enum {string} */
-            orchestrator: "swarm" | "kubernetes";
+            orchestrator: "swarm" | "compose" | "kubernetes";
             ports: components["schemas"]["Port"][];
             /** Format: int64 */
             running: number;

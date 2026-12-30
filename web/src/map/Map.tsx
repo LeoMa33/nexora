@@ -1,7 +1,7 @@
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Metrics, Service, View } from '../api/client'
 import { bytes, percent, plural } from '../lib/format'
-import { type Grouping, groupServices, published, STATES, troubled } from '../lib/infra'
+import { exposed, type Grouping, groupServices, portLabel, STATES, TOOLS, troubled } from '../lib/infra'
 import { special } from '../lib/logos'
 import { ServiceLogo } from '../ui/parts'
 import { type Edge, layout, VISITORS } from './layout'
@@ -42,7 +42,7 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
   const ratio = size.h > 0 ? Math.round((size.w / size.h) * 5) / 5 : 1.7
   // La disposition ne dépend pas de l'état des services : une panne ne fait rien bouger.
   const shape =
-    view.services.map((s) => `${s.id}${s.name}${s.stack}${s.image}${published(s).map((p) => p.published)}`).join() +
+    view.services.map((s) => `${s.id}${s.name}${s.stack}${s.image}${exposed(s).map((p) => p.published)}`).join() +
     view.links.map((l) => l.from + l.to).join()
   const { groups, homes, colors } = useMemo(() => groupServices(view, by), [view, by])
   const homeShape = by + [...homes].join()
@@ -145,7 +145,7 @@ export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus
         }
       >
         <div className="frame" style={place(map.frame)}>
-          <b>Docker Swarm</b>
+          <b>{view.orchestrators.map((o) => o.name).join(' et ')}</b>
           <span>{clusterTitle(view, metrics)}</span>
         </div>
         {map.boxes.map((b) => {
@@ -296,6 +296,7 @@ function ServiceNode({
         <b>{title}</b>
         <span className={state.tone}>{detail}</span>
       </div>
+      {s.orchestrator !== 'swarm' && <span className={`kind ${s.orchestrator}`}>{TOOLS[s.orchestrator].short}</span>}
       {s.desired > 1 && (
         <span className="count">×{s.running === s.desired ? s.desired : `${s.running}/${s.desired}`}</span>
       )}
@@ -331,7 +332,7 @@ function VisitorNode() {
 function Tip({ edge, services }: { edge: Edge; services: Map<string, Service> }) {
   const to = services.get(edge.to)
   const outside = edge.from === VISITORS
-  const ports = to ? published(to).map((p) => `${p.published}${p.protocol === 'tcp' ? '' : `/${p.protocol}`}`) : []
+  const ports = to ? exposed(to).map(portLabel) : []
   return (
     <div className="tip" style={{ left: edge.mid[0], top: edge.mid[1] }}>
       <b>

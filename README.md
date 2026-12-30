@@ -1,8 +1,8 @@
 # Nexora
 
-Nexora affiche votre infrastructure Docker Swarm sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
+Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et sait remplacer la valeur d'un secret. La création et la gestion des services viendront ensuite.
+Cette version lit Swarm et Compose, et sait remplacer la valeur d'un secret. La création et la gestion des services viendront ensuite.
 
 ## Installer
 
@@ -73,6 +73,8 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 - Swarm reste la seule source de vérité. Si Nexora s'arrête, vos services continuent.
 - La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
+- Les projets Docker Compose des serveurs du Swarm apparaissent sur la carte, avec leurs états et leurs logs. Nexora lui-même s'installe toujours dans Swarm.
+- Un port ouvert sur `127.0.0.1` n'est pas relié à « Extérieur », car seul le serveur peut le joindre.
 - La carte regroupe les services par réseau ou par stack. Un service relié à plusieurs réseaux est rangé dans le plus petit et porte la couleur des autres.
 - Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.
 - Les liens de la carte sont déduits des variables d'environnement et des ports publiés. Ils ne mesurent pas le trafic réel.
@@ -92,7 +94,7 @@ pnpm types   # après un changement de l'API : régénère openapi.yaml et les t
 | --- | --- |
 | `cmd/nexora` | Point d'entrée. Une seule image, plusieurs rôles. |
 | `internal/core` | Modèle commun et règles, sans dépendance à un orchestrateur. |
-| `internal/adapters` | Un adaptateur par orchestrateur. Swarm aujourd'hui. |
+| `internal/adapters` | Un adaptateur par orchestrateur. Swarm et Compose aujourd'hui. |
 | `internal/state` | Dernier état connu et diffusion en direct. |
 | `internal/auth`, `internal/store` | Compte, sessions, passkeys, base SQLite. |
 | `web` | Interface React. |

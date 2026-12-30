@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { api, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { ago, bytes, percent } from '../lib/format'
-import { MODES, stackColors } from '../lib/infra'
+import { MODES, portLabel, published, stackColors, TOOLS } from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Dot, ServiceLogo, Spark, StateText } from '../ui/parts'
 
@@ -82,7 +82,7 @@ export function ServicePanel({
         <ServiceLogo service={s} size={64} />
         <div>
           <h2>{s.shortName}</h2>
-          <span className="chip swarm">Docker Swarm</span> <StateText service={s} />
+          <span className={`chip ${s.orchestrator}`}>{TOOLS[s.orchestrator].name}</span> <StateText service={s} />
         </div>
         <button type="button" className="icon" aria-label="Fermer la fiche" onClick={onClose}>
           <Icon name="close" />
@@ -90,7 +90,7 @@ export function ServicePanel({
       </header>
       {s.issue && (
         <p className="failure">
-          <b>Raison donnée par Swarm</b>
+          <b>{s.orchestrator === 'swarm' ? 'Raison donnée par Swarm' : 'Raison'}</b>
           <br />
           {s.issue}
         </p>
@@ -119,7 +119,7 @@ export function ServicePanel({
         <dd>
           {s.running} sur {s.desired}
         </dd>
-        <dt>Stack</dt>
+        <dt>{s.orchestrator === 'compose' ? 'Projet' : 'Stack'}</dt>
         <dd>
           {s.stack ? (
             <>
@@ -157,22 +157,15 @@ export function ServicePanel({
           ))}
           {s.tasks.length === 0 && <p className="mute">Aucune réplique.</p>}
         </Section>
-        <Section
-          title="Ports"
-          summary={
-            s.ports
-              .filter((p) => p.published)
-              .map((p) => p.published)
-              .join(', ') || 'aucun port ouvert'
-          }
-        >
+        <Section title="Ports" summary={published(s).map(portLabel).join(', ') || 'aucun port ouvert'}>
           {s.ports.map((p) => (
-            <p key={`${p.published}${p.protocol}${p.target}`} className="row">
+            <p key={`${p.address}${p.published}${p.protocol}${p.target}`} className="row">
               <span className="mono">
+                {p.address && `${p.address}:`}
                 {p.published || 'aucun'} vers {p.target}
               </span>
               <span className="mute">
-                {p.protocol}, {p.mode === 'host' ? 'direct' : 'tous les serveurs'}
+                {p.protocol}, {p.local ? 'serveur seul' : p.mode === 'host' ? 'direct' : 'tous les serveurs'}
               </span>
             </p>
           ))}

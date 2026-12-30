@@ -145,6 +145,10 @@ small {
   color: var(--swarm);
   background: #2e1f14;
 }
+.chip.compose {
+  color: #8fe3f0;
+  background: #0f2a30;
+}
 
 .btn {
   height: 36px;
@@ -607,6 +611,19 @@ nav .host b {
 }
 .label .bad {
   color: var(--bad);
+}
+.kind {
+  position: absolute;
+  left: 0;
+  bottom: -41px;
+  transform: translateX(-50%);
+  padding: 0 7px;
+  border-radius: 5px;
+  background: #0f2a30;
+  color: #8fe3f0;
+  box-shadow: 0 0 0 2px #111317;
+  font: 600 calc(11px * var(--u)) / 1.4 var(--title);
+  pointer-events: none;
 }
 .plugs {
   position: absolute;

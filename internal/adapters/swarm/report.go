@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -40,11 +41,15 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 		return core.NodeReport{}, fmt.Errorf("lire les volumes : %w", err)
 	}
 	for _, v := range volumes.Items {
-		out.Volumes = append(out.Volumes, core.Volume{Name: v.Name, NodeID: out.NodeID, Stack: v.Labels[labelStack], Driver: v.Driver})
+		out.Volumes = append(out.Volumes, core.Volume{Name: v.Name, NodeID: out.NodeID, Stack: cmp.Or(v.Labels[labelStack], v.Labels[labelProject]), Driver: v.Driver})
 	}
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
 		return core.NodeReport{}, fmt.Errorf("lire les conteneurs : %w", err)
+	}
+
+	if out.Compose, err = r.compose(ctx, out.NodeID, out.Manager, list.Items); err != nil {
+		return core.NodeReport{}, err
 	}
 
 	var (
@@ -54,7 +59,7 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 		alive = map[string]bool{}
 	)
 	for _, c := range list.Items {
-		service := c.Labels[labelService]
+		service := cmp.Or(c.Labels[labelService], composeID(out.NodeID, c.Labels))
 		if service == "" {
 			name := c.ID[:12]
 			if len(c.Names) > 0 {

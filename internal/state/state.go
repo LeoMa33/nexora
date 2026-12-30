@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/url"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -118,11 +119,25 @@ func (s *Store) History(service string) []Point {
 
 // Logs suit les logs d'un service à travers le manager actuel.
 func (s *Store) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {
-	m, err := s.leader()
+	m, err := s.owner(id)
 	if err != nil {
 		return err
 	}
 	return m.Logs(ctx, id, opts, emit)
+}
+
+// owner trouve l'agent qui connaît un service. Un projet Compose n'existe que
+// sur son serveur, un service Swarm se lit depuis un manager.
+func (s *Store) owner(id string) (*peer, error) {
+	s.mu.Lock()
+	for _, p := range s.peers {
+		if p.report != nil && slices.ContainsFunc(p.report.Compose.Services, func(x core.Service) bool { return x.ID == id }) {
+			s.mu.Unlock()
+			return p, nil
+		}
+	}
+	s.mu.Unlock()
+	return s.leader()
 }
 
 func (s *Store) leader() (*peer, error) {
@@ -209,9 +224,12 @@ func (s *Store) Run(ctx context.Context) {
 		case <-find.C:
 			s.findPeers(ctx)
 		case <-report.C:
-			s.collectReports(ctx)
+			changed := s.collectReports(ctx)
 			// Sans agent, chercher plus souvent pour reprendre vite.
 			if s.View().Online {
+				if changed {
+					s.collectCluster(ctx)
+				}
 				continue
 			}
 			s.findPeers(ctx)
@@ -271,7 +289,8 @@ func (s *Store) list() []*peer {
 	return slices.SortedFunc(maps.Values(s.peers), func(a, b *peer) int { return cmp.Compare(a.addr, b.addr) })
 }
 
-func (s *Store) collectReports(ctx context.Context) {
+// collectReports dit si un projet Compose a changé depuis la dernière fois.
+func (s *Store) collectReports(ctx context.Context) (changed bool) {
 	peers := s.list()
 	reports := make([]*core.NodeReport, len(peers))
 	var wg sync.WaitGroup
@@ -293,6 +312,11 @@ func (s *Store) collectReports(ctx context.Context) {
 	defer s.mu.Unlock()
 	next := Metrics{At: time.Now(), Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	for i, r := range reports {
+		if r == nil || peers[i].report == nil {
+			changed = changed || r != peers[i].report
+		} else {
+			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose)
+		}
 		peers[i].report = r
 		if r == nil {
 			continue
@@ -303,7 +327,7 @@ func (s *Store) collectReports(ctx context.Context) {
 		}
 	}
 	if len(next.Nodes) == 0 {
-		return
+		return changed
 	}
 	s.metrics = next
 	for id := range s.points {
@@ -318,6 +342,7 @@ func (s *Store) collectReports(ctx context.Context) {
 	if data, err := json.Marshal(next); err == nil {
 		s.publish(Event{"metrics", data})
 	}
+	return changed
 }
 
 func (s *Store) collectCluster(ctx context.Context) {
@@ -359,14 +384,28 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Orchestrators = []core.Orchestrator{cluster.Orchestrator}
 		v.Nodes, v.Services, v.Networks = cluster.Nodes, cluster.Services, cluster.Networks
 		v.Secrets, v.Configs, v.Links = cluster.Secrets, cluster.Configs, cluster.Links
+		composed := false
 		v.Volumes, v.Containers, v.Agents = []core.Volume{}, []core.Container{}, []string{}
 		for _, p := range s.peers {
 			if p.report != nil {
 				v.Volumes = append(v.Volumes, p.report.Volumes...)
 				v.Containers = append(v.Containers, p.report.Containers...)
 				v.Agents = append(v.Agents, p.report.NodeID)
+				v.Services = append(v.Services, p.report.Compose.Services...)
+				v.Networks = append(v.Networks, p.report.Compose.Networks...)
+				v.Links = append(v.Links, p.report.Compose.Links...)
+				composed = composed || len(p.report.Compose.Services) > 0
 			}
 		}
+		if composed {
+			v.Orchestrators = append(v.Orchestrators, core.Orchestrator{
+				Kind: core.KindCompose, Name: "Docker Compose", Version: cluster.Orchestrator.Version,
+				Capabilities: []core.Capability{core.CapLogs, core.CapMetrics, core.CapStacks, core.CapNetworks, core.CapVolumes},
+			})
+		}
+		slices.SortFunc(v.Services, func(a, b core.Service) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
+		slices.SortFunc(v.Networks, func(a, b core.Network) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
+		slices.SortFunc(v.Links, func(a, b core.Link) int { return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To)) })
 		slices.SortFunc(v.Volumes, func(a, b core.Volume) int {
 			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
 		})

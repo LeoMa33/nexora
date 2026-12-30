@@ -47,10 +47,20 @@ const isOwn = (name: string) => name === 'nexora' || name.startsWith('nexora_')
 export const stackColors = (view: View) => colorsOf(view.services.map((s) => s.stack))
 
 export const published = (s: Service) => s.ports.filter((p) => p.published > 0)
+/** Les ports joignables de l'extérieur, donc sans ceux réservés au serveur. */
+export const exposed = (s: Service) => published(s).filter((p) => !p.local)
+export const portLabel = (p: Service['ports'][number]) =>
+  `${p.published}${p.protocol === 'tcp' ? '' : `/${p.protocol}`}${p.local ? ' (serveur seul)' : ''}`
+
+export const TOOLS: Record<Service['orchestrator'], { name: string; short: string; tone: string }> = {
+  swarm: { name: 'Docker Swarm', short: 'Swarm', tone: 'swarm' },
+  compose: { name: 'Docker Compose', short: 'Compose', tone: 'compose' },
+  kubernetes: { name: 'Kubernetes', short: 'Kubernetes', tone: 'kubernetes' },
+}
 
 /** Un reverse proxy se reconnaît à son image et au fait qu'il reçoit le web. */
 export const isProxy = (s: Service) =>
-  /nginx-proxy|traefik|caddy|haproxy|swag|zoraxy/.test(s.image) || published(s).some((p) => p.published === 443)
+  /nginx-proxy|traefik|caddy|haproxy|swag|zoraxy/.test(s.image) || exposed(s).some((p) => p.published === 443)
 
 export type Stack = { name: string; services: Service[]; networks: string[]; volumes: string[] }
 
@@ -96,4 +106,4 @@ export function groupServices(view: View, by: Grouping) {
 
 /** Le reverse proxy principal, dessiné à part car il relie tout le reste. */
 export const proxyOf = (view: View): Service | undefined =>
-  view.services.filter(isProxy).sort((a, b) => published(b).length - published(a).length)[0]
+  view.services.filter(isProxy).sort((a, b) => exposed(b).length - exposed(a).length)[0]

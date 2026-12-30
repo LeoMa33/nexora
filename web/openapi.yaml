@@ -400,6 +400,7 @@ components:
         kind:
           enum:
             - swarm
+            - compose
             - kubernetes
           type: string
         name:
@@ -459,6 +460,10 @@ components:
     Port:
       additionalProperties: false
       properties:
+        address:
+          type: string
+        local:
+          type: boolean
         mode:
           type: string
         protocol:
@@ -474,6 +479,8 @@ components:
         - published
         - protocol
         - mode
+        - address
+        - local
       type: object
     Relaunch:
       additionalProperties: false
@@ -578,6 +585,7 @@ components:
         orchestrator:
           enum:
             - swarm
+            - compose
             - kubernetes
           type: string
         ports:

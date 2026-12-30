@@ -78,7 +78,7 @@ export function Infra() {
           ))}
           {outside > 0 && (
             <span className="mute push" title={view.containers.map((c) => c.name).join(', ')}>
-              {plural(outside, 'conteneur')} hors de Swarm, {outside > 1 ? 'absents' : 'absent'} de la carte
+              {plural(outside, 'conteneur')} hors de Swarm et de Compose
             </span>
           )}
         </div>

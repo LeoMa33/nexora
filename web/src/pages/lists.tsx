@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
 import { bytes, percent, plural } from '../lib/format'
-import { published, stackColors, stacksOf, troubled } from '../lib/infra'
+import { portLabel, published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 
 const ServiceLink = ({ service }: { service: Service }) => (
@@ -44,7 +44,7 @@ export function Services() {
       <Table
         rows={rows}
         id={(s) => s.id}
-        empty="Aucun service ne tourne dans ce Swarm."
+        empty="Aucun service ne tourne."
         columns={[
           {
             label: 'Service',
@@ -78,10 +78,7 @@ export function Services() {
           {
             label: 'Ports ouverts',
             width: '12%',
-            cell: (s) =>
-              published(s)
-                .map((p) => p.published)
-                .join(', ') || <span className="mute">aucun</span>,
+            cell: (s) => published(s).map(portLabel).join(', ') || <span className="mute">aucun</span>,
           },
           {
             label: 'Processeur',
@@ -103,7 +100,7 @@ export function Services() {
       />
       {view.containers.length > 0 && (
         <section>
-          <h2>Conteneurs hors de Swarm</h2>
+          <h2>Conteneurs hors de Swarm et de Compose</h2>
           <Table
             rows={view.containers}
             id={(c) => c.nodeId + c.name}
@@ -126,8 +123,8 @@ export function Stacks() {
   const stacks = stacksOf(view)
   const colors = stackColors(view)
   return (
-    <Page title="Stacks" intro="Une stack regroupe les services déployés ensemble.">
-      {stacks.length === 0 && <p className="empty">Aucune stack dans ce Swarm.</p>}
+    <Page title="Stacks" intro="Une stack, ou un projet Compose, regroupe les services déployés ensemble.">
+      {stacks.length === 0 && <p className="empty">Aucune stack ni projet Compose.</p>}
       <div className="cards">
         {stacks.map((s) => {
           const bad = s.services.filter(troubled).length
@@ -197,7 +194,11 @@ export function Networks() {
                   ? 'Fermé, sans accès à Internet'
                   : 'Peut joindre Internet',
           },
-          { label: 'Chiffré entre serveurs', width: '14%', cell: (n) => (n.encrypted ? 'oui' : 'non') },
+          {
+            label: 'Chiffré entre serveurs',
+            width: '14%',
+            cell: (n) => (n.scope !== 'swarm' ? 'réseau d’un seul serveur' : n.encrypted ? 'oui' : 'non'),
+          },
           {
             label: 'Services',
             cell: (n) =>

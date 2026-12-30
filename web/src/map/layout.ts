@@ -1,5 +1,5 @@
 import type { Service, View } from '../api/client'
-import { proxyOf, published } from '../lib/infra'
+import { exposed, proxyOf } from '../lib/infra'
 
 /** Disposition automatique de la carte. Fonction pure : même vue, même dessin. */
 
@@ -177,7 +177,7 @@ export function layout(source: View, ratio = 1.7, homes?: Map<string, string>): 
   const score = (p: { w: number; h: number }) => Math.max((p.w + lead + 260) / ratio, p.h + 120)
   const packed = candidates.reduce((a, b) => (score(b) < score(a) ? b : a), candidates[0] ?? pack([], 1))
 
-  const entries = view.services.filter((s) => published(s).length > 0)
+  const entries = view.services.filter((s) => exposed(s).length > 0)
   const frameX = 190
   const originX = frameX + lead + GUTTER / 2
 
@@ -188,7 +188,7 @@ export function layout(source: View, ratio = 1.7, homes?: Map<string, string>): 
   })
   if (hubAlone) columnOf.set(hubAlone.id, -1)
   const all: Pair[] = [
-    ...entries.map((s) => ({ from: VISITORS, to: s.id, port: published(s)[0]?.published ?? 0, via: '' })),
+    ...entries.map((s) => ({ from: VISITORS, to: s.id, port: exposed(s)[0]?.published ?? 0, via: '' })),
     ...pairs,
   ]
   const stackOf = new Map(view.services.map((s) => [s.id, s.stack]))

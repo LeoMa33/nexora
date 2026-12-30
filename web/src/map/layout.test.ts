@@ -29,7 +29,7 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   updatedAt: '',
   ...more,
 })
-const port = (n: number) => ({ target: n, published: n, protocol: 'tcp', mode: 'ingress' })
+const port = (n: number) => ({ target: n, published: n, protocol: 'tcp', mode: 'ingress', address: '', local: false })
 const link = (from: string, to: string) => ({ from, to, port: 0, via: '' })
 const view = (services: Service[], links: View['links'] = []): View => ({
   ready: true,
@@ -65,6 +65,13 @@ describe('layout', () => {
     expect(at(VISITORS)?.x).toBeLessThan(at('proxy')?.x ?? 0)
     expect(at('web')?.x).toBeLessThan(at('db')?.x ?? 0)
     expect(l.boxes.map((b) => b.stack)).toEqual(['a'])
+  })
+
+  it('ne relie pas à l’extérieur un port réservé au serveur', () => {
+    const local = { ...port(9000), address: '127.0.0.1', local: true }
+    const l = layout(view([service('portainer', 'admin', { ports: [local] })]))
+    expect(l.edges).toEqual([])
+    expect(l.nodes.map((n) => n.id)).toEqual(['portainer'])
   })
 
   it('termine sur une boucle de liens', () => {

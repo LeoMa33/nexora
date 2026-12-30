@@ -9,6 +9,7 @@ type Kind string
 
 const (
 	KindSwarm      Kind = "swarm"
+	KindCompose    Kind = "compose"
 	KindKubernetes Kind = "kubernetes"
 )
 
@@ -27,7 +28,7 @@ const (
 )
 
 type Orchestrator struct {
-	Kind         Kind         `json:"kind" enum:"swarm,kubernetes"`
+	Kind         Kind         `json:"kind" enum:"swarm,compose,kubernetes"`
 	Name         string       `json:"name"`
 	Version      string       `json:"version"`
 	Capabilities []Capability `json:"capabilities"`
@@ -51,7 +52,7 @@ type Service struct {
 	Name         string        `json:"name"`
 	ShortName    string        `json:"shortName"`
 	Stack        string        `json:"stack"`
-	Orchestrator Kind          `json:"orchestrator" enum:"swarm,kubernetes"`
+	Orchestrator Kind          `json:"orchestrator" enum:"swarm,compose,kubernetes"`
 	Image        string        `json:"image"`
 	Digest       string        `json:"digest"`
 	Mode         string        `json:"mode"`
@@ -77,6 +78,10 @@ type Port struct {
 	Published int    `json:"published"`
 	Protocol  string `json:"protocol"`
 	Mode      string `json:"mode"`
+	// Address est vide quand le port est ouvert sur toutes les adresses.
+	Address string `json:"address"`
+	// Local est vrai si seul le serveur lui-même peut joindre ce port.
+	Local bool `json:"local"`
 }
 
 type Mount struct {
@@ -191,6 +196,13 @@ type Cluster struct {
 	Links        []Link       `json:"links"`
 }
 
+// Compose décrit les projets Docker Compose d'un serveur.
+type Compose struct {
+	Services []Service `json:"services"`
+	Networks []Network `json:"networks"`
+	Links    []Link    `json:"links"`
+}
+
 // NodeReport est ce qu'un serveur sait de lui-même.
 type NodeReport struct {
 	NodeID     string           `json:"nodeId"`
@@ -200,9 +212,10 @@ type NodeReport struct {
 	Services   map[string]Usage `json:"services"`
 	Volumes    []Volume         `json:"volumes"`
 	Containers []Container      `json:"containers"`
+	Compose    Compose          `json:"compose"`
 }
 
-// Container est un conteneur lancé en dehors de l'orchestrateur.
+// Container est un conteneur lancé à la main, sans Swarm ni Compose.
 type Container struct {
 	Name   string `json:"name"`
 	Image  string `json:"image"`

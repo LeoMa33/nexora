@@ -1,4 +1,5 @@
-// Package swarm lit un cluster Docker Swarm et y remplace des secrets. Il n'est utilisé que par l'agent.
+// Package swarm lit un cluster Docker Swarm et les projets Compose de ses
+// serveurs, et remplace des secrets. Il n'est utilisé que par l'agent.
 package swarm
 
 import (
@@ -36,6 +37,7 @@ type Reader struct {
 	mu      sync.Mutex
 	samples map[string]sample
 	host    hostSample
+	images  map[string][]string // variables par défaut, par image
 
 	secrets secretWork
 }
@@ -45,7 +47,7 @@ func New() (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{docker: docker, samples: map[string]sample{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
+	return &Reader{docker: docker, samples: map[string]sample{}, images: map[string][]string{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
 }
 
 var (
