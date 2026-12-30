@@ -1,4 +1,4 @@
-// Package agent expose, en lecture seule, une liste fermée d'opérations sur
+// Package agent expose une liste fermée d'opérations sur
 // l'orchestrateur local. C'est le seul composant qui accède à Docker.
 package agent
 
@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,13 +27,22 @@ const (
 
 var validID = regexp.MustCompile(`^[a-z0-9]{10,64}$`)
 
+// maxSecret est la limite de Swarm.
+const maxSecret = 500 << 10
+
+// Cluster est l'orchestrateur vu par l'agent.
+type Cluster interface {
+	core.ClusterReader
+	core.SecretWriter
+}
+
 type Agent struct {
-	reader core.ClusterReader
+	reader Cluster
 	mu     sync.Mutex
 	subs   map[chan struct{}]struct{}
 }
 
-func New(reader core.ClusterReader) *Agent {
+func New(reader Cluster) *Agent {
 	return &Agent{reader: reader, subs: map[chan struct{}]struct{}{}}
 }
 
@@ -43,6 +54,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/report", a.report)
 	mux.HandleFunc("GET /v1/events", a.events)
 	mux.HandleFunc("GET /v1/services/{id}/logs", a.logs)
+	mux.HandleFunc("POST /v1/secrets/{id}/replace", a.secret)
+	mux.HandleFunc("POST /v1/secrets/{id}/apply", a.secret)
 	return mux
 }
 
@@ -144,6 +157,37 @@ func (a *Agent) logs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {
+	var in core.SecretOrder
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*maxSecret)).Decode(&in)
+	id := r.PathValue("id")
+	switch {
+	case err != nil:
+		respond(w, nil, core.Refusal("Demande illisible."))
+		return
+	case !validID.MatchString(id):
+		respond(w, nil, core.ErrNotFound)
+		return
+	case slices.ContainsFunc(in.Services, func(s string) bool { return !validID.MatchString(s) }):
+		respond(w, nil, core.Refusal("Service inconnu."))
+		return
+	}
+	// Une demande commencée va au bout, même si le navigateur se ferme.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer cancel()
+	if strings.HasSuffix(r.URL.Path, "/apply") {
+		v, err := a.reader.ApplySecret(ctx, id, in.Services)
+		respond(w, v, err)
+		return
+	}
+	if len(in.Value) == 0 || len(in.Value) > maxSecret {
+		respond(w, nil, core.Refusal("La valeur d'un secret doit faire entre 1 octet et 500 Kio."))
+		return
+	}
+	v, err := a.reader.ReplaceSecret(ctx, id, in.Value, in.Services)
+	respond(w, v, err)
+}
+
 // lineSender écrit une valeur JSON par ligne et l'envoie aussitôt.
 func lineSender(w http.ResponseWriter) func(any) error {
 	w.Header().Set("Content-Type", "application/x-ndjson")
@@ -159,7 +203,10 @@ func lineSender(w http.ResponseWriter) func(any) error {
 func respond(w http.ResponseWriter, v any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	status := http.StatusOK
+	var refusal core.Refusal
 	switch {
+	case errors.As(err, &refusal):
+		status = http.StatusUnprocessableEntity
 	case errors.Is(err, core.ErrNotManager):
 		status = http.StatusConflict
 	case errors.Is(err, core.ErrNotFound):

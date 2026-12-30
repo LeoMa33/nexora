@@ -149,11 +149,27 @@ type Volume struct {
 // Sealed est un secret ou un fichier de configuration. Son contenu n'est
 // jamais demandé à l'orchestrateur.
 type Sealed struct {
+	// Outdated liste les services qui lisent encore une ancienne valeur.
+	Outdated []string `json:"outdated"`
+	// Reverts est vrai si redéployer la stack remettrait l'ancienne valeur.
+	Reverts   bool      `json:"reverts"`
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Stack     string    `json:"stack"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// SecretOrder est une demande de changement envoyée à l'agent.
+type SecretOrder struct {
+	Value    []byte   `json:"value,omitempty"`
+	Services []string `json:"services"`
+}
+
+// SecretChange dit quels services ont été relancés après un changement.
+type SecretChange struct {
+	Relaunched []string `json:"relaunched"`
+	Failed     []string `json:"failed"`
 }
 
 // Link relie deux services. Il est déduit de la configuration.

@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { Service, View } from '../api/client'
 import { useLive } from '../api/live'
-import { ago, bytes, dateTime, percent, plural } from '../lib/format'
+import { bytes, percent, plural } from '../lib/format'
 import { published, stackColors, stacksOf, troubled } from '../lib/infra'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 
@@ -11,7 +11,7 @@ const ServiceLink = ({ service }: { service: Service }) => (
     {service.name}
   </Link>
 )
-const StackName = ({ view, name }: { view: View; name: string }) =>
+export const StackName = ({ view, name }: { view: View; name: string }) =>
   name ? (
     <span className="cell">
       <Dot color={stackColors(view).get(name) ?? ''} /> {name}
@@ -24,7 +24,7 @@ const StackName = ({ view, name }: { view: View; name: string }) =>
 const anonymous = (name: string) => /^[0-9a-f]{64}$/.test(name)
 
 /** Les services qui utilisent une ressource, sous forme de liens. */
-function Users({ services }: { services: Service[] }): ReactNode {
+export function Users({ services }: { services: Service[] }): ReactNode {
   if (services.length === 0) return <span className="mute">aucun</span>
   return services.map((s, i) => (
     <span key={s.id}>
@@ -174,7 +174,18 @@ export function Networks() {
         id={(n) => n.id}
         empty="Aucun réseau dans ce Swarm."
         columns={[
-          { label: 'Réseau', width: '22%', cell: (n) => <b>{n.name}</b> },
+          {
+            label: 'Réseau',
+            width: '22%',
+            cell: (n) =>
+              n.ingress ? (
+                <b>{n.name}</b>
+              ) : (
+                <Link to="/" search={{ network: n.name }}>
+                  {n.name}
+                </Link>
+              ),
+          },
           { label: 'Stack', width: '14%', cell: (n) => <StackName view={view} name={n.stack} /> },
           {
             label: 'Accès',
@@ -257,43 +268,6 @@ export function Storage() {
           />
         </section>
       )}
-    </Page>
-  )
-}
-
-export function Secrets() {
-  const view = useLive((s) => s.view)
-  if (!view) return null
-  const table = (kind: 'secrets' | 'configs', empty: string) => (
-    <Table
-      rows={view[kind]}
-      id={(x) => x.id}
-      empty={empty}
-      columns={[
-        { label: 'Nom', width: '34%', cell: (x) => <b className="mono">{x.name}</b> },
-        { label: 'Stack', cell: (x) => <StackName view={view} name={x.stack} /> },
-        { label: 'Créé', cell: (x) => <span title={dateTime(x.createdAt)}>{ago(x.createdAt)}</span> },
-        {
-          label: 'Utilisé par',
-          width: '34%',
-          cell: (x) => <Users services={view.services.filter((s) => s[kind].some((f) => f.name === x.name))} />,
-        },
-      ]}
-    />
-  )
-  return (
-    <Page
-      title="Secrets et fichiers"
-      intro="Nexora connaît le nom des secrets, jamais leur contenu. Swarm refuse de le donner, même à un administrateur."
-    >
-      <section>
-        <h2>Secrets</h2>
-        {table('secrets', 'Aucun secret dans ce Swarm.')}
-      </section>
-      <section>
-        <h2>Fichiers de configuration</h2>
-        {table('configs', 'Aucun fichier de configuration dans ce Swarm.')}
-      </section>
     </Page>
   )
 }

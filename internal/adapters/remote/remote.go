@@ -1,13 +1,15 @@
-// Package remote lit un orchestrateur à travers son agent.
+// Package remote atteint un orchestrateur à travers son agent.
 package remote
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,20 +33,27 @@ func New(addr string, conf *tls.Config) *Client {
 		TLSClientConfig:       conf,
 		DialContext:           (&net.Dialer{Timeout: 4 * time.Second}).DialContext,
 		TLSHandshakeTimeout:   4 * time.Second,
-		ResponseHeaderTimeout: 20 * time.Second,
+		ResponseHeaderTimeout: 65 * time.Second,
 		MaxIdleConnsPerHost:   4,
 		IdleConnTimeout:       time.Minute,
 	}}}
 }
 
-var _ core.ClusterReader = (*Client)(nil)
+var (
+	_ core.ClusterReader = (*Client)(nil)
+	_ core.SecretWriter  = (*Client)(nil)
+)
 
 // Close ferme les connexions gardées ouvertes.
 func (c *Client) Close() { c.http.CloseIdleConnections() }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values) (*http.Response, error) {
+	return c.call(ctx, http.MethodGet, path, q, nil)
+}
+
+func (c *Client) call(ctx context.Context, method, path string, q url.Values, body io.Reader) (*http.Response, error) {
 	u := url.URL{Scheme: "https", Host: c.addr, Path: path, RawQuery: q.Encode()}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -62,12 +71,15 @@ func (c *Client) get(ctx context.Context, path string, q url.Values) (*http.Resp
 	case http.StatusNotFound:
 		return nil, core.ErrNotFound
 	}
-	var body struct{ Error string }
-	_ = json.NewDecoder(res.Body).Decode(&body)
-	if body.Error == "" {
-		body.Error = res.Status
+	var problem struct{ Error string }
+	_ = json.NewDecoder(res.Body).Decode(&problem)
+	if problem.Error == "" {
+		problem.Error = res.Status
 	}
-	return nil, errors.New(body.Error)
+	if res.StatusCode == http.StatusUnprocessableEntity {
+		return nil, core.Refusal(problem.Error)
+	}
+	return nil, errors.New(problem.Error)
 }
 
 func fetch[T any](ctx context.Context, c *Client, path string) (T, error) {
@@ -88,6 +100,28 @@ func (c *Client) Cluster(ctx context.Context) (core.Cluster, error) {
 
 func (c *Client) Report(ctx context.Context) (core.NodeReport, error) {
 	return fetch[core.NodeReport](ctx, c, "/v1/report")
+}
+
+func (c *Client) ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (core.SecretChange, error) {
+	return c.secret(ctx, id, "replace", core.SecretOrder{Value: value, Services: services})
+}
+
+func (c *Client) ApplySecret(ctx context.Context, id string, services []string) (core.SecretChange, error) {
+	return c.secret(ctx, id, "apply", core.SecretOrder{Services: services})
+}
+
+func (c *Client) secret(ctx context.Context, id, action string, order core.SecretOrder) (core.SecretChange, error) {
+	var out core.SecretChange
+	data, err := json.Marshal(order)
+	if err != nil {
+		return out, err
+	}
+	res, err := c.call(ctx, http.MethodPost, "/v1/secrets/"+url.PathEscape(id)+"/"+action, nil, bytes.NewReader(data))
+	if err != nil {
+		return out, err
+	}
+	defer res.Body.Close()
+	return out, json.NewDecoder(res.Body).Decode(&out)
 }
 
 func (c *Client) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {

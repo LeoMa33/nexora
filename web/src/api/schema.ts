@@ -225,6 +225,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/secrets/{id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Relancer des services avec la dernière valeur d'un secret */
+        post: operations["secret-apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/secrets/{id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remplacer la valeur d'un secret */
+        post: operations["secret-replace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/history": {
         parameters: {
             query?: never;
@@ -455,6 +489,10 @@ export interface components {
         NewPassword: {
             password: string;
         };
+        NewSecret: {
+            services: string[];
+            value: string;
+        };
         Node: {
             availability: string;
             /** Format: int64 */
@@ -514,14 +552,23 @@ export interface components {
             /** Format: int64 */
             target: number;
         };
+        Relaunch: {
+            services: string[];
+        };
         Sealed: {
             /** Format: date-time */
             createdAt: string;
             id: string;
             name: string;
+            outdated: string[];
+            reverts: boolean;
             stack: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        SecretChange: {
+            failed: string[];
+            relaunched: string[];
         };
         Service: {
             configs: components["schemas"]["FileRef"][];
@@ -996,6 +1043,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Metrics"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "secret-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Relaunch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretChange"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "secret-replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSecret"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretChange"];
                 };
             };
             /** @description Error */

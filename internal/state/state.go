@@ -60,6 +60,7 @@ type Point struct {
 // Peer est un agent joignable.
 type Peer interface {
 	core.ClusterReader
+	core.SecretWriter
 	Close()
 }
 
@@ -117,13 +118,40 @@ func (s *Store) History(service string) []Point {
 
 // Logs suit les logs d'un service à travers le manager actuel.
 func (s *Store) Logs(ctx context.Context, id string, opts core.LogOptions, emit func(core.LogLine) error) error {
-	s.mu.Lock()
-	m := s.manager
-	s.mu.Unlock()
-	if m == nil {
-		return errors.New("aucun agent ne répond")
+	m, err := s.leader()
+	if err != nil {
+		return err
 	}
 	return m.Logs(ctx, id, opts, emit)
+}
+
+func (s *Store) leader() (*peer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.manager == nil {
+		return nil, core.Refusal("L'agent ne répond pas. Rien n'a été modifié.")
+	}
+	return s.manager, nil
+}
+
+// ReplaceSecret enregistre une valeur. Elle ne fait que passer : ni le serveur
+// ni ses logs n'en gardent trace.
+func (s *Store) ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (core.SecretChange, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.SecretChange{}, err
+	}
+	defer s.refreshSoon()
+	return m.ReplaceSecret(ctx, id, value, services)
+}
+
+func (s *Store) ApplySecret(ctx context.Context, id string, services []string) (core.SecretChange, error) {
+	m, err := s.leader()
+	if err != nil {
+		return core.SecretChange{}, err
+	}
+	defer s.refreshSoon()
+	return m.ApplySecret(ctx, id, services)
 }
 
 // Subscribe renvoie les événements à venir, précédés de l'état actuel.

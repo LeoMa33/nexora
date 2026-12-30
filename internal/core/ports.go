@@ -16,8 +16,22 @@ type LogOptions struct {
 	Follow bool
 }
 
+// Refusal est un refus dont le message peut être montré tel quel.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+// SecretWriter remplace la valeur d'un secret. Il ne sait pas la relire.
+type SecretWriter interface {
+	// ReplaceSecret enregistre une nouvelle valeur, puis relance les services
+	// donnés pour qu'ils la lisent. Les autres gardent l'ancienne.
+	ReplaceSecret(ctx context.Context, id string, value []byte, services []string) (SecretChange, error)
+	// ApplySecret relance les services donnés avec la dernière valeur.
+	ApplySecret(ctx context.Context, id string, services []string) (SecretChange, error)
+}
+
 // ClusterReader lit un orchestrateur. Aucune méthode ne modifie quoi que ce
-// soit : les opérations d'écriture auront leur propre interface.
+// soit : chaque famille d'écritures a sa propre interface.
 type ClusterReader interface {
 	Cluster(ctx context.Context) (Cluster, error)
 	Report(ctx context.Context) (NodeReport, error)

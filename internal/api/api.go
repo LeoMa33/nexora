@@ -24,6 +24,8 @@ import (
 const (
 	cookieName = "nexora"
 	maxBody    = 64 << 10
+	// Un secret Swarm va jusqu'à 500 Kio, et le JSON l'allonge.
+	maxSecretBody = 2 << 20
 )
 
 type Server struct {
@@ -69,6 +71,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	api := humago.New(mux, conf)
 	s.accountRoutes(api)
 	s.infraRoutes(api)
+	s.secretRoutes(api)
 	return api
 }
 
@@ -101,7 +104,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+			limit := int64(maxBody)
+			if strings.HasPrefix(r.URL.Path, "/api/secrets/") {
+				limit = maxSecretBody
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)
 	})

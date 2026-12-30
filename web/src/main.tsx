@@ -14,7 +14,8 @@ import { Account } from './pages/Account'
 import { Login, Setup } from './pages/Gate'
 import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
-import { Networks, Secrets, Servers, Services, Stacks, Storage } from './pages/lists'
+import { Networks, Servers, Services, Stacks, Storage } from './pages/lists'
+import { Secrets } from './pages/Secrets'
 import { Shell } from './Shell'
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
@@ -27,9 +28,10 @@ const infra = createRoute({
   getParentRoute: () => app,
   path: '/',
   component: Infra,
-  validateSearch: (s: Record<string, unknown>): { service?: string; stack?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { service?: string; stack?: string; network?: string } => ({
     service: text(s.service),
     stack: text(s.stack),
+    network: text(s.network),
   }),
 })
 const logs = createRoute({

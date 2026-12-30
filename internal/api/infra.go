@@ -37,6 +37,65 @@ func (s *Server) infraRoutes(api huma.API) {
 		})
 }
 
+// NewSecret porte la nouvelle valeur d'un secret et les services à relancer.
+type NewSecret struct {
+	Value    string   `json:"value" minLength:"1" maxLength:"512000"`
+	Services []string `json:"services" maxItems:"500"`
+}
+
+type Relaunch struct {
+	Services []string `json:"services" minItems:"1" maxItems:"500"`
+}
+
+func (s *Server) secretRoutes(api huma.API) {
+	type replaceIn struct {
+		ID   string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Body NewSecret
+	}
+	type applyIn struct {
+		ID   string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Body Relaunch
+	}
+	replace := route("secret-replace", "POST", "/api/secrets/{id}/replace", "Remplacer la valeur d'un secret")
+	replace.MaxBodyBytes = maxSecretBody
+	huma.Register(api, replace, func(ctx context.Context, in *replaceIn) (*body[core.SecretChange], error) {
+		return s.changeSecret(ctx, in.ID, "Secret modifié", func() (core.SecretChange, error) {
+			return s.State.ReplaceSecret(ctx, in.ID, []byte(in.Body.Value), in.Body.Services)
+		})
+	})
+	huma.Register(api, route("secret-apply", "POST", "/api/secrets/{id}/apply", "Relancer des services avec la dernière valeur d'un secret"),
+		func(ctx context.Context, in *applyIn) (*body[core.SecretChange], error) {
+			return s.changeSecret(ctx, in.ID, "Secret appliqué", func() (core.SecretChange, error) {
+				return s.State.ApplySecret(ctx, in.ID, in.Body.Services)
+			})
+		})
+}
+
+func (s *Server) changeSecret(ctx context.Context, id, action string, run func() (core.SecretChange, error)) (*body[core.SecretChange], error) {
+	if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+		return nil, fail(err)
+	}
+	name := id
+	for _, x := range s.State.View().Secrets {
+		if x.ID == id {
+			name = x.Name
+		}
+	}
+	change, err := run()
+	var refusal core.Refusal
+	switch {
+	case errors.As(err, &refusal):
+		return nil, huma.NewError(http.StatusUnprocessableEntity, refusal.Error())
+	case errors.Is(err, core.ErrNotFound):
+		return nil, huma.NewError(http.StatusNotFound, "Ce secret n'existe plus. Rechargez la page.")
+	case err != nil:
+		slog.Error("changement de secret", "secret", name, "erreur", err)
+		return nil, huma.NewError(http.StatusBadGateway, "Swarm n'a pas accepté le changement. Le détail est dans les logs de Nexora.")
+	}
+	s.Auth.Record(context.WithoutCancel(ctx), action, fmt.Sprintf("%s, services relancés : %d", name, len(change.Relaunched)))
+	return &body[core.SecretChange]{change}, nil
+}
+
 func writeJSON(w io.Writer, v any) { _ = json.NewEncoder(w).Encode(v) }
 
 type sender struct {

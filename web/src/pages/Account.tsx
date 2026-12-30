@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ApiError, api, messageOf, unwrap } from '../api/client'
+import { api, messageOf, unwrap } from '../api/client'
 import { addPasskey, passkeySupported } from '../api/passkey'
 import { ago, dateTime, known } from '../lib/format'
 import { Dialog, Failure, Field, Page, Table } from '../ui/parts'
+import { useSensitive } from '../ui/sensitive'
 
 type Pending = { kind: 'passkey' } | { kind: 'password' } | { kind: 'remove'; id: string; name: string }
 
@@ -153,42 +154,27 @@ export function Account() {
 
 /** Une action sensible, précédée d'une vérification d'identité si la dernière est ancienne. */
 function Sensitive({ action, onClose, onDone }: { action: Pending; onClose: () => void; onDone: () => void }) {
-  const [identity, setIdentity] = useState(false)
   const [value, setValue] = useState('')
-  const [password, setPassword] = useState('')
-  const [digits, setDigits] = useState('')
-  const run = useMutation({
-    mutationFn: async () => {
-      if (identity) {
-        await unwrap(api.POST('/api/account/confirm', { body: { password, digits } }))
-        setIdentity(false)
-      }
+  const run = useSensitive({
+    action: async () => {
       if (action.kind === 'passkey') await addPasskey(value)
       else if (action.kind === 'password')
         await unwrap(api.POST('/api/account/password', { body: { password: value } }))
       else await unwrap(api.DELETE('/api/account/passkeys/{id}', { params: { path: { id: action.id } } }))
     },
-    onSuccess: onDone,
-    onError: (e) => {
-      if (e instanceof ApiError && e.status === 403) setIdentity(true)
-    },
+    onDone,
   })
   const label = { passkey: 'Ajouter', password: 'Changer', remove: 'Supprimer' }[action.kind]
   const title = { passkey: 'Ajouter une passkey', password: 'Changer le mot de passe', remove: 'Supprimer la passkey' }[
     action.kind
   ]
-  const asked = run.error instanceof ApiError && run.error.status === 403
   return (
     <Dialog
       title={title}
       onClose={onClose}
-      onSubmit={() => run.mutate()}
+      onSubmit={run.submit}
       actions={
-        <button
-          type="submit"
-          className={`btn ${action.kind === 'remove' ? 'danger' : 'main'}`}
-          disabled={run.isPending}
-        >
+        <button type="submit" className={`btn ${action.kind === 'remove' ? 'danger' : 'main'}`} disabled={run.pending}>
           {label}
         </button>
       }
@@ -218,28 +204,7 @@ function Sensitive({ action, onClose, onDone }: { action: Pending; onClose: () =
         />
       )}
       {action.kind === 'remove' && <p>« {action.name} » ne permettra plus de se connecter.</p>}
-      {identity && (
-        <>
-          <p>Votre dernière vérification date de plus de 10 minutes. Confirmez votre identité pour continuer.</p>
-          <Field
-            label="Mot de passe actuel"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <Field
-            label="Code à 6 chiffres"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            required
-            value={digits}
-            onChange={(e) => setDigits(e.target.value)}
-          />
-        </>
-      )}
-      <Failure>{run.isError && !asked && messageOf(run.error)}</Failure>
+      {run.identity}
     </Dialog>
   )
 }

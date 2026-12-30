@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version **lit** Swarm et ne modifie rien. La création et la gestion des services viendront ensuite.
+Cette version lit Swarm et sait remplacer la valeur d'un secret. La création et la gestion des services viendront ensuite.
 
 ## Installer
 
@@ -67,12 +67,14 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 
 | Service | Rôle | Accès |
 | --- | --- | --- |
-| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'a que des routes de lecture. |
+| `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture et le remplacement d'un secret. |
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
 | `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
 
 - Swarm reste la seule source de vérité. Si Nexora s'arrête, vos services continuent.
 - La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
+- La carte regroupe les services par réseau ou par stack. Un service relié à plusieurs réseaux est rangé dans le plus petit et porte la couleur des autres.
+- Swarm ne sait pas modifier un secret. Nexora crée `nom.v1`, `nom.v2`, relance les services choisis, puis recrée le secret d'origine avec la nouvelle valeur. Un redéploiement garde ainsi la dernière valeur. La valeur n'est gardée qu'en mémoire, le temps des relances.
 - Les liens de la carte sont déduits des variables d'environnement et des ports publiés. Ils ne mesurent pas le trafic réel.
 
 ## Développer

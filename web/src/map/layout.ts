@@ -1,5 +1,5 @@
 import type { Service, View } from '../api/client'
-import { isProxy, published } from '../lib/infra'
+import { proxyOf, published } from '../lib/infra'
 
 /** Disposition automatique de la carte. Fonction pure : même vue, même dessin. */
 
@@ -148,11 +148,17 @@ function middle(points: [number, number][]): [number, number] {
   return best
 }
 
-export function layout(view: View, ratio = 1.7): Layout {
+/** `homes` donne le cadre de chaque service. Sans lui, c'est sa stack. */
+export function layout(source: View, ratio = 1.7, homes?: Map<string, string>): Layout {
+  const view = homes
+    ? { ...source, services: source.services.map((s) => ({ ...s, stack: homes.get(s.id) ?? '' })) }
+    : source
   const pairs: Pair[] = view.links.map((l) => ({ ...l }))
-  const hub = view.services.filter(isProxy).sort((a, b) => published(b).length - published(a).length)[0]
+  const hub = proxyOf(view)
   // Le proxy sort de sa stack seulement s'il y est seul, sinon elle serait coupée en deux.
-  const hubAlone = hub && view.services.filter((s) => s.stack === hub.stack).length === 1 ? hub : undefined
+  // Entre réseaux il sort toujours, car il appartient à presque tous.
+  const hubAlone =
+    hub && homes ? hub : hub && view.services.filter((s) => s.stack === hub.stack).length === 1 ? hub : undefined
 
   const groups = new Map<string, Service[]>()
   for (const s of view.services) if (s !== hubAlone) groups.set(s.stack, [...(groups.get(s.stack) ?? []), s])
@@ -160,7 +166,7 @@ export function layout(view: View, ratio = 1.7): Layout {
   // Nexora passe en dernier : ce sont vos services qu'on vient voir.
   blocks.sort(
     (a, b) =>
-      Number(a.stack === 'nexora') - Number(b.stack === 'nexora') ||
+      Number(a.stack.startsWith('nexora')) - Number(b.stack.startsWith('nexora')) ||
       b.h - a.h ||
       b.w - a.w ||
       a.stack.localeCompare(b.stack),

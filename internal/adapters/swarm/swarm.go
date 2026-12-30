@@ -1,4 +1,4 @@
-// Package swarm lit un cluster Docker Swarm. Il n'est utilisé que par l'agent.
+// Package swarm lit un cluster Docker Swarm et y remplace des secrets. Il n'est utilisé que par l'agent.
 package swarm
 
 import (
@@ -36,6 +36,8 @@ type Reader struct {
 	mu      sync.Mutex
 	samples map[string]sample
 	host    hostSample
+
+	secrets secretWork
 }
 
 func New() (*Reader, error) {
@@ -43,10 +45,13 @@ func New() (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{docker: docker, samples: map[string]sample{}}, nil
+	return &Reader{docker: docker, samples: map[string]sample{}, secrets: secretWork{pending: map[string][]byte{}}}, nil
 }
 
-var _ core.ClusterReader = (*Reader)(nil)
+var (
+	_ core.ClusterReader = (*Reader)(nil)
+	_ core.SecretWriter  = (*Reader)(nil)
+)
 
 func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	info, err := r.docker.Info(ctx, client.InfoOptions{})
@@ -108,11 +113,23 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 		out.Services = append(out.Services, svc)
 		sources = append(sources, linkSource(s, svc))
 	}
-	for _, s := range secrets.Items {
-		out.Secrets = append(out.Secrets, core.Sealed{ID: s.ID, Name: s.Spec.Name, Stack: s.Spec.Labels[labelStack], CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt})
+	secretNames := map[string]string{}
+	for _, f := range families(secrets.Items) {
+		out.Secrets = append(out.Secrets, f.sealed(services.Items))
+		for _, m := range f.members {
+			secretNames[m.Spec.Name] = f.base
+		}
+	}
+	// Les versions d'un secret sont une affaire interne : montrer un seul nom.
+	for i := range out.Services {
+		for j, ref := range out.Services[i].Secrets {
+			if base, ok := secretNames[ref.Name]; ok {
+				out.Services[i].Secrets[j].Name = base
+			}
+		}
 	}
 	for _, c := range configs.Items {
-		out.Configs = append(out.Configs, core.Sealed{ID: c.ID, Name: c.Spec.Name, Stack: c.Spec.Labels[labelStack], CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt})
+		out.Configs = append(out.Configs, core.Sealed{Outdated: []string{}, ID: c.ID, Name: c.Spec.Name, Stack: c.Spec.Labels[labelStack], CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt})
 	}
 	out.Links = core.InferLinks(sources)
 

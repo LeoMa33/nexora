@@ -111,12 +111,14 @@ export function Dialog({
   onSubmit,
   children,
   actions,
+  cancel = 'Annuler',
 }: {
   title: string
   onClose: () => void
   onSubmit: () => void
   children: ReactNode
   actions: ReactNode
+  cancel?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -138,7 +140,7 @@ export function Dialog({
         <div className="body">{children}</div>
         <footer>
           <button type="button" className="btn" onClick={onClose}>
-            Annuler
+            {cancel}
           </button>
           {actions}
         </footer>

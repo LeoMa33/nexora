@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Service, View } from '../api/client'
+import { groupServices } from '../lib/infra'
 import { layout, VISITORS } from './layout'
 
 const service = (id: string, stack: string, more: Partial<Service> = {}): Service => ({
@@ -71,6 +72,34 @@ describe('layout', () => {
       view([service('a', 's'), service('b', 's'), service('c', 's')], [link('a', 'b'), link('b', 'c'), link('c', 'a')]),
     )
     expect(new Set(l.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(3)
+  })
+
+  it('range chaque service dans le plus petit réseau qu’il partage', () => {
+    const v = view([
+      service('proxy', 'npm', { ports: [port(443)], networks: ['web', 'b'] }),
+      service('az', '', { networks: ['web', 'b'] }),
+      service('ae', '', { networks: ['web', 'b'] }),
+      service('blog', 'x', { networks: ['web'] }),
+      service('wiki', 'y', { networks: ['web', 'seul'] }),
+      service('isole', ''),
+    ])
+    v.networks = ['web', 'b', 'seul'].map((id) => ({
+      id,
+      name: id,
+      stack: '',
+      driver: 'overlay',
+      scope: 'swarm',
+      internal: false,
+      attachable: false,
+      ingress: false,
+      encrypted: false,
+    }))
+    const { groups, homes } = groupServices(v, 'networks')
+    expect(Object.fromEntries(homes)).toMatchObject({ az: 'b', ae: 'b', blog: 'web', wiki: 'web', isole: '' })
+    expect(groups.find((g) => g.name === 'web')?.members.length).toBe(5)
+    const l = layout(v, 1.7, homes)
+    expect(l.boxes.map((b) => b.stack).sort()).toEqual(['', 'b', 'web'])
+    expect(l.nodes.find((n) => n.id === 'proxy')?.hub).toBe(true)
   })
 
   it('ne superpose jamais deux services ni deux stacks', () => {

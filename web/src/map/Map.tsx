@@ -1,7 +1,7 @@
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Metrics, Service, View } from '../api/client'
 import { bytes, percent, plural } from '../lib/format'
-import { published, STATES, stackColors, troubled } from '../lib/infra'
+import { type Grouping, groupServices, published, STATES, troubled } from '../lib/infra'
 import { special } from '../lib/logos'
 import { ServiceLogo } from '../ui/parts'
 import { type Edge, layout, VISITORS } from './layout'
@@ -10,6 +10,7 @@ type Camera = { x: number; y: number; k: number }
 type Props = {
   view: View
   metrics: Metrics | null
+  by: Grouping
   selected: string | undefined
   focus: string | undefined
   onSelect: (id: string | undefined) => void
@@ -30,7 +31,7 @@ function clusterTitle(view: View, metrics: Metrics | null): string {
     : node.name
 }
 
-export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: Props) {
+export function InfraMap({ view, metrics, by, selected, focus, onSelect, onFocus }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [cam, setCam] = useState<Camera>({ x: 0, y: 0, k: 1 })
@@ -43,8 +44,9 @@ export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: 
   const shape =
     view.services.map((s) => `${s.id}${s.name}${s.stack}${s.image}${published(s).map((p) => p.published)}`).join() +
     view.links.map((l) => l.from + l.to).join()
-  const map = useMemo(() => layout(view, ratio), [shape, ratio])
-  const colors = useMemo(() => stackColors(view), [view])
+  const { groups, homes, colors } = useMemo(() => groupServices(view, by), [view, by])
+  const homeShape = by + [...homes].join()
+  const map = useMemo(() => layout(view, ratio, by === 'networks' ? homes : undefined), [shape, homeShape, ratio])
   const services = useMemo(() => new Map(view.services.map((s) => [s.id, s])), [view])
 
   const fit = useCallback(() => {
@@ -101,10 +103,18 @@ export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: 
     if (d && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) <= 4) onSelect(undefined)
   }
 
+  const focused = groups.find((g) => g.name === focus)
+  const member = (id: string) => focused?.members.some((s) => s.id === id) ?? false
+  // Un réseau ne montre que ses membres. Une stack montre aussi ce qui l'entoure.
   const inFocus = (id: string) =>
-    !focus ||
-    services.get(id)?.stack === focus ||
-    map.edges.some((e) => touches(e, id) && [e.from, e.to].some((x) => services.get(x)?.stack === focus))
+    !focused ||
+    member(id) ||
+    (by === 'stacks' && map.edges.some((e) => touches(e, id) && (member(e.from) || member(e.to))))
+  // Deux « db » de stacks différentes peuvent se côtoyer dans un même réseau.
+  const title = (s: Service) =>
+    by === 'networks' && view.services.some((x) => x !== s && x.shortName === s.shortName) ? s.name : s.shortName
+  const others = (s: Service) =>
+    by === 'networks' ? groups.filter((g) => g.name !== homes.get(s.id) && g.members.includes(s)) : []
   const target = hover ?? selected
   const near = (e: Edge) => !target || e.id === target || touches(e, target)
   const lit = (id: string) =>
@@ -147,9 +157,9 @@ export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: 
               className="stack"
               style={{
                 ...place(b),
-                borderColor: on ? c : `${c}26`,
-                background: `${c}${on ? '14' : '08'}`,
-                opacity: focus && !on ? 0.35 : 1,
+                borderColor: on ? c : `${c}${by === 'networks' ? '80' : '26'}`,
+                background: `${c}${on ? '1a' : by === 'networks' ? '0f' : '08'}`,
+                opacity: focused && !on ? 0.35 : 1,
               }}
             >
               <button
@@ -159,7 +169,7 @@ export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: 
                 aria-pressed={on}
                 onClick={() => onFocus(on ? undefined : b.stack)}
               >
-                {b.stack || 'Sans stack'}
+                {b.stack || (by === 'networks' ? 'Hors réseau' : 'Sans stack')}
               </button>
             </div>
           )
@@ -200,7 +210,23 @@ export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: 
               }}
             >
               {s ? (
-                <ServiceNode service={s} usage={metrics?.services[s.id]} open={() => onSelect(s.id)} hover={setHover} />
+                <>
+                  {focused && by === 'networks' && member(s.id) && (
+                    <i className="halo" style={{ color: colors.get(focused.name) }} />
+                  )}
+                  <ServiceNode
+                    service={s}
+                    title={title(s)}
+                    usage={metrics?.services[s.id]}
+                    open={() => onSelect(s.id)}
+                    hover={setHover}
+                  />
+                  <span className="plugs">
+                    {others(s).map((g) => (
+                      <i key={g.name} style={{ background: colors.get(g.name) }} />
+                    ))}
+                  </span>
+                </>
               ) : (
                 <VisitorNode />
               )}
@@ -226,7 +252,11 @@ export function InfraMap({ view, metrics, selected, focus, onSelect, onFocus }: 
           Tout voir
         </button>
       </div>
-      <p className="legend">Liens lus dans la configuration des services</p>
+      <p className="legend">
+        {by === 'networks'
+          ? 'Un trait de couleur au-dessus d’un service : il est aussi dans ce réseau'
+          : 'Liens lus dans la configuration des services'}
+      </p>
     </div>
   )
 }
@@ -236,11 +266,13 @@ const place = (b: { x: number; y: number; w: number; h: number }) => ({ left: b.
 
 function ServiceNode({
   service: s,
+  title,
   usage,
   open,
   hover,
 }: {
   service: Service
+  title: string
   usage: { cpu: number; memory: number } | undefined
   open: () => void
   hover: (id?: string) => void
@@ -261,7 +293,7 @@ function ServiceNode({
         <ServiceLogo service={s} size={112} />
       </button>
       <div className="label">
-        <b>{s.shortName}</b>
+        <b>{title}</b>
         <span className={state.tone}>{detail}</span>
       </div>
       {s.desired > 1 && (

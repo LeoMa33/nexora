@@ -312,6 +312,22 @@ components:
       required:
         - password
       type: object
+    NewSecret:
+      additionalProperties: false
+      properties:
+        services:
+          items:
+            type: string
+          maxItems: 500
+          type: array
+        value:
+          maxLength: 512000
+          minLength: 1
+          type: string
+      required:
+        - value
+        - services
+      type: object
     Node:
       additionalProperties: false
       properties:
@@ -459,6 +475,18 @@ components:
         - protocol
         - mode
       type: object
+    Relaunch:
+      additionalProperties: false
+      properties:
+        services:
+          items:
+            type: string
+          maxItems: 500
+          minItems: 1
+          type: array
+      required:
+        - services
+      type: object
     Sealed:
       additionalProperties: false
       properties:
@@ -469,17 +497,40 @@ components:
           type: string
         name:
           type: string
+        outdated:
+          items:
+            type: string
+          type: array
+        reverts:
+          type: boolean
         stack:
           type: string
         updatedAt:
           format: date-time
           type: string
       required:
+        - outdated
+        - reverts
         - id
         - name
         - stack
         - createdAt
         - updatedAt
+      type: object
+    SecretChange:
+      additionalProperties: false
+      properties:
+        failed:
+          items:
+            type: string
+          type: array
+        relaunched:
+          items:
+            type: string
+          type: array
+      required:
+        - relaunched
+        - failed
       type: object
     Service:
       additionalProperties: false
@@ -1012,6 +1063,66 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Dernières mesures
+  /api/secrets/{id}/apply:
+    post:
+      operationId: secret-apply
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Relaunch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecretChange"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Relancer des services avec la dernière valeur d'un secret
+  /api/secrets/{id}/replace:
+    post:
+      operationId: secret-replace
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSecret"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecretChange"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Remplacer la valeur d'un secret
   /api/services/{id}/history:
     get:
       operationId: service-history

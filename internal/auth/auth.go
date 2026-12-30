@@ -335,6 +335,12 @@ func (s *Service) Fresh(sess db.Session) bool {
 	return s.now().Sub(time.Unix(sess.FreshAt, 0)) < freshLimit
 }
 
+// Authorize contrôle une action sensible sur l'infrastructure.
+func (s *Service) Authorize(sess db.Session) error { return s.needFresh(sess) }
+
+// Record ajoute une action au journal.
+func (s *Service) Record(ctx context.Context, action, detail string) { s.journal(ctx, action, detail) }
+
 func (s *Service) needFresh(sess db.Session) error {
 	if !s.Fresh(sess) {
 		return refuse(http.StatusForbidden, "Confirmez d'abord votre identité.")

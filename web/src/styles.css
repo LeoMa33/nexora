@@ -421,8 +421,49 @@ nav .host b {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
-.bar select {
-  width: 250px;
+.modes {
+  display: flex;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.modes legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.modes button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 5px;
+  color: var(--mute);
+  font: 500 15px var(--title);
+}
+.modes button[aria-pressed="true"] {
+  background: var(--control);
+  color: var(--ink);
+}
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-height: 68px;
+  overflow: auto;
+}
+.groups button {
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.groups button:hover {
+  background: var(--control);
+}
+.groups button[aria-pressed="true"] {
+  background: var(--control);
+  border-color: #4a505d;
 }
 .map {
   flex: 1;
@@ -566,6 +607,30 @@ nav .host b {
 }
 .label .bad {
   color: var(--bad);
+}
+.plugs {
+  position: absolute;
+  top: -44px;
+  left: -46px;
+  width: 92px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.plugs i {
+  width: 17px;
+  height: 7px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px #111317;
+}
+.halo {
+  position: absolute;
+  inset: -51px auto auto -51px;
+  width: 102px;
+  height: 102px;
+  border: 2px solid;
+  border-radius: 22px;
 }
 .count {
   position: absolute;
@@ -1094,7 +1159,6 @@ dialog footer {
     padding: 16px;
   }
   .btn,
-  .bar select,
   .tools select,
   .tools input[type="search"] {
     min-height: 42px;
@@ -1112,4 +1176,48 @@ dialog footer {
   * {
     transition: none;
   }
+}
+
+/* Changer un secret */
+.field textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 9px 11px;
+  resize: vertical;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 14px / 1.5 var(--mono);
+}
+.field textarea.masked {
+  -webkit-text-security: disc;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+}
+.checks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.checks legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.note {
+  background: #2a2208;
+  color: #ffe2a3;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+button.link {
+  color: var(--link);
+  text-decoration: underline;
 }
