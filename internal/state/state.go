@@ -81,6 +81,8 @@ type Point struct {
 type Peer interface {
 	core.ClusterReader
 	core.TaskKeeper
+	core.GitReader
+	core.Beater
 	core.SecretWriter
 	core.ConfigKeeper
 	core.Operator
@@ -439,6 +441,22 @@ func (s *Store) CreateService(ctx context.Context, o core.DraftOrder) (core.Crea
 	}
 	defer s.refreshSoon()
 	return m.CreateService(ctx, o)
+}
+
+func (s *Store) Beat(ctx context.Context, b core.Beat) (core.Beaten, error) {
+	p, err := s.leader()
+	if err != nil {
+		return core.Beaten{}, err
+	}
+	return p.Beat(ctx, b)
+}
+
+func (s *Store) AskGit(ctx context.Context, q []core.GitQuery) ([]core.GitAnswer, error) {
+	p, err := s.leader()
+	if err != nil {
+		return nil, err
+	}
+	return p.AskGit(ctx, q)
 }
 
 func (s *Store) UpdateService(ctx context.Context, id string, o core.DraftOrder) error {

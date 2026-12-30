@@ -24,6 +24,7 @@ import (
 type config struct {
 	Config struct {
 		ExposedPorts map[string]struct{}
+		Labels       map[string]string
 		Healthcheck  *struct {
 			Test                           []string
 			Interval, Timeout, StartPeriod time.Duration
@@ -96,6 +97,7 @@ func factsAt(ctx context.Context, s *session, base, ref string) (core.ImageFacts
 		}
 	}
 	slices.Sort(out.Ports)
+	out.Revision = c.Config.Labels["org.opencontainers.image.revision"]
 	if h := c.Config.Healthcheck; h != nil && len(h.Test) > 1 && h.Test[0] != "NONE" {
 		out.Health = &core.Health{Test: h.Test, Interval: h.Interval, Timeout: h.Timeout, StartPeriod: h.StartPeriod, Retries: h.Retries}
 	}

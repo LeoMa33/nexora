@@ -215,6 +215,14 @@ func (c *Client) Post(ctx context.Context, p core.Post) (core.Posted, error) {
 	return send[core.Posted](ctx, c, http.MethodPost, "/v1/discord", p)
 }
 
+func (c *Client) Beat(ctx context.Context, b core.Beat) (core.Beaten, error) {
+	return send[core.Beaten](ctx, c, http.MethodPost, "/v1/pulse", b)
+}
+
+func (c *Client) AskGit(ctx context.Context, q []core.GitQuery) ([]core.GitAnswer, error) {
+	return send[[]core.GitAnswer](ctx, c, http.MethodPost, "/v1/git", q)
+}
+
 func (c *Client) OpenLocal(ctx context.Context, o core.LocalOrder) error {
 	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/locals", o)
 	return err

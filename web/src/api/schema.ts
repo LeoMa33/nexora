@@ -676,6 +676,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/git": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Services déployés depuis Git */
+        get: operations["git-links"];
+        put?: never;
+        /** Déployer un service depuis Git */
+        post: operations["git-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/git/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changer un déploiement depuis Git */
+        put: operations["git-update"];
+        post?: never;
+        /** Ne plus déployer depuis Git */
+        delete: operations["git-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/git/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Relire le dépôt tout de suite */
+        post: operations["git-check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/git/{id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Déployer la version prête */
+        post: operations["git-deploy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1275,6 +1345,25 @@ export interface paths {
         post?: never;
         /** Retirer un passage */
         delete: operations["passage-drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signal envoyé à un service extérieur */
+        get: operations["pulse"];
+        /** Régler le signal extérieur */
+        put: operations["pulse-set"];
+        post?: never;
+        /** Ne plus envoyer de signal extérieur */
+        delete: operations["pulse-drop"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1981,6 +2070,13 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        Commit: {
+            /** Format: date-time */
+            at: string;
+            author: string;
+            sha: string;
+            title: string;
+        };
         ConfigFile: {
             content: string;
             key: string;
@@ -2328,6 +2424,34 @@ export interface components {
             /** @enum {string} */
             severity: "critical" | "high" | "medium" | "low";
             title: string;
+        };
+        GitLink: {
+            address: string;
+            auto: boolean;
+            branch: string;
+            /** Format: date-time */
+            checkedAt: string;
+            commit: components["schemas"]["Commit"];
+            /** Format: date-time */
+            doneAt: string;
+            follow: string;
+            id: string;
+            image: string;
+            /** @enum {string} */
+            orchestrator: "swarm" | "compose" | "kubernetes";
+            private: boolean;
+            revision: string;
+            /** Format: date-time */
+            seenAt: string;
+            service: string;
+            /** @enum {string} */
+            status: "fresh" | "waiting" | "ready" | "deploying" | "failed";
+            text: string;
+        };
+        GitOrder: {
+            forget?: boolean;
+            rule: components["schemas"]["Rule"];
+            token?: string;
         };
         HostUsage: {
             /** Format: double */
@@ -3042,6 +3166,15 @@ export interface components {
             identity: string;
             secret: string;
         };
+        Pulse: {
+            host: string;
+            problem: string;
+            /** Format: date-time */
+            sentAt?: string;
+        };
+        "Pulse-setRequest": {
+            address: string;
+        };
         RegistryLogin: {
             host: string;
             password: string;
@@ -3080,6 +3213,15 @@ export interface components {
         RestoreOrder: {
             keys: string[];
             overlap?: boolean;
+        };
+        Rule: {
+            address: string;
+            auto: boolean;
+            branch: string;
+            follow: string;
+            /** @enum {string} */
+            orchestrator: "swarm" | "compose" | "kubernetes";
+            service: string;
         };
         Run: {
             /** Format: date-time */
@@ -4969,6 +5111,190 @@ export interface operations {
             };
         };
     };
+    "git-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLink"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "git-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "git-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "git-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "git-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "git-deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -6320,6 +6646,93 @@ export interface operations {
                 space: string;
                 name: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    pulse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pulse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "pulse-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Pulse-setRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "pulse-drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

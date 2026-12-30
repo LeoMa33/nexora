@@ -396,6 +396,24 @@ components:
         - at
         - size
       type: object
+    Commit:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        author:
+          type: string
+        sha:
+          type: string
+        title:
+          type: string
+      required:
+        - sha
+        - title
+        - author
+        - at
+      type: object
     ConfigFile:
       additionalProperties: false
       properties:
@@ -1381,6 +1399,93 @@ components:
         - fixed
         - title
         - link
+      type: object
+    GitLink:
+      additionalProperties: false
+      properties:
+        address:
+          maxLength: 300
+          minLength: 3
+          type: string
+        auto:
+          type: boolean
+        branch:
+          maxLength: 200
+          minLength: 1
+          type: string
+        checkedAt:
+          format: date-time
+          type: string
+        commit:
+          $ref: "#/components/schemas/Commit"
+        doneAt:
+          format: date-time
+          type: string
+        follow:
+          maxLength: 128
+          minLength: 1
+          type: string
+        id:
+          type: string
+        image:
+          type: string
+        orchestrator:
+          enum:
+            - swarm
+            - compose
+            - kubernetes
+          type: string
+        private:
+          type: boolean
+        revision:
+          type: string
+        seenAt:
+          format: date-time
+          type: string
+        service:
+          maxLength: 128
+          minLength: 1
+          type: string
+        status:
+          enum:
+            - fresh
+            - waiting
+            - ready
+            - deploying
+            - failed
+          type: string
+        text:
+          type: string
+      required:
+        - id
+        - private
+        - status
+        - text
+        - commit
+        - seenAt
+        - image
+        - revision
+        - checkedAt
+        - doneAt
+        - address
+        - branch
+        - service
+        - orchestrator
+        - follow
+        - auto
+      type: object
+    GitOrder:
+      additionalProperties: false
+      properties:
+        forget:
+          type: boolean
+        rule:
+          $ref: "#/components/schemas/Rule"
+        token:
+          maxLength: 400
+          type: string
+      required:
+        - rule
       type: object
     HostUsage:
       additionalProperties: false
@@ -3470,6 +3575,30 @@ components:
         - identity
         - secret
       type: object
+    Pulse:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        problem:
+          type: string
+        sentAt:
+          format: date-time
+          type: string
+      required:
+        - host
+        - problem
+      type: object
+    Pulse-setRequest:
+      additionalProperties: false
+      properties:
+        address:
+          maxLength: 500
+          minLength: 9
+          type: string
+      required:
+        - address
+      type: object
     RegistryLogin:
       additionalProperties: false
       properties:
@@ -3591,6 +3720,41 @@ components:
           type: boolean
       required:
         - keys
+      type: object
+    Rule:
+      additionalProperties: false
+      properties:
+        address:
+          maxLength: 300
+          minLength: 3
+          type: string
+        auto:
+          type: boolean
+        branch:
+          maxLength: 200
+          minLength: 1
+          type: string
+        follow:
+          maxLength: 128
+          minLength: 1
+          type: string
+        orchestrator:
+          enum:
+            - swarm
+            - compose
+            - kubernetes
+          type: string
+        service:
+          maxLength: 128
+          minLength: 1
+          type: string
+      required:
+        - address
+        - branch
+        - service
+        - orchestrator
+        - follow
+        - auto
       type: object
     Run:
       additionalProperties: false
@@ -5901,6 +6065,136 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Lancer un entretien tout de suite
+  /api/git:
+    get:
+      operationId: git-links
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/GitLink"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Services déployés depuis Git
+    post:
+      operationId: git-create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitOrder"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Déployer un service depuis Git
+  /api/git/{id}:
+    delete:
+      operationId: git-delete
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Ne plus déployer depuis Git
+    put:
+      operationId: git-update
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitOrder"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Changer un déploiement depuis Git
+  /api/git/{id}/check:
+    post:
+      operationId: git-check
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Relire le dépôt tout de suite
+  /api/git/{id}/deploy:
+    post:
+      operationId: git-deploy
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Déployer la version prête
   /api/health:
     get:
       operationId: health
@@ -6921,6 +7215,53 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Retirer un passage
+  /api/pulse:
+    delete:
+      operationId: pulse-drop
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Ne plus envoyer de signal extérieur
+    get:
+      operationId: pulse
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pulse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Signal envoyé à un service extérieur
+    put:
+      operationId: pulse-set
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Pulse-setRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Régler le signal extérieur
   /api/registries:
     get:
       operationId: registries

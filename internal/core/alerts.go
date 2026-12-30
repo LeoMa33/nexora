@@ -40,3 +40,16 @@ type Posted struct {
 type Messenger interface {
 	Post(ctx context.Context, p Post) (Posted, error)
 }
+
+// Beat est un signe de vie envoyé à un service extérieur.
+type Beat struct {
+	Address string `json:"address"`
+}
+
+type Beaten struct {
+	Problem string `json:"problem"`
+}
+
+type Beater interface {
+	Beat(ctx context.Context, b Beat) (Beaten, error)
+}

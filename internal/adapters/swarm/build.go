@@ -636,6 +636,19 @@ func (r *Reader) Post(ctx context.Context, p core.Post) (core.Posted, error) {
 	return a, err
 }
 
+func (r *Reader) Beat(ctx context.Context, b core.Beat) (core.Beaten, error) {
+	var a core.Beaten
+	err := r.outside(ctx, "pulse", 40*time.Second, b, &a)
+	return a, err
+}
+
+// AskGit lit des dépôts Git et les registres de leurs images.
+func (r *Reader) AskGit(ctx context.Context, q []core.GitQuery) ([]core.GitAnswer, error) {
+	var a []core.GitAnswer
+	err := r.outside(ctx, "git", time.Minute, q, &a)
+	return a, err
+}
+
 // outside confie une demande à un conteneur jetable qui a accès à Internet :
 // l'agent, qui commande Docker, n'y a lui-même aucun accès.
 func (r *Reader) outside(ctx context.Context, role string, wait time.Duration, question, answer any) error {

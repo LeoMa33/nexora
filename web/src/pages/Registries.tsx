@@ -5,6 +5,7 @@ import type { components } from '../api/schema'
 import { ago, bytes, known, plural } from '../lib/format'
 import { Dialog, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { Deploys } from './deploys'
 import { Flaws } from './flaws'
 import { OwnRegistries } from './sweep'
 
@@ -38,6 +39,7 @@ export function Registries() {
       {list.data?.map((r) => (
         <Shelf key={r.host} entry={r} onOpen={(drop) => setOpen({ host: r.host, drop })} />
       ))}
+      <Deploys />
       <OwnRegistries />
       <Flaws />
       {open && (

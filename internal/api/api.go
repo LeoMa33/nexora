@@ -21,8 +21,10 @@ import (
 	"github.com/LeoMa33/nexora/internal/backup"
 	"github.com/LeoMa33/nexora/internal/duty"
 	"github.com/LeoMa33/nexora/internal/flaws"
+	"github.com/LeoMa33/nexora/internal/gitwatch"
 	"github.com/LeoMa33/nexora/internal/history"
 	"github.com/LeoMa33/nexora/internal/kubelink"
+	"github.com/LeoMa33/nexora/internal/pulse"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/state"
 	"github.com/LeoMa33/nexora/internal/store/db"
@@ -48,6 +50,8 @@ type Server struct {
 	Ignored    *Ignored
 	History    *history.Keeper
 	Duties     *duty.Keeper
+	Git        *gitwatch.Keeper
+	Pulse      *pulse.Keeper
 	Web        fs.FS
 	Version    string
 	// Hosts sont les noms acceptés en plus de localhost.
@@ -107,6 +111,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.shelfRoutes(api)
 	s.historyRoutes(api)
 	s.taskRoutes(api)
+	s.gitRoutes(api)
 	s.kubeRoutes(api)
 	s.deskRoutes(api)
 	s.moveRoutes(api)

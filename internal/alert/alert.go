@@ -251,6 +251,22 @@ func (k *Keeper) Duty(ctx context.Context, title, text string, good bool) {
 	k.tell(title, text, core.ToneWarn)
 }
 
+// Deploy annonce une version qui attend un accord, ou un déploiement raté.
+func (k *Keeper) Deploy(ctx context.Context, title, text string, good bool) {
+	p, err := k.plan(ctx)
+	if err != nil || !p.Update {
+		return
+	}
+	if hook, err := k.webhook(ctx); err != nil || hook == "" {
+		return
+	}
+	tone := core.ToneBad
+	if good {
+		tone = core.ToneGood
+	}
+	k.tell(title, text, tone)
+}
+
 func (k *Keeper) tell(title, text string, tone core.Tone) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

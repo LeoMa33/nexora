@@ -45,6 +45,8 @@ const maxSecret = 500 << 10
 type Cluster interface {
 	core.ClusterReader
 	core.TaskKeeper
+	core.GitReader
+	core.Beater
 	core.SecretWriter
 	core.ConfigKeeper
 	core.Operator
@@ -157,6 +159,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/vault/restore", a.restoreVolume)
 	mux.HandleFunc("GET /v1/vault/status", a.vaultStatus)
 	mux.HandleFunc("POST /v1/discord", a.post)
+	mux.HandleFunc("POST /v1/git", a.git)
+	mux.HandleFunc("POST /v1/pulse", a.pulse)
 	return mux
 }
 
@@ -750,6 +754,26 @@ func (a *Agent) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.reader.Post(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) pulse(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.Beat](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.Beat(ctx, in)
+	respond(w, v, err)
+}
+
+func (a *Agent) git(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := patient[[]core.GitQuery](w, r, bigOrder, 90*time.Second)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.AskGit(ctx, in)
 	respond(w, v, err)
 }
 

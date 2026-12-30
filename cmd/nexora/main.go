@@ -34,12 +34,14 @@ import (
 	"github.com/LeoMa33/nexora/internal/firewall"
 	"github.com/LeoMa33/nexora/internal/flaws"
 	"github.com/LeoMa33/nexora/internal/gate"
+	"github.com/LeoMa33/nexora/internal/gitwatch"
 	"github.com/LeoMa33/nexora/internal/history"
 	"github.com/LeoMa33/nexora/internal/install"
 	"github.com/LeoMa33/nexora/internal/k3s"
 	"github.com/LeoMa33/nexora/internal/kubelink"
 	"github.com/LeoMa33/nexora/internal/mirror"
 	"github.com/LeoMa33/nexora/internal/pki"
+	"github.com/LeoMa33/nexora/internal/pulse"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/sealing"
 	"github.com/LeoMa33/nexora/internal/state"
@@ -154,6 +156,10 @@ func run(ctx context.Context, args []string) error {
 			return errors.New("indiquez une clé")
 		}
 		return sealing.Serve(args[1], os.Stdout)
+	case "pulse":
+		return pulse.Serve(ctx, os.Stdin, os.Stdout)
+	case "git":
+		return gitwatch.Serve(ctx, os.Stdin, os.Stdout)
 	case "discord":
 		return discord.Serve(ctx, os.Stdin, os.Stdout)
 	case "cluster-copy":
@@ -258,6 +264,10 @@ func runServer(ctx context.Context) error {
 	backups := &backup.Keeper{Store: st, Seal: seal, Infra: infra, Record: accounts.Record, Alert: alerts.Backup}
 	go backups.Run(ctx)
 	book := &registry.Book{Store: st, Seal: seal}
+	git := &gitwatch.Keeper{Store: st, Seal: seal, Infra: infra, For: book.For, Alert: alerts.Deploy, Record: accounts.Record}
+	go git.Loop(ctx)
+	beat := &pulse.Keeper{Store: st, Seal: seal, Infra: infra}
+	go beat.Loop(ctx)
 	scans := &flaws.Keeper{Store: st, Infra: infra, Accounts: book}
 	go scans.Run(ctx)
 	cluster := &kubelink.Keeper{Store: st, Seal: seal, Infra: infra}
@@ -273,7 +283,7 @@ func runServer(ctx context.Context) error {
 			hosts = append(hosts, h)
 		}
 	}
-	handler := (&api.Server{Auth: accounts, Registries: book, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, History: past, Duties: duties, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
+	handler := (&api.Server{Auth: accounts, Registries: book, State: infra, Backups: backups, Flaws: scans, Kube: cluster, Alerts: alerts, History: past, Duties: duties, Git: git, Pulse: beat, Logos: &api.Logos{Store: st.Queries}, Ignored: &api.Ignored{Store: st.Queries}, Web: web.Files(), Version: version, Hosts: hosts}).Handler()
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		// Les flux ouverts s'arrêtent avec le serveur.
 		BaseContext: func(net.Listener) context.Context { return ctx }}

@@ -12,7 +12,11 @@ type Choice = Exclude<keyof Plan, 'delay'>
 
 const CHOICES: [Choice, string, string][] = [
   ['service', 'Service en panne', 'Puis un message quand il fonctionne de nouveau'],
-  ['update', 'Mise à jour annulée ou suspendue par Swarm', 'Avec la raison donnée par Docker'],
+  [
+    'update',
+    'Mise à jour annulée, ou version prête à déployer',
+    'Annulée par Swarm, ou prête depuis un dépôt Git que vous suivez',
+  ],
   ['backup', 'Sauvegarde ou restauration en échec', 'Avec les volumes concernés'],
   ['night', 'Sauvegarde de nuit réussie', 'Un message chaque nuit'],
   ['task', 'Tâche planifiée ou entretien en échec', 'Et les nouvelles failles critiques trouvées la nuit'],
@@ -81,15 +85,105 @@ export function Alerts() {
               </>
             )}
           </div>
-          <p className="mute">
-            Nexora tourne sur le serveur qu’il surveille. Si ce serveur s’arrête entièrement, aucune alerte ne part.
-          </p>
         </section>
       )}
+      <Pulse />
       {report && open === 'plan' && <PlanDialog report={report} onClose={close} />}
       {open === 'test' && <TestDialog onClose={close} />}
       {open === 'drop' && <DropDialog onClose={close} />}
     </Page>
+  )
+}
+
+/** Le seul moyen de savoir que tout le serveur est arrêté : quelqu'un d'autre s'en aperçoit. */
+function Pulse() {
+  const queries = useQueryClient()
+  const [open, setOpen] = useState<'set' | 'drop'>()
+  const state = useQuery({ queryKey: ['pulse'], queryFn: () => unwrap(api.GET('/api/pulse')), refetchInterval: 15_000 })
+  const p = state.data
+  if (!p) return <Failure>{state.isError && messageOf(state.error)}</Failure>
+  return (
+    <section className="vault">
+      <h2>Si tout le serveur s’arrête</h2>
+      <p>
+        Nexora tourne sur le serveur qu’il surveille : si ce serveur s’arrête entièrement, il ne peut plus rien envoyer.
+        Un service extérieur peut attendre son signal, et vous prévenir quand il cesse.
+      </p>
+      {p.host ? (
+        <p>
+          <b className={p.problem ? 'state bad' : 'state good'}>{p.problem ? 'Dernier signal en échec' : 'Activé'}</b>{' '}
+          <span className="mute">
+            Vers {p.host}, toutes les 5 minutes.{p.sentAt && ` Dernier signal ${ago(p.sentAt)}.`}
+          </span>
+        </p>
+      ) : (
+        <p className="mute">Aucun signal n’est envoyé pour l’instant.</p>
+      )}
+      <Failure>{p.host && p.problem}</Failure>
+      <div className="acts">
+        <button type="button" className="btn" onClick={() => setOpen('set')}>
+          {p.host ? 'Changer d’adresse' : 'Envoyer un signal'}
+        </button>
+        {p.host && (
+          <button type="button" className="btn alert" onClick={() => setOpen('drop')}>
+            Arrêter
+          </button>
+        )}
+      </div>
+      {open && (
+        <PulseDialog
+          drop={open === 'drop'}
+          onClose={() => {
+            setOpen(undefined)
+            queries.invalidateQueries({ queryKey: ['pulse'] })
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+function PulseDialog({ drop, onClose }: { drop: boolean; onClose: () => void }) {
+  const [address, setAddress] = useState('')
+  const run = useSensitive({
+    action: () =>
+      drop ? unwrap(api.DELETE('/api/pulse')) : unwrap(api.PUT('/api/pulse', { body: { address: address.trim() } })),
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title={drop ? 'Arrêter le signal' : 'Envoyer un signal'}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className={drop ? 'btn danger' : 'btn main'} disabled={run.pending}>
+          {run.pending ? 'Essai en cours' : drop ? 'Arrêter' : 'Essayer et enregistrer'}
+        </button>
+      }
+    >
+      {drop ? (
+        <p>
+          Le service extérieur ne recevra plus rien : mettez aussi sa surveillance en pause, sinon il vous alertera.
+        </p>
+      ) : (
+        <>
+          <Field
+            label="Adresse à appeler"
+            type="password"
+            autoComplete="off"
+            required
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            hint="Elle commence par https://. Nexora la garde chiffrée et ne l’affiche plus."
+          />
+          <p className="mute">
+            Créez une surveillance de type « heartbeat » ou « push », chez Healthchecks.io ou Better Stack par exemple,
+            ou avec un Uptime Kuma installé ailleurs. Réglez-la sur 5 minutes, avec 10 minutes de tolérance.
+          </p>
+        </>
+      )}
+      {run.identity}
+    </Dialog>
   )
 }
 
