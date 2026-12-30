@@ -150,6 +150,22 @@ func (c *Client) ApplySecret(ctx context.Context, id string, services []string) 
 	return c.secret(ctx, id, "apply", core.SecretOrder{Services: services})
 }
 
+func (c *Client) ReadConfig(ctx context.Context, id, key string) (core.ConfigFile, error) {
+	var out core.ConfigFile
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	res, err := c.get(ctx, "/v1/configs/"+url.PathEscape(id), url.Values{"key": {key}})
+	if err != nil {
+		return out, err
+	}
+	defer res.Body.Close()
+	return out, json.NewDecoder(res.Body).Decode(&out)
+}
+
+func (c *Client) WriteConfig(ctx context.Context, id string, o core.ConfigOrder) (core.SecretChange, error) {
+	return send[core.SecretChange](ctx, c, http.MethodPost, "/v1/configs/"+url.PathEscape(id), o)
+}
+
 func (c *Client) secret(ctx context.Context, id, action string, order core.SecretOrder) (core.SecretChange, error) {
 	var out core.SecretChange
 	data, err := json.Marshal(order)

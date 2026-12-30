@@ -196,6 +196,32 @@ func (s *Store) keeper(id string) (*peer, error) {
 	return s.home(kind)
 }
 
+// shelf rend l'agent qui tient un fichier de configuration.
+func (s *Store) shelf(id string) (*peer, error) {
+	kind := core.KindSwarm
+	if slices.ContainsFunc(s.View().Configs, func(x core.Sealed) bool { return x.ID == id && x.Kube }) {
+		kind = core.KindKubernetes
+	}
+	return s.home(kind)
+}
+
+func (s *Store) ReadConfig(ctx context.Context, id, key string) (core.ConfigFile, error) {
+	m, err := s.shelf(id)
+	if err != nil {
+		return core.ConfigFile{}, err
+	}
+	return m.ReadConfig(ctx, id, key)
+}
+
+func (s *Store) WriteConfig(ctx context.Context, id string, o core.ConfigOrder) (core.SecretChange, error) {
+	m, err := s.shelf(id)
+	if err != nil {
+		return core.SecretChange{}, err
+	}
+	defer s.refreshSoon()
+	return m.WriteConfig(ctx, id, o)
+}
+
 // openable refuse un port public que Kubernetes ne pourrait pas ouvrir : le
 // service attendrait sans fin.
 func (s *Store) openable(ctx context.Context, d core.Draft) error {

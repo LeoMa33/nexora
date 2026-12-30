@@ -88,6 +88,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.accountRoutes(api)
 	s.infraRoutes(api)
 	s.secretRoutes(api)
+	s.configRoutes(api)
 	s.keepRoutes(api)
 	s.importRoutes(api)
 	s.adviceRoutes(api)

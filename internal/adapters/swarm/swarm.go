@@ -163,8 +163,17 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 			}
 		}
 	}
-	for _, c := range configs.Items {
-		out.Configs = append(out.Configs, core.Sealed{Outdated: []string{}, ID: c.ID, Name: c.Spec.Name, Stack: c.Spec.Labels[labelStack], CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt})
+	configNames := map[string]string{}
+	for _, f := range configFamilies(configs.Items) {
+		out.Configs = append(out.Configs, f.sealed(services.Items))
+		for _, c := range f.list {
+			configNames[c.Spec.Name] = f.base
+		}
+	}
+	for i := range out.Services {
+		for j, ref := range out.Services[i].Configs {
+			out.Services[i].Configs[j].Name = cmp.Or(configNames[ref.Name], ref.Name)
+		}
 	}
 	out.Links, out.Missed = core.InferLinks(sources)
 	out.Directory = sources

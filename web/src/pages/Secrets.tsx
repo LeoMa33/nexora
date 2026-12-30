@@ -6,6 +6,7 @@ import { isDatabase, isKube, isOwn, spaceOf } from '../lib/infra'
 import { Combo } from '../ui/Combo'
 import { Dialog, Field, Page, ServiceLogo, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
+import { ApplyConfig, ConfigDialog, readersOf } from './configs'
 import { StackName, Users } from './lists'
 import { RelaunchNote } from './manage'
 
@@ -19,6 +20,7 @@ export function Secrets() {
   const view = useLive((s) => s.view)
   const [pending, setPending] = useState<Pending>()
   const [creating, setCreating] = useState(false)
+  const [file, setFile] = useState<{ config: View['configs'][number]; apply?: boolean }>()
   if (!view) return null
   return (
     <Page
@@ -80,18 +82,61 @@ export function Secrets() {
           id={(x) => x.id}
           empty="Aucun fichier de configuration."
           columns={[
-            { label: 'Nom', width: '34%', cell: (x) => <b className="mono">{x.name}</b> },
+            {
+              label: 'Nom',
+              width: '34%',
+              cell: (x) => (
+                <span>
+                  <b className="mono">{x.name}</b>
+                  {x.outdated.length > 0 ? (
+                    <p className="warn small">
+                      {plural(x.outdated.length, 'service')} {x.outdated.length > 1 ? 'lisent' : 'lit'} encore
+                      l’ancienne version.{' '}
+                      <button type="button" className="link" onClick={() => setFile({ config: x, apply: true })}>
+                        Relancer
+                      </button>
+                    </p>
+                  ) : (
+                    x.reverts && <p className="mute small">Redéployer la stack remettrait l’ancien contenu.</p>
+                  )}
+                </span>
+              ),
+            },
             { label: 'Stack', cell: (x) => <StackName view={view} name={x.stack} /> },
-            { label: 'Créé', cell: (x) => <span title={dateTime(x.createdAt)}>{ago(x.createdAt)}</span> },
+            { label: 'Version', width: '80px', cell: (x) => x.version ?? 1 },
+            { label: 'Du', cell: (x) => <span title={dateTime(x.updatedAt)}>{ago(x.updatedAt)}</span> },
             {
               label: 'Utilisé par',
-              width: '34%',
-              cell: (x) => <Users services={view.services.filter((s) => s.configs.some((f) => f.name === x.name))} />,
+              width: '28%',
+              cell: (x) => <Users services={readersOf(view, x)} />,
+            },
+            {
+              label: 'Action',
+              width: '110px',
+              cell: (x) =>
+                isOwn(x) ? (
+                  <span className="mute">protégé</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn small"
+                    aria-label={`Modifier ${x.name}`}
+                    onClick={() => setFile({ config: x })}
+                  >
+                    Modifier
+                  </button>
+                ),
             },
           ]}
         />
       </section>
       {pending && <SecretDialog view={view} {...pending} onClose={() => setPending(undefined)} />}
+      {file &&
+        (file.apply ? (
+          <ApplyConfig view={view} config={file.config} onClose={() => setFile(undefined)} />
+        ) : (
+          <ConfigDialog view={view} config={file.config} onClose={() => setFile(undefined)} />
+        ))}
       {creating && <CreateSecret view={view} onClose={() => setCreating(false)} />}
     </Page>
   )

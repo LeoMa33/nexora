@@ -73,6 +73,50 @@ func (s *Server) secretRoutes(api huma.API) {
 		})
 }
 
+func (s *Server) configRoutes(api huma.API) {
+	type readIn struct {
+		ID  string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Key string `query:"key" maxLength:"253"`
+	}
+	type writeIn struct {
+		ID   string `path:"id" pattern:"^[a-z0-9]{10,64}$"`
+		Body core.ConfigOrder
+	}
+	const gone = "Ce fichier n'existe plus. Rechargez la page."
+	huma.Register(api, route("config-read", "GET", "/api/configs/{id}", "Contenu d'un fichier de configuration et de ses versions"),
+		func(ctx context.Context, in *readIn) (*body[core.ConfigFile], error) {
+			f, err := s.State.ReadConfig(ctx, in.ID, in.Key)
+			if err != nil {
+				return nil, refused(err, gone, "Lecture d'un fichier", in.ID)
+			}
+			return &body[core.ConfigFile]{f}, nil
+		})
+	write := route("config-write", "POST", "/api/configs/{id}", "Enregistrer une version, ou relancer des services avec la dernière")
+	write.MaxBodyBytes = maxSecretBody
+	huma.Register(api, write, func(ctx context.Context, in *writeIn) (*body[core.SecretChange], error) {
+		if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
+			return nil, fail(err)
+		}
+		name := in.ID
+		for _, x := range s.State.View().Configs {
+			if x.ID == in.ID {
+				name = x.Name
+			}
+		}
+		change, err := s.State.WriteConfig(ctx, in.ID, in.Body)
+		if err != nil {
+			return nil, refused(err, gone, "Fichier modifié", name)
+		}
+		what := "Fichier appliqué"
+		if in.Body.Content != nil {
+			what = "Fichier modifié"
+			name += fmt.Sprintf(", version %d", in.Body.Base+1)
+		}
+		s.Auth.Record(context.WithoutCancel(ctx), what, fmt.Sprintf("%s, services relancés : %d", name, len(change.Relaunched)))
+		return &body[core.SecretChange]{change}, nil
+	})
+}
+
 func (s *Server) changeSecret(ctx context.Context, id, action string, run func() (core.SecretChange, error)) (*body[core.SecretChange], error) {
 	if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
 		return nil, fail(err)

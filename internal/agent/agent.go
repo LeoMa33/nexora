@@ -45,6 +45,7 @@ const maxSecret = 500 << 10
 type Cluster interface {
 	core.ClusterReader
 	core.SecretWriter
+	core.ConfigKeeper
 	core.Operator
 	core.Builder
 	core.Keeper
@@ -89,6 +90,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/services/{id}/shell/{replica}", a.shell)
 	mux.HandleFunc("POST /v1/secrets/{id}/replace", a.secret)
 	mux.HandleFunc("POST /v1/secrets/{id}/apply", a.secret)
+	mux.HandleFunc("GET /v1/configs/{id}", a.config)
+	mux.HandleFunc("POST /v1/configs/{id}", a.setConfig)
 	mux.HandleFunc("POST /v1/networks", a.network)
 	mux.HandleFunc("GET /v1/networks/{id}/{way}/{service}", a.attachment)
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
@@ -302,6 +305,35 @@ func (a *Agent) secret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.reader.ReplaceSecret(ctx, id, in.Key, in.Value, in.Services)
+	respond(w, v, err)
+}
+
+func (a *Agent) config(w http.ResponseWriter, r *http.Request) {
+	if !validID.MatchString(r.PathValue("id")) {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	v, err := a.reader.ReadConfig(r.Context(), r.PathValue("id"), r.URL.Query().Get("key"))
+	respond(w, v, err)
+}
+
+func (a *Agent) setConfig(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.ConfigOrder](w, r, bigOrder)
+	defer cancel()
+	switch {
+	case !ok:
+		return
+	case !validID.MatchString(r.PathValue("id")):
+		respond(w, nil, core.ErrNotFound)
+		return
+	case slices.ContainsFunc(in.Services, func(s string) bool { return !validID.MatchString(s) }):
+		respond(w, nil, core.Refusal("Service inconnu."))
+		return
+	case in.Content != nil && len(*in.Content) > maxSecret:
+		respond(w, nil, core.Refusal("Un fichier de configuration ne dépasse pas 500 Kio."))
+		return
+	}
+	v, err := a.reader.WriteConfig(ctx, r.PathValue("id"), in)
 	respond(w, v, err)
 }
 

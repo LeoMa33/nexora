@@ -265,7 +265,11 @@ export function layout(
       h: bottom - y,
     }
   })
-  const left = (cx[FIRST - 1] ?? 0) - (placement.hub ? CELL / 2 + 14 : 0) + (placement.hub ? 0 : CELL / 2 - 4)
+  // Sans proxy ni extérieur, les deux premières colonnes sont repliées : le cadre suit ses stacks.
+  const left = Math.min(
+    (cx[FIRST - 1] ?? 0) + (placement.hub ? -CELL / 2 - 14 : CELL / 2 - 4),
+    ...boxes.map((b) => b.x - 20),
+  )
   const frames = kinds.map((f) => {
     const y = f.row === 0 ? 0 : (ys[2 * f.row] ?? 0) + (band[f.row] ?? 0) / 2
     const last = ys[2 * (f.row + f.rows - 1) + 1] ?? 0

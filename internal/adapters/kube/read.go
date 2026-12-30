@@ -160,9 +160,9 @@ func assemble(in raw, now time.Time) result {
 	configs := map[string]map[string]string{}
 	for _, c := range in.configs.Items {
 		configs[place(c.Namespace, c.Name)] = c.Data
-		if !system(c.Namespace) && c.Name != "kube-root-ca.crt" && !strings.HasPrefix(c.Name, movePart) {
+		if !system(c.Namespace) && c.Name != "kube-root-ca.crt" && !strings.HasPrefix(c.Name, movePart) && c.Annotations[markOriginal] == "" {
 			x := sealed(c.ObjectMeta)
-			x.Keys = sortedKeys(c.Data)
+			x.Keys, x.Version = sortedKeys(c.Data), mapVersion(c)
 			k.Configs = append(k.Configs, x)
 		}
 	}
@@ -266,7 +266,13 @@ func assemble(in raw, now time.Time) result {
 		}
 	}
 	for i, x := range k.Secrets {
-		k.Secrets[i].Outdated = outdated(x.UpdatedAt, x.Name, k.Services, first)
+		k.Secrets[i].Outdated = outdated(x.UpdatedAt, x.Name, k.Services, first, func(s core.Service) []core.FileRef { return s.Secrets })
+	}
+	for i, x := range k.Configs {
+		// D'autres outils écrivent sans cesse dans leurs fichiers : ne suivre que ceux modifiés d'ici.
+		if x.Version > 1 {
+			k.Configs[i].Outdated = outdated(x.UpdatedAt, x.Name, k.Services, first, func(s core.Service) []core.FileRef { return s.Configs })
+		}
 	}
 	k.Passages = passages(in.services.Items)
 	for _, p := range k.Passages {

@@ -369,6 +369,71 @@ components:
         - at
         - size
       type: object
+    ConfigFile:
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+        key:
+          type: string
+        keys:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        older:
+          items:
+            $ref: "#/components/schemas/ConfigVersion"
+          type: array
+        version:
+          format: int64
+          type: integer
+      required:
+        - name
+        - key
+        - keys
+        - version
+        - content
+        - older
+      type: object
+    ConfigOrder:
+      additionalProperties: false
+      properties:
+        base:
+          format: int64
+          type: integer
+        content:
+          maxLength: 512000
+          type: string
+        key:
+          maxLength: 253
+          type: string
+        services:
+          items:
+            type: string
+          maxItems: 200
+          type: array
+      required:
+        - base
+        - services
+      type: object
+    ConfigVersion:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        content:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - version
+        - at
+        - content
+      type: object
     Container:
       additionalProperties: false
       properties:
@@ -3518,6 +3583,9 @@ components:
         updatedAt:
           format: date-time
           type: string
+        version:
+          format: int64
+          type: integer
       required:
         - outdated
         - reverts
@@ -4844,6 +4912,65 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Restaurer un volume
+  /api/configs/{id}:
+    get:
+      operationId: config-read
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - explode: false
+          in: query
+          name: key
+          schema:
+            maxLength: 253
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigFile"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Contenu d'un fichier de configuration et de ses versions
+    post:
+      operationId: config-write
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigOrder"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecretChange"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Enregistrer une version, ou relancer des services avec la dernière
   /api/desk:
     get:
       operationId: desk

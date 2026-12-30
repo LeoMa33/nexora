@@ -282,6 +282,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contenu d'un fichier de configuration et de ses versions */
+        get: operations["config-read"];
+        put?: never;
+        /** Enregistrer une version, ou relancer des services avec la dernière */
+        post: operations["config-write"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/desk": {
         parameters: {
             query?: never;
@@ -1767,6 +1785,29 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        ConfigFile: {
+            content: string;
+            key: string;
+            keys: string[];
+            name: string;
+            older: components["schemas"]["ConfigVersion"][];
+            /** Format: int64 */
+            version: number;
+        };
+        ConfigOrder: {
+            /** Format: int64 */
+            base: number;
+            content?: string;
+            key?: string;
+            services: string[];
+        };
+        ConfigVersion: {
+            /** Format: date-time */
+            at: string;
+            content: string;
+            /** Format: int64 */
+            version: number;
+        };
         Container: {
             image: string;
             name: string;
@@ -2845,6 +2886,8 @@ export interface components {
             stack: string;
             /** Format: date-time */
             updatedAt: string;
+            /** Format: int64 */
+            version?: number;
         };
         SecretChange: {
             failed: string[];
@@ -3793,6 +3836,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "config-read": {
+        parameters: {
+            query?: {
+                key?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "config-write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretChange"];
+                };
             };
             /** @description Error */
             default: {

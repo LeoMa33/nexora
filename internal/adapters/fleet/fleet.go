@@ -119,6 +119,20 @@ func (f *Fleet) ApplySecret(ctx context.Context, id string, services []string) (
 	return f.Reader.ApplySecret(ctx, id, services)
 }
 
+func (f *Fleet) ReadConfig(ctx context.Context, id, key string) (core.ConfigFile, error) {
+	if f.kube.HasConfig(id) {
+		return f.kube.ReadConfig(ctx, id, key)
+	}
+	return f.Reader.ReadConfig(ctx, id, key)
+}
+
+func (f *Fleet) WriteConfig(ctx context.Context, id string, o core.ConfigOrder) (core.SecretChange, error) {
+	if f.kube.HasConfig(id) {
+		return f.kube.WriteConfig(ctx, id, o)
+	}
+	return f.Reader.WriteConfig(ctx, id, o)
+}
+
 // DropVolume : seul un volume de Kubernetes a un « / » dans son nom.
 func (f *Fleet) DropVolume(ctx context.Context, name string) error {
 	if strings.Contains(name, "/") {

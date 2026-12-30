@@ -79,6 +79,7 @@ type Point struct {
 type Peer interface {
 	core.ClusterReader
 	core.SecretWriter
+	core.ConfigKeeper
 	core.Operator
 	core.Builder
 	core.Keeper

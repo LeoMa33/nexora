@@ -94,10 +94,15 @@ func (r *Reader) ReplaceSecret(ctx context.Context, id, key string, value []byte
 }
 
 func (r *Reader) ApplySecret(ctx context.Context, id string, services []string) (core.SecretChange, error) {
-	out := core.SecretChange{Relaunched: []string{}, Failed: []string{}}
 	if s, _, ok := r.secret(id); ok {
 		defer s.soon()
 	}
+	return r.again(ctx, services), nil
+}
+
+// again relance des services l'un après l'autre.
+func (r *Reader) again(ctx context.Context, services []string) core.SecretChange {
+	out := core.SecretChange{Relaunched: []string{}, Failed: []string{}}
 	for _, x := range services {
 		if err := r.RunService(ctx, x, core.ServiceOrder{Action: core.ActionRestart}); err != nil {
 			out.Failed = append(out.Failed, x)
@@ -105,7 +110,7 @@ func (r *Reader) ApplySecret(ctx context.Context, id string, services []string) 
 			out.Relaunched = append(out.Relaunched, x)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (r *Reader) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Created, error) {
@@ -133,12 +138,12 @@ func (r *Reader) CreateSecret(ctx context.Context, o core.SealedOrder) (core.Cre
 }
 
 // outdated liste les services dont un pod a démarré avant le dernier changement
-// d'un secret qu'il lit.
-func outdated(changed time.Time, name string, services []core.Service, first map[string]time.Time) []string {
+// d'un secret ou d'un fichier qu'il lit.
+func outdated(changed time.Time, name string, services []core.Service, first map[string]time.Time, read func(core.Service) []core.FileRef) []string {
 	out := []string{}
 	for _, x := range services {
 		at, ok := first[x.ID]
-		if ok && at.Before(changed) && slices.ContainsFunc(x.Secrets, func(f core.FileRef) bool { return f.Name == name }) {
+		if ok && at.Before(changed) && slices.ContainsFunc(read(x), func(f core.FileRef) bool { return f.Name == name }) {
 			out = append(out, x.ID)
 		}
 	}

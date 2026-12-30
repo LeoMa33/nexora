@@ -216,6 +216,8 @@ type Sealed struct {
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	Kube      bool      `json:"kube"`
+	// Version compte les contenus d'un fichier de configuration.
+	Version int `json:"version,omitempty"`
 	// Keys liste les entrées d'un secret Kubernetes, sans leur valeur.
 	Keys []string `json:"keys,omitempty"`
 }
