@@ -1,4 +1,13 @@
-import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type MouseEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { LinkWork, Metrics, Service, View } from '../api/client'
 import { bytes, percent, plural } from '../lib/format'
 import {
@@ -34,7 +43,17 @@ type Props = {
   onOutside: () => void
   /** Relier deux points de la carte. */
   onLink: (pair: { from: string; to?: string }) => void
+  /** Clic droit sur un élément de la carte. */
+  onMenu: (e: MouseEvent, on: Target) => void
 }
+export type Target =
+  | { kind: 'service'; id: string }
+  | { kind: 'outside' }
+  | { kind: 'edge'; id: string; from: string; to: string }
+  | { kind: 'network'; name: string }
+  | { kind: 'stack'; tool: Service['orchestrator']; name: string }
+  | { kind: 'frame'; tool: Service['orchestrator'] }
+  | { kind: 'map'; fit: () => void }
 
 const MIN = 0.2
 const MAX = 2
@@ -62,6 +81,7 @@ export function InfraMap({
   onEdge,
   onOutside,
   onLink,
+  onMenu,
 }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -151,6 +171,29 @@ export function InfraMap({
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) moved.current = true
     setCam({ ...d.cam, x: d.cam.x + e.clientX - d.x, y: d.cam.y + e.clientY - d.y })
   }
+  // Un clic droit dans le vide désigne la stack ou l'orchestrateur qui se trouve dessous.
+  const menu = (e: MouseEvent) => {
+    const r = box.current?.getBoundingClientRect()
+    if (!r) return
+    const x = (e.clientX - r.left - cam.x) / cam.k
+    const y = (e.clientY - r.top - cam.y) / cam.k
+    const under = (b: { x: number; y: number; w: number; h: number }) =>
+      x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+    const stack = map.boxes.find((b) => b.stack && under(b))
+    const frame = map.frames.find(under)
+    onMenu(
+      e,
+      stack
+        ? { kind: 'stack', tool: stack.kind, name: stack.stack }
+        : frame
+          ? { kind: 'frame', tool: frame.kind }
+          : { kind: 'map', fit: seeAll },
+    )
+  }
+  const seeAll = () => {
+    moved.current = false
+    fit()
+  }
   const up = (e: PointerEvent) => {
     const d = drag.current
     drag.current = null
@@ -232,9 +275,11 @@ export function InfraMap({
   const text = Math.min(1.6, Math.max(1, 0.8 / cam.k))
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: les mêmes actions existent dans les pages
     <div
       className="map"
       ref={box}
+      onContextMenu={menu}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -291,6 +336,7 @@ export function InfraMap({
                   onPointerEnter={() => setHover(w.name)}
                   onPointerLeave={() => setHover(undefined)}
                   onClick={() => onNetwork(on ? undefined : w.name)}
+                  onContextMenu={(e) => onMenu(e, { kind: 'network', name: w.name })}
                 />
               </g>
             )
@@ -317,6 +363,7 @@ export function InfraMap({
                 <path
                   className="hit"
                   onClick={() => onEdge(e.id)}
+                  onContextMenu={(x) => onMenu(x, { kind: 'edge', id: e.id, from: e.from, to: e.to })}
                   d={e.d}
                   fill="none"
                   stroke="transparent"
@@ -397,8 +444,10 @@ export function InfraMap({
           const s = services.get(n.id)
           if (n.id !== VISITORS && !s) return null
           return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: le clic droit part aussi de son bouton
             <div
               key={n.id}
+              onContextMenu={(e) => onMenu(e, s ? { kind: 'service', id: s.id } : { kind: 'outside' })}
               className={`node${n.hub ? ' hub' : ''}${selected === n.id ? ' sel' : ''}${s?.state === 'stopped' ? ' off' : ''}${draw?.over === n.id ? ' aim' : ''}${busy.has(n.id) ? ' busy' : ''}`}
               style={{
                 left: n.x,
@@ -458,13 +507,7 @@ export function InfraMap({
         <button type="button" aria-label="Dézoomer" onClick={() => zoom(0.8, size.w / 2, size.h / 2)}>
           −
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            moved.current = false
-            fit()
-          }}
-        >
+        <button type="button" onClick={seeAll}>
           Tout voir
         </button>
       </div>

@@ -1,15 +1,17 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { useLive } from '../api/live'
 import { plural } from '../lib/format'
-import { groupNetworks, isNPM, isOwn, stacksOf, troubled } from '../lib/infra'
+import { groupNetworks, isNPM, isOwn, only, stacksOf, troubled } from '../lib/infra'
 import { VISITORS } from '../map/layout'
-import { InfraMap } from '../map/Map'
+import { InfraMap, type Target } from '../map/Map'
+import { openMenu } from '../ui/Menu'
 import { Dialog } from '../ui/parts'
 import { Strip } from '../ui/Strip'
 import { RestoreDialog } from './keep'
 import { LinkPanel, NetworkPanel, OutsidePanel } from './LinkPanel'
 import { LinkDialog, NetworkDialog, type Pair } from './manage'
+import { useMenus } from './menus'
 import { npmFor, PublishDialog } from './publish'
 import { ServicePanel } from './ServicePanel'
 
@@ -18,12 +20,13 @@ const route = getRouteApi('/app/')
 export function Infra() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
-  const { service, link, stack, network: wanted } = route.useSearch()
+  const { service, part, link, stack, alone, network: wanted } = route.useSearch()
   const [pair, setPair] = useState<Pair>()
   const [publishing, setPublishing] = useState<{ service?: string; plain?: Pair }>()
   const [editing, setEditing] = useState<{ without?: string }>()
   const [restoring, setRestoring] = useState(false)
   const navigate = route.useNavigate()
+  const menus = useMenus(view)
   if (!view) return null
   const current = view.services.find((s) => s.id === service)
   const bad = view.services.filter(troubled)
@@ -35,10 +38,13 @@ export function Infra() {
     name,
     services: pieces.filter((s) => s.name === name).flatMap((s) => s.services),
   }))
-  const setStack = (name?: string) => navigate({ search: (s) => ({ ...s, stack: name, network: undefined }) })
-  const open = (id?: string) => navigate({ search: (s) => ({ ...s, service: id, link: undefined }) })
+  const setStack = (name?: string) =>
+    navigate({ search: (s) => ({ ...s, stack: name, alone: undefined, network: undefined }) })
+  const open = (id?: string) => navigate({ search: (s) => ({ ...s, service: id, part: undefined, link: undefined }) })
   const openNetwork = (name?: string) =>
-    navigate({ search: (s) => ({ ...s, service: undefined, link: undefined, stack: undefined, network: name }) })
+    navigate({
+      search: (s) => ({ ...s, service: undefined, link: undefined, stack: undefined, alone: undefined, network: name }),
+    })
   const openLink = (id?: string) => navigate({ search: (s) => ({ ...s, service: undefined, link: id }) })
   // Un trait vers l'extérieur ou vers NPM sert à publier : la fenêtre du domaine s'ouvre.
   const connect = ({ from, to }: Pair) => {
@@ -47,6 +53,40 @@ export function Infra() {
     if (!ends.some(isDoor) || (to === undefined && from !== VISITORS)) return setPair({ from, to })
     const plain = ends.length === 2 && !ends.includes(VISITORS) && !ends.every(isDoor)
     setPublishing({ service: ends.find((x) => !isDoor(x)), plain: plain ? { from, to } : undefined })
+  }
+  const shown = alone && stack ? only(view, stack) : view
+  const menu = (e: MouseEvent, on: Target) => {
+    if (on.kind === 'service') {
+      const s = view.services.find((x) => x.id === on.id)
+      if (s) menus.service(e, s, () => setPair({ from: s.id }))
+    } else if (on.kind === 'outside')
+      openMenu(e, 'Extérieur', 'Ports ouverts et domaines', [
+        [
+          { label: 'Publier un service', run: () => setPublishing({}) },
+          { label: 'Voir ce qui est ouvert', run: () => openLink(VISITORS) },
+          { label: 'Voir les domaines', run: () => navigate({ to: '/domaines', search: {} }) },
+        ],
+      ])
+    else if (on.kind === 'edge') {
+      const ends = [on.from, on.to].flatMap((id) => view.services.find((s) => s.id === id) ?? [])
+      openMenu(
+        e,
+        on.from === VISITORS ? `Extérieur vers ${ends[0]?.name}` : ends.map((s) => s.name).join(' vers '),
+        'Lien',
+        [
+          [{ label: 'Voir ou modifier le lien', run: () => openLink(on.id) }],
+          ends.map((s) => ({ label: `Ouvrir ${s.name}`, run: () => open(s.id) })),
+        ],
+      )
+    } else if (on.kind === 'network')
+      openMenu(e, on.name, 'Réseau', [[{ label: 'Voir le réseau', run: () => openNetwork(on.name) }]])
+    else if (on.kind === 'stack') menus.stack(e, on.tool, on.name)
+    else if (on.kind === 'frame') menus.frame(e, on.tool)
+    else
+      openMenu(e, 'Carte', view.nodes.length === 1 ? (view.nodes[0]?.name ?? '') : '', [
+        menus.create(),
+        [{ label: 'Tout voir', run: on.fit }],
+      ])
   }
   const guest = view.services.find((s) => s.id === publishing?.service)
   const chosenNPM = view.services.find(
@@ -81,6 +121,11 @@ export function Infra() {
               })),
             ]}
           />
+          {alone && (
+            <button type="button" className="btn small" onClick={() => setStack()}>
+              Revoir toute la carte
+            </button>
+          )}
           {network && (
             <button
               type="button"
@@ -115,10 +160,11 @@ export function Infra() {
           <p className="empty">{view.ready ? 'Aucun service ne tourne.' : view.problem}</p>
         ) : (
           <InfraMap
-            view={view}
+            key={alone ? stack : ''}
+            view={shown}
             metrics={metrics}
             selected={link ?? current?.id}
-            stack={stack}
+            stack={alone ? undefined : stack}
             network={network?.name}
             onSelect={open}
             onStack={setStack}
@@ -126,6 +172,7 @@ export function Infra() {
             onEdge={openLink}
             onOutside={() => openLink(VISITORS)}
             onLink={connect}
+            onMenu={menu}
           />
         )}
       </div>
@@ -148,6 +195,7 @@ export function Infra() {
       {!link && current && (
         <ServicePanel
           key={current.id}
+          wanted={part}
           service={current}
           view={view}
           onClose={() => open()}

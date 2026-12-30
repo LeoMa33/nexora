@@ -18,7 +18,8 @@ import {
 import { movingOf } from '../lib/moves'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
-import { askRemoval, DropNetwork, NetworkDialog } from './manage'
+import { askRemoval, askStack, DropNetwork, NetworkDialog } from './manage'
+import { useMenus } from './menus'
 import { MoveDialog, Moves, NoCluster } from './moves'
 
 export const ServiceLink = ({ service }: { service: Service }) => (
@@ -49,6 +50,7 @@ export function Users({ services }: { services: Service[] }): ReactNode {
 export function Services() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
+  const menus = useMenus(view)
   const [gone, setGone] = useState<{ service: View['absent'][number]; forget: boolean }>()
   if (!view) return null
   const rows = [...view.services].sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
@@ -58,6 +60,7 @@ export function Services() {
         rows={rows}
         id={(s) => s.id}
         empty="Aucun service ne tourne."
+        onMenu={(e, s) => menus.service(e, s)}
         columns={[
           {
             label: 'Service',
@@ -202,6 +205,7 @@ export function Services() {
 export function Stacks() {
   const view = useLive((s) => s.view)
   const [file, setFile] = useState<string>()
+  const menus = useMenus(view)
   const [restoring, setRestoring] = useState<Service[]>()
   const [moving, setMoving] = useState<Service[]>()
   if (!view) return null
@@ -228,18 +232,17 @@ export function Stacks() {
           const bad = s.services.filter(troubled).length
           const lost = s.services.filter((x) => x.lost.length > 0)
           return (
-            <section key={s.kind + s.name}>
+            // biome-ignore lint/a11y/noStaticElementInteractions: les mêmes actions sont dans ses boutons
+            <section key={s.kind + s.name} onContextMenu={(e) => menus.stack(e, s.kind, s.name)}>
               <header>
                 <h2 style={{ color: colors.get(s.name) }}>{s.name}</h2>
-                <Link to="/" search={{ stack: s.name }}>
-                  Voir sur la carte
-                </Link>
               </header>
               <p className={bad ? 'state bad' : 'state good'}>
                 {bad ? `${plural(bad, 'service')} à vérifier` : 'Tout fonctionne'}
               </p>
               {s.services.map((x) => (
-                <div key={x.id} className="cell">
+                // biome-ignore lint/a11y/noStaticElementInteractions: les mêmes actions sont dans la fiche
+                <div key={x.id} className="cell" onContextMenu={(e) => menus.service(e, x)}>
                   <ServiceLogo service={x} size={30} />
                   <Link to="/" search={{ service: x.id }}>
                     {x.shortName}
@@ -255,6 +258,17 @@ export function Stacks() {
                 {plural(s.volumes.length, 'volume')}
               </p>
               <span className="acts">
+                <Link to="/" search={{ stack: s.name }} className="btn small">
+                  Mettre en avant
+                </Link>
+                <Link to="/" search={{ stack: s.name, alone: true }} className="btn small">
+                  Voir seule sur la carte
+                </Link>
+                {s.name !== 'nexora' && (
+                  <button type="button" className="btn small" onClick={() => askStack(s.name, s.services)}>
+                    Redémarrer
+                  </button>
+                )}
                 {lost.length > 0 && (
                   <button type="button" className="btn small caution" onClick={() => setRestoring(lost)}>
                     Remettre les réglages Nexora

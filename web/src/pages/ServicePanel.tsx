@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { api, messageOf, type Point, type Service, unwrap, type View } from '../api/client'
 import { useLive } from '../api/live'
 import { useChooseLogo, useLogos } from '../lib/chosen'
@@ -162,6 +162,7 @@ function LastLogs({ service }: { service: Service }) {
 export function ServicePanel({
   service: s,
   view,
+  wanted,
   onClose,
   onOpen,
   onLink,
@@ -169,6 +170,8 @@ export function ServicePanel({
 }: {
   service: Service
   view: View
+  /** La partie à ouvrir d'emblée. */
+  wanted?: string
   onClose: () => void
   onOpen: (id: string) => void
   onLink: (pair: Pair) => void
@@ -251,6 +254,9 @@ export function ServicePanel({
     setOpen(id)
     requestAnimationFrame(() => document.getElementById(`part-${id}`)?.scrollIntoView({ behavior: 'smooth' }))
   }
+  useEffect(() => {
+    if (wanted) reveal(wanted as Part)
+  }, [wanted, form === undefined])
   const part = (id: Part, title: string, summary: string, children: ReactNode) => (
     <div id={`part-${id}`} className={`part${open === id ? ' open' : ''}`}>
       <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>

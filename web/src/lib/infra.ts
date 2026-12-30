@@ -138,6 +138,22 @@ export function idleMembers(view: View, group: Group): Service[] {
   const used = new Set(view.links.filter((l) => ids.has(l.from) && ids.has(l.to)).flatMap((l) => [l.from, l.to]))
   return ids.size < 2 ? [] : group.members.filter((s) => !used.has(s.id))
 }
+/** La carte réduite à une seule stack : ses services et ce qui les relie entre eux. */
+export function only(view: View, stack: string): View {
+  const services = view.services.filter((s) => s.stack === stack)
+  const ids = new Set(services.map((s) => s.id))
+  const inside = (l: { from: string; to: string }) => ids.has(l.from) && ids.has(l.to)
+  return {
+    ...view,
+    services,
+    links: view.links.filter(inside),
+    missed: view.missed.filter(inside),
+    passages: view.passages.filter(inside),
+    works: view.works.filter(inside),
+    sites: view.sites.filter((x) => ids.has(x.service)),
+  }
+}
+
 export type Network = View['networks'][number]
 /** Pourquoi un service ne peut pas rejoindre un réseau. Vide s'il le peut. */
 export function joinable(n: Network, s: Service): string {

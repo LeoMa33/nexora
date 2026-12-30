@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Service } from '../api/client'
 import { useLogos } from '../lib/chosen'
 import { STATES } from '../lib/infra'
@@ -64,11 +64,14 @@ export function Table<T>({
   columns,
   id,
   empty,
+  onMenu,
 }: {
   rows: T[]
   columns: Column<T>[]
   id: (row: T) => string
   empty: string
+  /** Clic droit sur une ligne. */
+  onMenu?: (e: MouseEvent, row: T) => void
 }) {
   if (rows.length === 0) return <p className="empty">{empty}</p>
   return (
@@ -85,7 +88,7 @@ export function Table<T>({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={id(r)}>
+            <tr key={id(r)} onContextMenu={onMenu && ((e) => onMenu(e, r))}>
               {columns.map((c) => (
                 <td key={c.label}>{c.cell(r)}</td>
               ))}

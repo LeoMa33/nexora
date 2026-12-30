@@ -6,8 +6,9 @@ import { openStream, useLive } from './api/live'
 import { bytes, percent, time } from './lib/format'
 import { troubled } from './lib/infra'
 import { upgrading } from './pages/engine'
-import { Removal } from './pages/manage'
+import { Asked } from './pages/manage'
 import { Icon, type IconName, Logo } from './ui/Icon'
+import { ContextMenu } from './ui/Menu'
 import { ServiceLogo } from './ui/parts'
 import { Terminals } from './ui/Terminals'
 import { Works } from './ui/Works'
@@ -62,7 +63,8 @@ export function Shell() {
         </button>
       </header>
       <Banner />
-      <Removal />
+      <Asked />
+      <ContextMenu />
       <Works />
       <div className="frame-body">
         <Nav />

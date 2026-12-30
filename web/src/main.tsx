@@ -41,10 +41,12 @@ const infra = createRoute({
   component: Infra,
   validateSearch: (
     s: Record<string, unknown>,
-  ): { service?: string; link?: string; stack?: string; network?: string } => ({
+  ): { service?: string; part?: string; link?: string; stack?: string; alone?: boolean; network?: string } => ({
     service: text(s.service),
+    part: text(s.part),
     link: text(s.link),
     stack: text(s.stack),
+    alone: (s.alone === true && !!s.stack) || undefined,
     network: text(s.network),
   }),
 })

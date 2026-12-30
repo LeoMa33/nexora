@@ -594,20 +594,79 @@ export function DropNetwork({ network, onClose }: { network: Network; onClose: (
 export type Action = 'restart' | 'scale' | 'stop' | 'start' | 'rollback' | 'remove'
 
 /** Le service disparaît avant la fin de sa suppression : sa fenêtre vit hors de sa fiche, pour dire comment elle s'est finie. */
-const useRemoval = create<{ service?: Service }>(() => ({}))
-export const askRemoval = (service: Service) => useRemoval.setState({ service })
+const useAsked = create<{ service?: Service; action: Action; stack?: { name: string; services: Service[] } }>(() => ({
+  action: 'remove',
+}))
+export const askAction = (service: Service, action: Action) => useAsked.setState({ service, action })
+export const askRemoval = (service: Service) => askAction(service, 'remove')
+export const askStack = (name: string, services: Service[]) => useAsked.setState({ stack: { name, services } })
 
-export function Removal() {
-  const service = useRemoval((s) => s.service)
+export function Asked() {
+  const { service, action, stack } = useAsked()
   return (
-    service && (
-      <ActionDialog
-        key={service.id}
-        service={service}
-        action="remove"
-        onClose={() => useRemoval.setState({ service: undefined })}
-      />
-    )
+    <>
+      {service && (
+        <ActionDialog
+          key={service.id + action}
+          service={service}
+          action={action}
+          onClose={() => useAsked.setState({ service: undefined })}
+        />
+      )}
+      {stack && <StackDialog key={stack.name} {...stack} onClose={() => useAsked.setState({ stack: undefined })} />}
+    </>
+  )
+}
+
+/** Redémarre les services d'une stack l'un après l'autre. */
+function StackDialog({ name, services, onClose }: { name: string; services: Service[]; onClose: () => void }) {
+  const overlap = useState<string[]>([])
+  const [done, setDone] = useState<string[]>([])
+  const list = services.filter((s) => s.desired > 0 && s.state !== 'stopped' && !/pod|job/.test(s.mode))
+  const run = useSensitive({
+    action: async () => {
+      // Après un échec, la reprise saute ceux qui ont déjà redémarré.
+      const seen = new Set(done)
+      for (const s of list) {
+        if (seen.has(s.id)) continue
+        await unwrap(
+          api.POST('/api/services/{id}/run', {
+            params: { path: { id: s.id } },
+            body: { action: 'restart', replicas: 0, overlap: overlap[0].includes(s.id), purge: false, volumes: [] },
+          }),
+        )
+        seen.add(s.id)
+        setDone([...seen])
+      }
+    },
+    onDone: onClose,
+  })
+  return (
+    <Dialog
+      title={`Redémarrer ${name}`}
+      onClose={onClose}
+      onSubmit={run.submit}
+      actions={
+        <button type="submit" className="btn main" disabled={run.pending || list.length === 0}>
+          {run.pending ? `${done.length} sur ${list.length}` : 'Redémarrer'}
+        </button>
+      }
+    >
+      {list.length === 0 ? (
+        <p>Aucun de ses services ne tourne.</p>
+      ) : (
+        <>
+          <p>
+            {list.length > 1
+              ? `${list.length} services, l’un après l’autre. Gardez cette fenêtre ouverte jusqu’au bout.`
+              : 'Un seul service.'}{' '}
+            Les données sont gardées.
+          </p>
+          <RelaunchNote services={list} overlap={overlap} />
+        </>
+      )}
+      {run.identity}
+    </Dialog>
   )
 }
 
