@@ -49,6 +49,8 @@ type View struct {
 	Agents []string `json:"agents"`
 	// Works liste les changements de réseau en cours ou qui viennent de finir.
 	Works []core.LinkWork `json:"works"`
+	// Locals liste les services ouverts sur 127.0.0.1 du serveur.
+	Locals []core.Local `json:"locals"`
 }
 
 // Metrics est la consommation la plus récente.
@@ -73,6 +75,8 @@ type Peer interface {
 	core.Importer
 	core.DomainKeeper
 	core.VaultKeeper
+	core.LocalKeeper
+	core.FirewallKeeper
 	core.Messenger
 	Close()
 }
@@ -118,7 +122,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 		Orchestrators: []core.Orchestrator{}, Nodes: []core.Node{}, Services: []core.Service{},
 		Networks: []core.Network{}, Volumes: []core.Volume{}, Secrets: []core.Sealed{}, Configs: []core.Sealed{},
 		Links: []core.Link{}, Missed: []core.Link{}, Containers: []core.Container{}, Agents: []string{}, Absent: []core.Absent{},
-		Works: []core.LinkWork{},
+		Works: []core.LinkWork{}, Locals: []core.Local{},
 	}
 	s.metrics = Metrics{Nodes: map[string]core.HostUsage{}, Services: map[string]core.Usage{}}
 	return s
@@ -543,7 +547,7 @@ func (s *Store) collectReports(ctx context.Context) (changed bool) {
 		if r == nil || peers[i].report == nil {
 			changed = changed || r != peers[i].report
 		} else {
-			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose) || !reflect.DeepEqual(r.Routes, peers[i].report.Routes)
+			changed = changed || !reflect.DeepEqual(r.Compose, peers[i].report.Compose) || !reflect.DeepEqual(r.Locals, peers[i].report.Locals) || !reflect.DeepEqual(r.Routes, peers[i].report.Routes)
 		}
 		peers[i].report = r
 		if r == nil {
@@ -630,6 +634,13 @@ func (s *Store) collectCluster(ctx context.Context) {
 			}
 		}
 		s.directory = directory
+		v.Locals = slices.Clone(cluster.Locals)
+		for _, p := range s.peers {
+			if p.report != nil {
+				v.Locals = mergeLocals(v.Locals, p.report.Locals)
+			}
+		}
+		v.Services = withLocals(v.Services, v.Locals)
 		if composed {
 			v.Orchestrators = append(v.Orchestrators, core.Orchestrator{
 				Kind: core.KindCompose, Name: "Docker Compose", Version: cluster.Orchestrator.Version,

@@ -99,6 +99,8 @@ func (r *Reader) Settle() {
 // Mend répare ce qu'un arrêt brutal de l'agent a pu laisser : un conteneur de
 // sauvegarde orphelin et les services qu'il gardait figés.
 func (r *Reader) Mend(ctx context.Context) {
+	r.renewHost(ctx)
+	r.renewLocals(ctx)
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", labelRole+"="+roleVault)})
 	if err != nil {
 		slog.Error("chercher une sauvegarde interrompue", "erreur", err)

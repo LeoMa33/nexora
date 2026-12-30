@@ -23,6 +23,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/auth"
 	"github.com/LeoMa33/nexora/internal/backup"
 	"github.com/LeoMa33/nexora/internal/discord"
+	"github.com/LeoMa33/nexora/internal/firewall"
 	"github.com/LeoMa33/nexora/internal/gate"
 	"github.com/LeoMa33/nexora/internal/install"
 	"github.com/LeoMa33/nexora/internal/pki"
@@ -43,7 +44,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, versions, vault, tidy, discord
+Rôles lancés par Nexora : server, agent, gate, relay, versions, vault, tidy, discord, host, firewall
 `
 
 func main() {
@@ -82,16 +83,38 @@ func run(ctx context.Context, args []string) error {
 	case "gate":
 		listen := flags.String("listen", "127.0.0.1:7600", "adresse locale")
 		socket := flags.String("socket", install.Socket, "fichier socket de Nexora")
+		local := flags.String("local", "", "dossier des accès locaux")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
+		if *local != "" {
+			go gate.Local(ctx, *local)
+		}
 		return gate.Run(ctx, *listen, *socket)
+	case "relay", "relay-check":
+		dir := flags.String("dir", "", "dossier des accès locaux")
+		port := flags.Int("port", 0, "port ouvert sur le serveur")
+		target := flags.String("target", "", "service à joindre")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if args[0] == "relay" {
+			return gate.Relay(ctx, *dir, *port, *target)
+		}
+		return gate.Check(ctx, *dir, *port, *target)
 	case "versions":
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "vault":
 		return vault.Serve(ctx, os.Stdin, os.Stdout)
 	case "discord":
 		return discord.Serve(ctx, os.Stdin, os.Stdout)
+	case "host":
+		return firewall.Run(ctx)
+	case "firewall":
+		if len(args) != 2 {
+			return errors.New("indiquez une commande")
+		}
+		return firewall.Serve(args[1], os.Stdin, os.Stdout)
 	case "tidy":
 		if len(args) != 3 {
 			return errors.New("indiquez la stack et le service")

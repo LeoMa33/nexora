@@ -19,6 +19,7 @@ const NAV = [
     ['/services', 'services', 'Services'],
     ['/stacks', 'stacks', 'Stacks'],
     ['/reseaux', 'networks', 'Réseaux'],
+    ['/acces', 'access', 'Accès'],
     ['/domaines', 'domains', 'Domaines'],
     ['/stockage', 'storage', 'Stockage'],
     ['/secrets', 'secrets', 'Secrets et fichiers'],

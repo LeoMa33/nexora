@@ -52,6 +52,7 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 		return core.NodeReport{}, err
 	}
 
+	out.Locals = r.locals(ctx, out.NodeID, list.Items)
 	out.Routes = r.routes(ctx, out.NodeID, info.Info.Swarm.NodeAddr, list.Items)
 
 	var (
@@ -62,8 +63,8 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 	)
 	for _, c := range list.Items {
 		service := cmp.Or(c.Labels[labelService], composeID(out.NodeID, c.Labels))
-		if service == "" && c.Labels[labelStack] == ownStack {
-			continue // lecture d'un registre en cours
+		if c.Labels[labelLocal] != "" || (service == "" && c.Labels[labelStack] == ownStack) {
+			continue // relais, ou lecture d'un registre en cours
 		}
 		if service == "" {
 			name := c.ID[:12]

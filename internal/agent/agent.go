@@ -45,6 +45,8 @@ type Cluster interface {
 	core.Importer
 	core.DomainKeeper
 	core.VaultKeeper
+	core.LocalKeeper
+	core.FirewallKeeper
 	core.Messenger
 }
 
@@ -73,6 +75,10 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/networks/{id}", a.dropNetwork)
 	mux.HandleFunc("POST /v1/services/{id}/run", a.run)
 	mux.HandleFunc("DELETE /v1/volumes/{name}", a.dropVolume)
+	mux.HandleFunc("GET /v1/firewall", a.firewall)
+	mux.HandleFunc("POST /v1/firewall/{action}", a.turnFirewall)
+	mux.HandleFunc("POST /v1/locals", a.openLocal)
+	mux.HandleFunc("DELETE /v1/locals/{port}", a.closeLocal)
 	mux.HandleFunc("GET /v1/services/{id}/draft", a.draft)
 	mux.HandleFunc("POST /v1/services/{id}/draft", a.update)
 	mux.HandleFunc("POST /v1/services", a.create)
@@ -281,6 +287,42 @@ func (a *Agent) dropNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, struct{}{}, a.reader.DeleteNetwork(r.Context(), id))
+}
+
+func (a *Agent) firewall(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Firewall(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) turnFirewall(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.FirewallOrder](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.TurnFirewall(ctx, core.FirewallAction(r.PathValue("action")), in))
+	}
+}
+
+func (a *Agent) openLocal(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.LocalOrder](w, r, smallOrder)
+	defer cancel()
+	switch {
+	case !ok:
+	case !validID.MatchString(in.Service):
+		respond(w, nil, core.ErrNotFound)
+	case in.Target < 1 || in.Target > 65535 || in.Port < 1024 || in.Port > 65535:
+		respond(w, nil, core.Refusal("Choisissez un port entre 1024 et 65535."))
+	default:
+		respond(w, struct{}{}, a.reader.OpenLocal(ctx, in))
+	}
+}
+
+func (a *Agent) closeLocal(w http.ResponseWriter, r *http.Request) {
+	port, err := strconv.Atoi(r.PathValue("port"))
+	if err != nil {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	respond(w, struct{}{}, a.reader.CloseLocal(context.WithoutCancel(r.Context()), port))
 }
 
 func (a *Agent) run(w http.ResponseWriter, r *http.Request) {

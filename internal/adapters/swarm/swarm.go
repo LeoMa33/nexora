@@ -97,8 +97,16 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	out := core.Cluster{
 		Orchestrator: core.Orchestrator{Kind: core.KindSwarm, Name: "Docker Swarm", Version: info.Info.ServerVersion, Capabilities: capabilities},
 		Nodes:        []core.Node{}, Services: []core.Service{}, Networks: []core.Network{},
-		Secrets: []core.Sealed{}, Configs: []core.Sealed{},
+		Secrets: []core.Sealed{}, Configs: []core.Sealed{}, Locals: []core.Local{},
 	}
+	// Un relais n'est pas un service à montrer : c'est un accès de sa cible.
+	services.Items = slices.DeleteFunc(services.Items, func(s swarm.Service) bool {
+		l, ok := localOf(s.Spec.Labels)
+		if ok {
+			out.Locals = append(out.Locals, l)
+		}
+		return ok
+	})
 	for _, n := range nodes.Items {
 		out.Nodes = append(out.Nodes, mapNode(n))
 	}

@@ -23,6 +23,8 @@ import (
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/client"
 
+	"github.com/LeoMa33/nexora/internal/gate"
+	"github.com/LeoMa33/nexora/internal/hostprog"
 	"github.com/LeoMa33/nexora/internal/pki"
 )
 
@@ -33,6 +35,8 @@ const (
 	network     = "nexora_interne"
 	volData     = "nexora_donnees"
 	volSocket   = "nexora_acces"
+	volLocal    = "nexora_local"
+	localPrefix = "nexora_local_" // relais ouverts depuis Nexora
 	secretKey   = "nexora_cle"
 	secretAgent = "nexora_tls_agent"
 	secretSrv   = "nexora_tls_serveur"
@@ -126,6 +130,16 @@ func Run(ctx context.Context, opts Options, out io.Writer) error {
 	started := time.Now()
 	for _, spec := range specs(opts, node, netID, secrets) {
 		if err := i.apply(ctx, spec, previous[spec.Name]); err != nil {
+			return err
+		}
+	}
+	for name, old := range previous {
+		if !strings.HasPrefix(name, localPrefix) || old.Spec.TaskTemplate.ContainerSpec == nil {
+			continue
+		}
+		spec := old.Spec
+		spec.TaskTemplate.ContainerSpec.Image = opts.Image
+		if err := i.apply(ctx, spec, old); err != nil {
 			return err
 		}
 	}
@@ -292,6 +306,9 @@ func (i *installer) wait(ctx context.Context) error {
 		}
 		late := []string{}
 		for name, s := range list {
+			if strings.HasPrefix(name, localPrefix) {
+				continue // attend sa cible, qui peut être arrêtée
+			}
 			busy := s.UpdateStatus != nil && s.UpdateStatus.State == swarm.UpdateStateUpdating
 			if s.ServiceStatus == nil || busy || s.ServiceStatus.DesiredTasks == 0 || s.ServiceStatus.RunningTasks < s.ServiceStatus.DesiredTasks {
 				late = append(late, name)
@@ -406,9 +423,9 @@ func specs(o Options, node, netID string, secrets map[string]string) []swarm.Ser
 	server.Mode = swarm.ServiceMode{Replicated: &swarm.ReplicatedService{Replicas: &one}}
 
 	gate := build("nexora_acces", swarm.ContainerSpec{
-		Args:   []string{"gate", "--listen=127.0.0.1:" + strconv.Itoa(o.Port), "--socket=" + Socket},
+		Args:   []string{"gate", "--listen=127.0.0.1:" + strconv.Itoa(o.Port), "--socket=" + Socket, "--local=" + gate.LocalDir},
 		User:   runAs,
-		Mounts: []mount.Mount{volume(volSocket, "/run/nexora")},
+		Mounts: []mount.Mount{volume(volSocket, "/run/nexora"), volume(volLocal, gate.LocalDir)},
 	}, mib(64), "node.id=="+node, "host")
 	gate.Mode = swarm.ServiceMode{Replicated: &swarm.ReplicatedService{Replicas: &one}}
 
@@ -431,6 +448,21 @@ func Remove(ctx context.Context, out io.Writer) error {
 			return err
 		}
 		i.say("Service %s retiré", name)
+	}
+	if err := hostprog.Stop(ctx, i.docker); err != nil {
+		return fmt.Errorf("retirer le pare-feu : %w", err)
+	}
+	// Les relais des services Compose sont des conteneurs ordinaires.
+	left, err := i.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: owned()})
+	if err != nil {
+		return err
+	}
+	for _, c := range left.Items {
+		if c.Labels["com.docker.swarm.service.id"] == "" {
+			if _, err := i.docker.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true}); err != nil {
+				return err
+			}
+		}
 	}
 	secrets, err := i.docker.SecretList(ctx, client.SecretListOptions{Filters: owned()})
 	if err != nil {
@@ -455,7 +487,9 @@ func Remove(ctx context.Context, out io.Writer) error {
 		if len(left.Items) == 0 {
 			break
 		}
-		_, _ = i.docker.NetworkRemove(ctx, network, client.NetworkRemoveOptions{})
+		for _, n := range left.Items {
+			_, _ = i.docker.NetworkRemove(ctx, n.ID, client.NetworkRemoveOptions{})
+		}
 		time.Sleep(time.Second)
 	}
 	i.say("Nexora est retiré. Vos services n'ont pas été modifiés.")

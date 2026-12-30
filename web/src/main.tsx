@@ -10,6 +10,7 @@ import { createRootRoute, createRoute, createRouter, Navigate, RouterProvider } 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ApiError, api, messageOf, unwrap } from './api/client'
+import { Access } from './pages/Access'
 import { Account } from './pages/Account'
 import { Alerts } from './pages/Alerts'
 import { Domains } from './pages/Domains'
@@ -83,6 +84,7 @@ const router = createRouter({
       page('/stockage', Storage),
       page('/secrets', Secrets),
       page('/serveurs', Servers),
+      page('/acces', Access),
       page('/alertes', Alerts),
       page('/connexion', Account),
     ]),

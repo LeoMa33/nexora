@@ -56,6 +56,7 @@ const view = (services: Service[], links: View['links'] = []): View => ({
   agents: [],
   absent: [],
   works: [],
+  locals: [],
 })
 
 describe('layout', () => {

@@ -20,6 +20,7 @@ import {
 } from '../lib/infra'
 import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
+import { LocalPart } from './Access'
 import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
@@ -445,6 +446,7 @@ export function ServicePanel({
                 {file}
               </>
             )}
+            <LocalPart view={view} service={s} />
           </>,
         )}
         {part(

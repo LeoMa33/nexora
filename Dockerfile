@@ -37,4 +37,5 @@ COPY --from=build /out/nexora /nexora
 COPY --from=restic /restic /restic.LICENSE /
 COPY --from=build --chown=10001:10001 /out/data /var/lib/nexora
 COPY --from=build --chown=10001:10001 /out/run /run/nexora
+COPY --from=build --chown=10001:10001 /out/run /run/nexora-local
 ENTRYPOINT ["/nexora"]

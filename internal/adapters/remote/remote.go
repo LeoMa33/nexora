@@ -44,14 +44,16 @@ func New(addr string, conf *tls.Config) *Client {
 }
 
 var (
-	_ core.ClusterReader = (*Client)(nil)
-	_ core.SecretWriter  = (*Client)(nil)
-	_ core.Operator      = (*Client)(nil)
-	_ core.Builder       = (*Client)(nil)
-	_ core.Keeper        = (*Client)(nil)
-	_ core.Importer      = (*Client)(nil)
-	_ core.DomainKeeper  = (*Client)(nil)
-	_ core.VaultKeeper   = (*Client)(nil)
+	_ core.ClusterReader  = (*Client)(nil)
+	_ core.SecretWriter   = (*Client)(nil)
+	_ core.Operator       = (*Client)(nil)
+	_ core.Builder        = (*Client)(nil)
+	_ core.Keeper         = (*Client)(nil)
+	_ core.Importer       = (*Client)(nil)
+	_ core.DomainKeeper   = (*Client)(nil)
+	_ core.VaultKeeper    = (*Client)(nil)
+	_ core.LocalKeeper    = (*Client)(nil)
+	_ core.FirewallKeeper = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -169,6 +171,25 @@ func (c *Client) DeleteNetwork(ctx context.Context, id string) error {
 
 func (c *Client) Post(ctx context.Context, p core.Post) (core.Posted, error) {
 	return send[core.Posted](ctx, c, http.MethodPost, "/v1/discord", p)
+}
+
+func (c *Client) OpenLocal(ctx context.Context, o core.LocalOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/locals", o)
+	return err
+}
+
+func (c *Client) CloseLocal(ctx context.Context, port int) error {
+	_, err := send[struct{}](ctx, c, http.MethodDelete, "/v1/locals/"+strconv.Itoa(port), nil)
+	return err
+}
+
+func (c *Client) Firewall(ctx context.Context) (core.Firewall, error) {
+	return fetch[core.Firewall](ctx, c, "/v1/firewall")
+}
+
+func (c *Client) TurnFirewall(ctx context.Context, a core.FirewallAction, o core.FirewallOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/firewall/"+string(a), o)
+	return err
 }
 
 func (c *Client) DropVolume(ctx context.Context, name string) error {

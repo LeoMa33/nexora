@@ -2029,3 +2029,22 @@ dialog .pair {
 .logo-pick label:focus-within {
   outline: 2px solid var(--link);
 }
+
+/* Accès */
+.tunnel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.tunnel > div:last-child {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.tunnel p {
+  margin: 0;
+}
+.tunnel .code {
+  width: 100%;
+}

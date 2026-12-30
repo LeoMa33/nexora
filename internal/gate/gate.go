@@ -33,23 +33,28 @@ func serve(ctx context.Context, l net.Listener, socket string) error {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		go forward(in, socket)
+		go pass(in, "unix", socket)
 	}
 }
 
-func forward(in net.Conn, socket string) {
+func pass(in net.Conn, network, target string) {
 	defer in.Close()
-	out, err := net.DialTimeout("unix", socket, 5*time.Second)
+	out, err := net.DialTimeout(network, target, 5*time.Second)
 	if err != nil {
-		slog.Warn("Nexora ne répond pas", "erreur", err)
+		slog.Warn("la cible ne répond pas", "cible", target, "erreur", err)
 		return
 	}
 	defer out.Close()
 	var wg sync.WaitGroup
-	wg.Go(func() { _, _ = io.Copy(out, in); _ = out.(*net.UnixConn).CloseWrite() })
+	wg.Go(func() { _, _ = io.Copy(out, in); finish(out) })
 	_, _ = io.Copy(in, out)
-	if c, ok := in.(*net.TCPConn); ok {
+	finish(in)
+	wg.Wait()
+}
+
+// finish annonce la fin de l'envoi sans couper la réponse.
+func finish(c net.Conn) {
+	if c, ok := c.(interface{ CloseWrite() error }); ok {
 		_ = c.CloseWrite()
 	}
-	wg.Wait()
 }

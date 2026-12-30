@@ -2,7 +2,7 @@
 
 Nexora affiche votre infrastructure Docker Swarm et Docker Compose sous forme de carte : services, stacks, réseaux, volumes, secrets, états et logs, en direct.
 
-Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête, gère leurs secrets, déploie vos fichiers Compose dans Swarm et publie vos services sur un domaine avec Nginx Proxy Manager.
+Cette version lit Swarm et Compose, crée et modifie des services Swarm, les relie entre eux, les relance, les arrête, gère leurs secrets, déploie vos fichiers Compose dans Swarm et publie vos services sur un domaine avec Nginx Proxy Manager. Elle ouvre aussi un service pour vous seul, et ferme les ports exposés du serveur.
 
 ## Installer
 
@@ -69,11 +69,15 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 | --- | --- | --- |
 | `nexora_agent` | Lit Docker sur chaque serveur. | Seul à voir le socket Docker. N'accepte qu'une liste fermée d'opérations : la lecture, les réseaux, les services, les secrets, les domaines de NPM et les sauvegardes. |
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
-| `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur. | Transmet au serveur par un fichier socket. |
+| `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur, et les accès locaux. | Transmet au serveur et aux relais par un fichier socket. |
+| `nexora_local_<port>` | Relais d'un service ouvert sur votre PC. | Joint ce seul service. N'existe que le temps de l'accès. |
+| `nexora_hote` | Pare-feu, si vous l'activez. | Conteneur hors de Swarm, avec le droit de changer les règles réseau. Reçoit ses ordres de l'agent seul. |
 
 - Swarm reste la seule source de vérité. Si Nexora s'arrête, vos services continuent.
 - La valeur d'une variable qui ressemble à un secret est masquée par l'agent et ne le quitte pas.
 - Les projets Docker Compose des serveurs du Swarm apparaissent dans leur propre cadre, avec leurs états et leurs logs. Nexora lui-même s'installe toujours dans Swarm.
+- La page « Accès » ouvre un service sur votre PC sans l'exposer à Internet, et donne la commande SSH à lancer. Le service n'est pas relancé.
+- La page « Accès » liste aussi les ports joignables depuis Internet. Avec le pare-feu, vous fermez un port en un clic, y compris celui d'un projet Compose. Nexora n'écrit que dans sa propre table nftables. Le port de SSH ne se ferme jamais, et un changement qui vous couperait de Nexora s'annule seul après 30 secondes. Après un redémarrage du serveur, les règles reviennent avec Docker, en quelques secondes. Un `docker compose down` peut refuser de retirer un réseau tant qu'un accès local y est branché : fermez d'abord l'accès.
 - Un port ouvert sur `127.0.0.1` n'est pas relié à « Extérieur », car seul le serveur peut le joindre.
 - La carte range les services par stack. Une flèche montre qui appelle qui, dans la couleur du réseau emprunté. Un pointillé de la même couleur relie les services qui peuvent se joindre sans que Nexora y repère un usage. Un appel configuré mais impossible est en rouge, et les appels venus de l'extérieur restent en gris foncé. Un clic sur un lien ouvre son détail.
 - Un appel trouvé dans la configuration mais impossible, faute de réseau commun, est tracé en tirets rouges avec une alerte. La fiche du service donne la raison. Son détail propose de créer le réseau manquant.

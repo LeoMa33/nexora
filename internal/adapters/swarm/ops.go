@@ -502,11 +502,15 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 		return err
 	}
 	if list := composed[id]; list != nil {
-		if err := r.runCompose(ctx, list, o); err != nil || o.Action != core.ActionRemove || !o.Purge {
+		if err := r.runCompose(ctx, list, o); err != nil || o.Action != core.ActionRemove {
 			return err
 		}
 		l := list[0].Labels
-		return r.purge(ctx, record{Name: l[labelProject] + "_" + l[labelComposed], Compose: true})
+		name := l[labelProject] + "_" + l[labelComposed]
+		if err := r.dropLocals(ctx, func(x core.Local) bool { return x.Service == name }, false); err != nil || !o.Purge {
+			return err
+		}
+		return r.purge(ctx, record{Name: name, Compose: true})
 	}
 	switch o.Action {
 	case core.ActionRestart:
@@ -536,7 +540,10 @@ func (r *Reader) RunService(ctx context.Context, id string, o core.ServiceOrder)
 			return err
 		}
 		r.remember(ctx, last, last) // de quoi le recréer
-		if _, err := r.docker.ServiceRemove(ctx, id, client.ServiceRemoveOptions{}); err != nil || !o.Purge {
+		if _, err := r.docker.ServiceRemove(ctx, id, client.ServiceRemoveOptions{}); err != nil {
+			return err
+		}
+		if err := r.dropLocals(ctx, func(l core.Local) bool { return l.Service == last.Name }, false); err != nil || !o.Purge {
 			return err
 		}
 		return r.purge(ctx, record{Name: last.Name, Stack: last.Labels[labelStack]})

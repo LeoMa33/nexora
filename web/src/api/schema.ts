@@ -332,6 +332,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ouvrir un service sur 127.0.0.1 du serveur */
+        post: operations["local-open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locals/{port}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Fermer un accès local */
+        delete: operations["local-close"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/login": {
         parameters: {
             query?: never;
@@ -481,6 +515,40 @@ export interface paths {
         post?: never;
         /** Supprimer un réseau inutilisé */
         delete: operations["network-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{node}/firewall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ports ouverts et pare-feu d'un serveur */
+        get: operations["firewall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{node}/firewall/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Régler le pare-feu d'un serveur */
+        post: operations["firewall-turn"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1082,6 +1150,20 @@ export interface components {
             name: string;
             path: string;
         };
+        Firewall: {
+            active: boolean;
+            closed: components["schemas"]["PortRef"][];
+            interfaces: string[];
+            ports: components["schemas"]["OpenPort"][];
+            problem: string;
+            /** Format: date-time */
+            trial?: string;
+            /** Format: date-time */
+            undone?: string;
+        };
+        FirewallOrder: {
+            closed: components["schemas"]["PortRef"][];
+        };
         HostUsage: {
             /** Format: double */
             cpu: number;
@@ -1166,6 +1248,26 @@ export interface components {
             /** @enum {string} */
             state: "running" | "done" | "failed";
             to: string;
+        };
+        Local: {
+            compose: boolean;
+            nodeId: string;
+            /** Format: int64 */
+            port: number;
+            problem: string;
+            service: string;
+            /** @enum {string} */
+            state: "ok" | "starting" | "failed";
+            /** Format: int64 */
+            target: number;
+        };
+        LocalOrder: {
+            /** Format: int64 */
+            port: number;
+            private: boolean;
+            service: string;
+            /** Format: int64 */
+            target: number;
         };
         LogoEdit: {
             image: string;
@@ -1254,6 +1356,15 @@ export interface components {
             ready: boolean;
             role: string;
         };
+        OpenPort: {
+            docker: boolean;
+            /** Format: int64 */
+            port: number;
+            program: string;
+            /** @enum {string} */
+            protocol: "tcp" | "udp";
+            ssh: boolean;
+        };
         OpenSession: {
             agent: string;
             /** Format: date-time */
@@ -1317,6 +1428,12 @@ export interface components {
             published: number;
             /** Format: int64 */
             target: number;
+        };
+        PortRef: {
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            protocol: "tcp" | "udp";
         };
         ProxyAccess: {
             needCode: boolean;
@@ -1527,6 +1644,7 @@ export interface components {
             configs: components["schemas"]["Sealed"][];
             containers: components["schemas"]["Container"][];
             links: components["schemas"]["Link"][];
+            locals: components["schemas"]["Local"][];
             missed: components["schemas"]["Link"][];
             networks: components["schemas"]["Network"][];
             nodes: components["schemas"]["Node"][];
@@ -2284,6 +2402,66 @@ export interface operations {
             };
         };
     };
+    "local-open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "local-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                port: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -2570,6 +2748,71 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    firewall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Firewall"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "firewall-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+                action: "on" | "off" | "set" | "keep";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirewallOrder"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

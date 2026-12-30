@@ -136,6 +136,8 @@ export function Dialog({
   }, [])
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    // Une fenêtre ouverte depuis un formulaire ne l'envoie pas avec elle.
+    e.stopPropagation()
     onSubmit()
   }
   return (

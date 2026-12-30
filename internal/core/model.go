@@ -350,6 +350,7 @@ type Cluster struct {
 	Missed       []Link       `json:"missed"`
 	Directory    []LinkSource `json:"directory"`
 	Absent       []Absent     `json:"absent"`
+	Locals       []Local      `json:"locals"`
 }
 
 // Compose décrit les projets Docker Compose d'un serveur.
@@ -373,6 +374,7 @@ type NodeReport struct {
 	Containers []Container      `json:"containers"`
 	Compose    Compose          `json:"compose"`
 	Routes     []Route          `json:"routes"`
+	Locals     []Local          `json:"locals"`
 }
 
 // Container est un conteneur lancé à la main, sans Swarm ni Compose.
