@@ -3,6 +3,7 @@ package state
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/LeoMa33/nexora/internal/core"
@@ -94,4 +95,64 @@ func withLocals(services []core.Service, locals []core.Local) []core.Service {
 		}
 	}
 	return services
+}
+
+// withCuts note les services de Docker privés d'Internet.
+func withCuts(services []core.Service, cuts []core.Cut) []core.Service {
+	for _, c := range cuts {
+		for i, s := range services {
+			own := s.Name == c.Name || s.Trial != nil && s.Name == c.Name+core.TrialSuffix
+			if own && s.Orchestrator != core.KindKubernetes && (s.Orchestrator == core.KindCompose) == c.Compose {
+				services[i].Internet = core.Internet{Cut: true, Allow: c.Allow, Problem: c.Problem}
+			}
+		}
+	}
+	return services
+}
+
+// SetInternet coupe ou rend Internet à un service. Un service Swarm peut
+// tourner sur n'importe quel serveur : chacun reçoit la règle.
+func (s *Store) SetInternet(ctx context.Context, o core.InternetOrder) error {
+	i := slices.IndexFunc(s.View().Services, func(x core.Service) bool { return x.ID == o.Service })
+	if i < 0 {
+		return core.ErrNotFound
+	}
+	x := s.View().Services[i]
+	if x.Stack == "nexora" {
+		return core.Refusal("Ce service fait marcher Nexora.")
+	}
+	o.Name, o.Compose = x.Name, x.Orchestrator == core.KindCompose
+	if x.Trial != nil {
+		return core.Refusal("Cette version à l'essai suit le réglage du service qu'elle remplacera.")
+	}
+	defer s.refreshSoon()
+	if x.Orchestrator != core.KindSwarm {
+		p, err := s.owner(o.Service)
+		if err != nil {
+			return err
+		}
+		return p.SetInternet(ctx, o)
+	}
+	s.mu.Lock()
+	peers := slices.Collect(maps.Values(s.peers))
+	silent := len(s.view.Nodes) - len(s.view.Agents)
+	s.mu.Unlock()
+	if silent > 0 && o.Cut {
+		return core.Refusal("L'agent d'un de vos serveurs ne répond pas : la règle n'y serait pas posée.")
+	}
+	for _, p := range peers {
+		if err := p.SetInternet(ctx, o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) SetCallers(ctx context.Context, o core.CallersOrder) error {
+	p, err := s.owner(o.Service)
+	if err != nil {
+		return err
+	}
+	defer s.refreshSoon()
+	return p.SetCallers(ctx, o)
 }

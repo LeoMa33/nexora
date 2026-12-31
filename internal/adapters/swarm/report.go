@@ -52,6 +52,7 @@ func (r *Reader) Report(ctx context.Context) (core.NodeReport, error) {
 		return core.NodeReport{}, err
 	}
 
+	out.Cuts = r.Cuts()
 	out.Locals = r.locals(ctx, out.NodeID, list.Items)
 	out.Routes = r.routes(ctx, out.NodeID, info.Info.Swarm.NodeAddr, list.Items)
 

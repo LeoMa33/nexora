@@ -159,6 +159,56 @@ components:
       required:
         - volumes
       type: object
+    Caller:
+      additionalProperties: false
+      properties:
+        ports:
+          items:
+            format: int64
+            maximum: 65535
+            minimum: 1
+            type: integer
+          maxItems: 30
+          type: array
+        service:
+          maxLength: 320
+          type: string
+      required:
+        - service
+        - ports
+      type: object
+    Callers:
+      additionalProperties: false
+      properties:
+        list:
+          items:
+            $ref: "#/components/schemas/Caller"
+          maxItems: 100
+          type: array
+        only:
+          type: boolean
+        problem:
+          type: string
+      required:
+        - only
+        - list
+        - problem
+      type: object
+    CallersWish:
+      additionalProperties: false
+      properties:
+        list:
+          items:
+            $ref: "#/components/schemas/Caller"
+          maxItems: 100
+          type: array
+        only:
+          description: Vrai pour ne laisser passer que les appelants de list
+          type: boolean
+      required:
+        - only
+        - list
+      type: object
     Ceremony:
       additionalProperties: false
       properties:
@@ -1710,6 +1760,37 @@ components:
         - notes
         - relaunch
       type: object
+    Internet:
+      additionalProperties: false
+      properties:
+        allow:
+          items:
+            $ref: "#/components/schemas/Outlet"
+          type: array
+        cut:
+          type: boolean
+        problem:
+          type: string
+      required:
+        - cut
+        - allow
+        - problem
+      type: object
+    InternetWish:
+      additionalProperties: false
+      properties:
+        allow:
+          items:
+            $ref: "#/components/schemas/Outlet"
+          maxItems: 50
+          type: array
+        cut:
+          description: Vrai pour ne laisser passer que les adresses de allow
+          type: boolean
+      required:
+        - cut
+        - allow
+      type: object
     JournalEntry:
       additionalProperties: false
       properties:
@@ -2375,6 +2456,8 @@ components:
         to:
           type: string
         via:
+          type: string
+        why:
           type: string
       required:
         - from
@@ -3379,6 +3462,22 @@ components:
         - volume
         - problem
       type: object
+    Outlet:
+      additionalProperties: false
+      properties:
+        host:
+          maxLength: 253
+          minLength: 1
+          type: string
+        port:
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+      required:
+        - host
+        - port
+      type: object
     Passage:
       additionalProperties: false
       properties:
@@ -4233,6 +4332,12 @@ components:
       properties:
         alone:
           type: string
+        callers:
+          $ref: "#/components/schemas/Callers"
+        calls:
+          items:
+            $ref: "#/components/schemas/Outlet"
+          type: array
         closed:
           type: string
         configs:
@@ -4266,6 +4371,8 @@ components:
           type: string
         image:
           type: string
+        internet:
+          $ref: "#/components/schemas/Internet"
         issue:
           type: string
         limits:
@@ -4372,6 +4479,8 @@ components:
         - exposes
         - lost
         - alone
+        - internet
+        - calls
         - createdAt
         - updatedAt
       type: object
@@ -7979,6 +8088,32 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Modifier un service
+  /api/services/{id}/callers:
+    post:
+      operationId: service-callers
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallersWish"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Choisir qui peut appeler un service Kubernetes
   /api/services/{id}/definition:
     get:
       operationId: service-definition
@@ -8108,6 +8243,32 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Mesures des 15 dernières minutes
+  /api/services/{id}/internet:
+    post:
+      operationId: service-internet
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternetWish"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Régler l'accès d'un service à Internet
   /api/services/{id}/preview:
     post:
       operationId: service-preview

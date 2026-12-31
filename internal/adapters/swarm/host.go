@@ -3,6 +3,7 @@ package swarm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/LeoMa33/nexora/internal/core"
@@ -48,6 +49,9 @@ func (r *Reader) turnFirewall(ctx context.Context, a core.FirewallAction, o core
 		}
 		return nil
 	case core.FirewallOff:
+		if n := len(r.Cuts()); n > 0 {
+			return core.Refusal(fmt.Sprintf("Le pare-feu coupe l'accès à Internet de %d service(s). Rendez-leur cet accès avant de le désactiver.", n))
+		}
 		return hostprog.Stop(ctx, r.docker)
 	case core.FirewallSet, core.FirewallKeep:
 		image, _, err := hostprog.Running(ctx, r.docker)

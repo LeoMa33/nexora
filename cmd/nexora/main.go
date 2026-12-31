@@ -228,6 +228,7 @@ func runAgent(ctx context.Context) error {
 	go reader.Keep(ctx)
 	go reader.Plan(ctx)
 	reader.Mend(ctx)
+	go reader.Guard(ctx)
 	defer all.Settle()
 	srv := &http.Server{Addr: env("NEXORA_LISTEN", ":7601"), Handler: a.Handler(), TLSConfig: conf, ReadHeaderTimeout: 5 * time.Second}
 	slog.Info("agent prêt", "adresse", srv.Addr, "version", version)

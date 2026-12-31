@@ -25,8 +25,9 @@ type LinkSource struct {
 var hostKey = regexp.MustCompile(`(?i)(host|hostname|url|uri|addr|address|server|servers|endpoint|dsn|broker|brokers|upstream|backend|link|connection_?string|redis)$`)
 
 type hostPort struct {
-	host string
-	port int
+	host   string
+	port   int
+	scheme string
 }
 
 // InferLinks déduit les liens entre services à partir des adresses écrites
@@ -149,9 +150,9 @@ func hostsIn(key, value string) []hostPort {
 	var out []hostPort
 	named := hostKey.MatchString(key)
 	for _, part := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' }) {
-		rest, isURL := part, false
+		rest, isURL, scheme := part, false, ""
 		if i := strings.Index(part, "://"); i >= 0 {
-			rest, isURL = part[i+3:], true
+			rest, isURL, scheme = part[i+3:], true, strings.ToLower(part[:i])
 		} else if i := strings.LastIndex(part, "="); i >= 0 {
 			// Chaîne de connexion : Host=base;Port=5432
 			if !hostKey.MatchString(part[:i]) {
@@ -175,7 +176,7 @@ func hostsIn(key, value string) []hostPort {
 			continue
 		}
 		if host != "" && (isURL || hasPort || named) {
-			out = append(out, hostPort{host, port})
+			out = append(out, hostPort{host, port, scheme})
 		}
 	}
 	return out

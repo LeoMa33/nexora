@@ -91,6 +91,9 @@ func (r *Reader) blueprint(ctx context.Context, spec swarm.ServiceSpec, bases ma
 		b.Replicas = max(1, n)
 		note("Il est arrêté dans Swarm. La copie prévoit " + strconv.Itoa(b.Replicas) + " réplique.")
 	}
+	if slices.ContainsFunc(r.Cuts(), func(x core.Cut) bool { return !x.Compose && x.Name == spec.Name }) {
+		note("Son accès à Internet est limité dans Swarm. La copie n'a pas cette limite : réglez-la sur sa fiche si vous la voulez aussi.")
+	}
 	t, c := spec.TaskTemplate, spec.TaskTemplate.ContainerSpec
 	if c == nil {
 		refuse("il ne lance pas de conteneur.")

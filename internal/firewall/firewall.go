@@ -55,8 +55,12 @@ func newKeeper() *keeper {
 // change relit les réglages, les modifie et les écrit, un programme à la fois :
 // la surveillance et les commandes tournent séparément.
 func (k *keeper) change(edit func(*settings) (bool, error)) (settings, error) {
-	var s settings
-	lock, err := os.OpenFile(filepath.Join(k.dir, ".verrou"), os.O_CREATE|os.O_RDWR, 0o600)
+	return change(k.dir, "pare-feu.json", edit)
+}
+
+func change[T any](dir, file string, edit func(*T) (bool, error)) (T, error) {
+	var s T
+	lock, err := os.OpenFile(filepath.Join(dir, ".verrou"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return s, err
 	}
@@ -64,7 +68,7 @@ func (k *keeper) change(edit func(*settings) (bool, error)) (settings, error) {
 	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX); err != nil {
 		return s, err
 	}
-	name := filepath.Join(k.dir, "pare-feu.json")
+	name := filepath.Join(dir, file)
 	data, err := os.ReadFile(name)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return s, err
@@ -165,11 +169,11 @@ func (k *keeper) tick() error {
 
 // Run garde les règles en place, y compris après un redémarrage du serveur.
 func Run(ctx context.Context) error {
-	k, last := newKeeper(), ""
+	k, w, last := newKeeper(), newWarden(), ""
 	slog.Info("pare-feu en place", "interfaces", k.uplinks())
 	for {
 		problem := ""
-		if err := k.tick(); err != nil {
+		if err := errors.Join(k.tick(), w.tick(ctx)); err != nil {
 			problem = err.Error()
 		}
 		if problem != last && problem != "" {
@@ -188,13 +192,27 @@ func Run(ctx context.Context) error {
 type Answer struct {
 	Refused  string        `json:"refused,omitempty"`
 	Firewall core.Firewall `json:"firewall"`
+	Exits    Exits         `json:"exits"`
+	// Found donne les adresses des noms demandés.
+	Found map[string][]string `json:"found,omitempty"`
 }
 
 // Serve exécute une commande et écrit sa réponse.
 func Serve(command string, in io.Reader, out io.Writer) error {
 	k := newKeeper()
 	var a Answer
-	err := k.serve(command, in, &a.Firewall)
+	var err error
+	switch command {
+	case "exits":
+		a.Exits, err = newWarden().serve(in)
+	case "resolve":
+		var hosts []string
+		if err = json.NewDecoder(in).Decode(&hosts); err == nil {
+			a.Found = lookup(context.Background(), hosts)
+		}
+	default:
+		err = k.serve(command, in, &a.Firewall)
+	}
 	var refusal core.Refusal
 	if errors.As(err, &refusal) {
 		a.Refused, err = refusal.Error(), nil
@@ -231,7 +249,7 @@ func (k *keeper) serve(command string, in io.Reader, out *core.Firewall) error {
 		return k.keep()
 	case "clear":
 		// Les réglages restent, pour les retrouver à la prochaine activation.
-		return k.load(nil, nil)
+		return errors.Join(k.load(nil, nil), loadExits(nil, nil))
 	}
 	return errors.New("commande inconnue : " + command)
 }

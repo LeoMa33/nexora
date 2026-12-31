@@ -24,7 +24,30 @@ type Fleet struct {
 	tell  func()
 }
 
-func New(s *swarm.Reader, k *kube.Reader) *Fleet { return &Fleet{Reader: s, kube: k, tell: func() {}} }
+func New(s *swarm.Reader, k *kube.Reader) *Fleet {
+	k.Lookup(s.Resolve)
+	return &Fleet{Reader: s, kube: k, tell: func() {}}
+}
+
+// SetInternet : dans Kubernetes, un nom à suivre demande le programme hôte.
+func (f *Fleet) SetInternet(ctx context.Context, o core.InternetOrder) error {
+	if !f.kube.Has(o.Service) {
+		return f.Reader.SetInternet(ctx, o)
+	}
+	if o.Cut && len(o.Allow) > 0 {
+		if err := f.Reader.NeedResolve(ctx); err != nil {
+			return err
+		}
+	}
+	return f.kube.SetInternet(ctx, o)
+}
+
+func (f *Fleet) SetCallers(ctx context.Context, o core.CallersOrder) error {
+	if f.kube.Has(o.Service) {
+		return f.kube.SetCallers(ctx, o)
+	}
+	return f.Reader.SetCallers(ctx, o)
+}
 
 func (f *Fleet) Report(ctx context.Context) (core.NodeReport, error) {
 	r, err := f.Reader.Report(ctx)

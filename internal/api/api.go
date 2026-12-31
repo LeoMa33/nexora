@@ -106,6 +106,7 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	s.backupRoutes(api)
 	s.clusterRoutes(api)
 	s.accessRoutes(api)
+	s.guardRoutes(api)
 	s.alertRoutes(api)
 	s.logoRoutes(api)
 	s.manageRoutes(api)

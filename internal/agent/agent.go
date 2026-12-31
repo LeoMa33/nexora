@@ -72,6 +72,7 @@ type Cluster interface {
 	core.ShellKeeper
 	core.EngineKeeper
 	core.Observer
+	core.NetGuard
 }
 
 type Agent struct {
@@ -120,6 +121,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/firewall", a.firewall)
 	mux.HandleFunc("POST /v1/firewall/{action}", a.turnFirewall)
 	mux.HandleFunc("POST /v1/locals", a.openLocal)
+	mux.HandleFunc("PUT /v1/internet", a.internet)
+	mux.HandleFunc("PUT /v1/callers", a.callers)
 	mux.HandleFunc("DELETE /v1/locals/{port}", a.closeLocal)
 	mux.HandleFunc("GET /v1/services/{id}/draft", a.draft)
 	mux.HandleFunc("POST /v1/services/{id}/draft", a.update)
@@ -491,6 +494,22 @@ func (a *Agent) traffic(w http.ResponseWriter, r *http.Request) {
 	})
 	if !started {
 		respond(w, struct{}{}, err)
+	}
+}
+
+func (a *Agent) internet(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.InternetOrder](w, r, smallOrder)
+	if ok {
+		defer cancel()
+		respond(w, struct{}{}, a.reader.SetInternet(ctx, in))
+	}
+}
+
+func (a *Agent) callers(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.CallersOrder](w, r, smallOrder)
+	if ok {
+		defer cancel()
+		respond(w, struct{}{}, a.reader.SetCallers(ctx, in))
 	}
 }
 

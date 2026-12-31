@@ -22,6 +22,7 @@ import { Combo } from '../ui/Combo'
 import { Copy, Dialog, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { DropPassage, type Passage } from './bridge'
+import { ToInternet } from './guard'
 import { Users } from './lists'
 import { RelaunchNote } from './manage'
 
@@ -32,7 +33,7 @@ export function Access() {
   return (
     <Page
       title="Accès"
-      intro="Ce qui est joignable depuis Internet, et ce que vous seul ouvrez depuis votre PC."
+      intro="Ce qui est joignable depuis Internet, ce que vous seul ouvrez depuis votre PC, et ce que vos services appellent dehors."
       aside={
         <button type="button" className="btn main" onClick={() => setOpening(true)}>
           Ouvrir un service sur mon PC
@@ -44,6 +45,7 @@ export function Access() {
       {view.nodes.map((n) => (
         <Doors key={n.id} view={view} node={n} />
       ))}
+      <ToInternet view={view} />
       {opening && <LocalDialog view={view} onClose={() => setOpening(false)} />}
     </Page>
   )

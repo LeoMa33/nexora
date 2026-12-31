@@ -93,7 +93,13 @@ func Stop(ctx context.Context, docker *client.Client) error {
 
 // Run passe une commande au programme.
 func Run(ctx context.Context, docker *client.Client, command string, order any) (core.Firewall, error) {
-	var none core.Firewall
+	a, err := Ask(ctx, docker, command, order)
+	return a.Firewall, err
+}
+
+// Ask rend toute la réponse du programme.
+func Ask(ctx context.Context, docker *client.Client, command string, order any) (firewall.Answer, error) {
+	var none firewall.Answer
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	made, err := docker.ExecCreate(ctx, Name, client.ExecCreateOptions{
@@ -123,5 +129,5 @@ func Run(ctx context.Context, docker *client.Client, command string, order any) 
 	if a.Refused != "" {
 		return none, core.Refusal(a.Refused)
 	}
-	return a.Firewall, nil
+	return a, nil
 }

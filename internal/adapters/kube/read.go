@@ -71,6 +71,8 @@ type result struct {
 	kube  core.Kube
 	loads map[string]load
 	pods  map[string]string // service de chaque pod
+	// nets sont les adresses des pods, hosts celles des serveurs.
+	nets, hosts []string
 }
 
 // raw réunit les objets lus en une fois.
@@ -159,6 +161,7 @@ func assemble(in raw, now time.Time) result {
 	k.Networks = append(k.Networks, core.Network{ID: NetworkID, Name: networkName, Driver: "kubernetes", Scope: "kubernetes"})
 	for _, n := range in.nodes.Items {
 		k.Nodes = append(k.Nodes, mapNode(n))
+		out.place(n)
 	}
 	configs := map[string]map[string]string{}
 	for _, c := range in.configs.Items {
@@ -292,9 +295,11 @@ func assemble(in raw, now time.Time) result {
 			}
 		}
 	}
+	core.FillCalls(k.Services, sources)
 	k.Links, k.Missed = core.InferLinks(sources)
 	k.Links, k.Missed = core.AddRoutes(k.Links, k.Missed, k.Routes, sources, nil)
 	k.Directory = sources
+	fillRules(&out)
 	sortAll(k)
 	return out
 }

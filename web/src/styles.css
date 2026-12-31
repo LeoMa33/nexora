@@ -3032,3 +3032,32 @@ td .under {
     flex-basis: 100%;
   }
 }
+
+/* Qui appelle quoi */
+.callers {
+  max-height: 280px;
+  overflow: auto;
+}
+.caller {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+.caller .check {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.caller .check small {
+  display: block;
+}
+.caller > input {
+  flex: none;
+  width: 150px;
+}
+td .line {
+  display: block;
+  overflow-wrap: anywhere;
+}

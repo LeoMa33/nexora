@@ -1592,6 +1592,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/callers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choisir qui peut appeler un service Kubernetes */
+        post: operations["service-callers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services/{id}/definition": {
         parameters: {
             query?: never;
@@ -1655,6 +1672,23 @@ export interface paths {
         get: operations["service-history"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{id}/internet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Régler l'accès d'un service à Internet */
+        post: operations["service-internet"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2126,6 +2160,20 @@ export interface components {
         };
         BackupStart: {
             volumes: components["schemas"]["Target"][];
+        };
+        Caller: {
+            ports: number[];
+            service: string;
+        };
+        Callers: {
+            list: components["schemas"]["Caller"][];
+            only: boolean;
+            problem: string;
+        };
+        CallersWish: {
+            list: components["schemas"]["Caller"][];
+            /** @description Vrai pour ne laisser passer que les appelants de list */
+            only: boolean;
         };
         Ceremony: {
             id: string;
@@ -2664,6 +2712,16 @@ export interface components {
             relaunch: components["schemas"]["RelaunchPlan"];
             restarts: boolean;
         };
+        Internet: {
+            allow: components["schemas"]["Outlet"][];
+            cut: boolean;
+            problem: string;
+        };
+        InternetWish: {
+            allow: components["schemas"]["Outlet"][];
+            /** @description Vrai pour ne laisser passer que les adresses de allow */
+            cut: boolean;
+        };
         JournalEntry: {
             action: string;
             /** Format: date-time */
@@ -2902,6 +2960,7 @@ export interface components {
             port: number;
             to: string;
             via: string;
+            why?: string;
         };
         LinkUsage: {
             /** Format: double */
@@ -3245,6 +3304,11 @@ export interface components {
             problem: string;
             volume: components["schemas"]["Target"];
         };
+        Outlet: {
+            host: string;
+            /** Format: int64 */
+            port: number;
+        };
         Passage: {
             compose: boolean;
             from: string;
@@ -3541,6 +3605,8 @@ export interface components {
         };
         Service: {
             alone: string;
+            callers?: components["schemas"]["Callers"];
+            calls: components["schemas"]["Outlet"][];
             closed: string;
             configs: components["schemas"]["FileRef"][];
             constraints: string[];
@@ -3554,6 +3620,7 @@ export interface components {
             hardened: boolean;
             id: string;
             image: string;
+            internet: components["schemas"]["Internet"];
             issue: string;
             limits: components["schemas"]["Limits"];
             lost: components["schemas"]["Lost"][];
@@ -7507,6 +7574,39 @@ export interface operations {
             };
         };
     };
+    "service-callers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallersWish"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "service-definition": {
         parameters: {
             query?: never;
@@ -7654,6 +7754,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Point"][];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "service-internet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InternetWish"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

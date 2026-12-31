@@ -301,6 +301,16 @@ func (c *Client) TurnFirewall(ctx context.Context, a core.FirewallAction, o core
 	return err
 }
 
+func (c *Client) SetInternet(ctx context.Context, o core.InternetOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPut, "/v1/internet", o)
+	return err
+}
+
+func (c *Client) SetCallers(ctx context.Context, o core.CallersOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPut, "/v1/callers", o)
+	return err
+}
+
 func (c *Client) Swarm(ctx context.Context) (core.Swarm, error) {
 	return fetch[core.Swarm](ctx, c, "/v1/swarm")
 }

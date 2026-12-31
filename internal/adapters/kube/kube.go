@@ -40,6 +40,7 @@ const (
 type Reader struct {
 	dir     string // dossier partagé avec le passage vers le réseau du serveur
 	changed func()
+	lookup  func(context.Context, []string) (map[string][]string, error)
 
 	mu    sync.Mutex
 	link  *session
@@ -61,6 +62,8 @@ type session struct {
 	conf    *rest.Config
 	dyn     dynamic.Interface
 	disco   discovery.DiscoveryInterface
+
+	guard guard
 
 	npmMu sync.Mutex
 	npm   map[types.UID]seenRoutes // redirections lues dans chaque pod de NPM
@@ -159,6 +162,7 @@ func (r *Reader) LinkKube(ctx context.Context, a core.KubeAccess) error {
 		stop()
 		return core.Refusal(explain(err))
 	}
+	r.enforce(ctx, s, &first)
 	first.kube.Near = r.near(ctx, s)
 	r.mu.Lock()
 	if r.link != nil {
@@ -209,6 +213,7 @@ func (r *Reader) follow(ctx context.Context, s *session) {
 		call, cancel := context.WithTimeout(ctx, callLimit)
 		next, err := s.read(call)
 		if err == nil {
+			r.enforce(call, s, &next)
 			next.kube.Near = r.near(call, s)
 		}
 		cancel()

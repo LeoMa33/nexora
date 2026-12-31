@@ -34,6 +34,8 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   previous: '',
   lost: [],
   exposes: [],
+  internet: { cut: false, allow: [], problem: '' },
+  calls: [],
   relaunch: { mode: 'brief', reason: '', optional: false },
   createdAt: '',
   updatedAt: '',

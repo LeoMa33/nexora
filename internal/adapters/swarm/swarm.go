@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	labelStack   = "com.docker.stack.namespace"
-	labelService = "com.docker.swarm.service.id"
-	maxTasks     = 12
+	labelStack       = "com.docker.stack.namespace"
+	labelService     = "com.docker.swarm.service.id"
+	labelServiceName = "com.docker.swarm.service.name"
+	maxTasks         = 12
 )
 
 var capabilities = []core.Capability{
@@ -45,6 +46,7 @@ type Reader struct {
 	secrets secretWork
 	memory  *memory
 	vault   vaultWork
+	exits   exits
 }
 
 func New() (*Reader, error) {
@@ -177,6 +179,7 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 		}
 	}
 	out.Links, out.Missed = core.InferLinks(sources)
+	core.FillCalls(out.Services, sources)
 	out.Directory = sources
 	out.Calls = core.AddressCalls(sources)
 

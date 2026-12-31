@@ -109,6 +109,7 @@ type Peer interface {
 	core.ShellKeeper
 	core.EngineKeeper
 	core.Observer
+	core.NetGuard
 	Close()
 }
 
@@ -909,6 +910,11 @@ func (s *Store) collectCluster(ctx context.Context) {
 		s.relays = slices.DeleteFunc(s.relays, func(l core.Local) bool { return !isRelay(l) })
 		v.Locals = slices.DeleteFunc(v.Locals, isRelay)
 		v.Services = withLocals(v.Services, v.Locals)
+		for _, p := range s.peers {
+			if p.report != nil {
+				v.Services = withCuts(v.Services, p.report.Cuts)
+			}
+		}
 		if composed {
 			v.Orchestrators = append(v.Orchestrators, core.Orchestrator{
 				Kind: core.KindCompose, Name: "Docker Compose", Version: cluster.Orchestrator.Version,
@@ -934,6 +940,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 		s.routes = routes
 		v.Links, v.Missed = core.AddRoutes(v.Links, v.Missed, routes, s.directory, v.Services)
 		v.Links = measured(v.Links, s.book.Links(), v.Services)
+		v.Links, v.Missed = core.Filter(v.Links, v.Missed, v.Services, v.Doors)
 		core.SortLinks(v.Links)
 		core.SortLinks(v.Missed)
 		for i, x := range v.Services {
@@ -946,6 +953,7 @@ func (s *Store) collectCluster(ctx context.Context) {
 			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
 		})
 		slices.Sort(v.Agents)
+		core.FillInternet(v.Services, v.Links, v.Sites)
 		v.Tasks = []core.Service{}
 		v.Services = slices.DeleteFunc(v.Services, func(x core.Service) bool {
 			if x.Task != nil {

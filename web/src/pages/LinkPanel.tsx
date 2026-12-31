@@ -23,6 +23,7 @@ import { VISITORS } from '../map/layout'
 import { Icon } from '../ui/Icon'
 import { ServiceLogo } from '../ui/parts'
 import { DropPassage } from './bridge'
+import { LetIn } from './guard'
 import { CutDialog, type Pair } from './manage'
 import { DropDomain, daysLeft, npmFor, PublishDialog, useNPM } from './publish'
 import { FluxFacts } from './traffic'
@@ -118,12 +119,15 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
         <div className="failure soft">
           <b>Appel impossible</b>
           <p>
-            {cross
-              ? 'Ce nom ou ce port n’existe pas dans le cluster Kubernetes.'
-              : shared.length > 0
-                ? 'Le nom utilisé n’existe pas sur leur réseau commun.'
-                : 'Les deux services n’ont aucun réseau commun.'}
+            {missed.why === 'filtre'
+              ? `Vous avez limité les appels que ${to.shortName} accepte.`
+              : cross
+                ? 'Ce nom ou ce port n’existe pas dans le cluster Kubernetes.'
+                : shared.length > 0
+                  ? 'Le nom utilisé n’existe pas sur leur réseau commun.'
+                  : 'Les deux services n’ont aucun réseau commun.'}
           </p>
+          {missed.why === 'filtre' && <LetIn view={view} from={from} to={to} port={missed.port} />}
           {!locked && !cross && (
             <button
               type="button"

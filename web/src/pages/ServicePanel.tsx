@@ -32,6 +32,7 @@ import { DefinitionDialog } from './definition'
 import { Ports, Review, Running, Variables, VersionPicker, Volumes } from './Editor'
 import { Health, Rights } from './fine'
 import { ServiceFlaws } from './flaws'
+import { GuardPart, guardSummary, LetIn } from './guard'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
@@ -80,6 +81,7 @@ type Part =
   | 'sante'
   | 'droits'
   | 'passe'
+  | 'appels'
 
 /** L'objet Kubernetes qui décrit un service, tel que la page Objets le désigne. */
 const objectOf = (s: Service) => {
@@ -321,12 +323,15 @@ export function ServicePanel({
                   <>NPM redirige {l.entries.map(entryLabel).join(', ')} vers</>
                 )}{' '}
                 {to.name}, mais{' '}
-                {kube || isKube(to)
-                  ? 'ce nom ou ce port n’existe pas dans le cluster.'
-                  : shares(to)
-                    ? 'ce nom n’existe pas sur leur réseau commun.'
-                    : 'les deux services n’ont aucun réseau commun.'}
+                {l.why === 'filtre'
+                  ? 'vous avez limité les appels que ce service accepte.'
+                  : kube || isKube(to)
+                    ? 'ce nom ou ce port n’existe pas dans le cluster.'
+                    : shares(to)
+                      ? 'ce nom n’existe pas sur leur réseau commun.'
+                      : 'les deux services n’ont aucun réseau commun.'}
               </p>
+              {l.why === 'filtre' && <LetIn view={view} from={s} to={to} port={l.port} />}
               {!kube && !isKube(to) && (
                 <button
                   type="button"
@@ -545,6 +550,7 @@ export function ServicePanel({
             {!kube && <LocalPart view={view} service={s} />}
           </>,
         )}
+        {part('appels', 'Appels permis', guardSummary(s), <GuardPart service={s} view={view} />)}
         {part(
           'env',
           'Variables',

@@ -120,6 +120,7 @@ func (r *Reader) compose(ctx context.Context, node string, manager bool, list []
 	// Les liens entre services Swarm sont déjà dans la vue du cluster.
 	foreign := func(l core.Link) bool { return groups[l.From] == nil && groups[l.To] == nil }
 	links, missed := core.InferLinks(sources)
+	core.FillCalls(out.Services, sources)
 	out.Links, out.Missed = slices.DeleteFunc(links, foreign), slices.DeleteFunc(missed, foreign)
 	return out, nil
 }

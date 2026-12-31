@@ -97,7 +97,13 @@ type Service struct {
 	// Trial est rempli si ce service est la nouvelle version d'un autre, à l'essai.
 	Trial *Trial `json:"trial,omitempty"`
 	// Alone explique pourquoi deux versions ne peuvent pas tourner côte à côte.
-	Alone     string    `json:"alone"`
+	Alone string `json:"alone"`
+	// Internet dit ce que le service peut joindre hors du serveur.
+	Internet Internet `json:"internet"`
+	// Calls liste les adresses d'Internet écrites dans ses variables.
+	Calls []Outlet `json:"calls"`
+	// Callers dit qui peut l'appeler. Kubernetes seul sait le limiter.
+	Callers   *Callers  `json:"callers,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -283,6 +289,8 @@ type Link struct {
 	Entries []string `json:"entries"`
 	// Measured est vrai si la mesure du trafic a vu ce lien servir.
 	Measured bool `json:"measured,omitempty"`
+	// Why vaut « filtre » si une règle de Nexora refuse cet appel.
+	Why string `json:"why,omitempty"`
 }
 
 // Member est un service à relier à un réseau, avec les noms qu'il doit y porter.
@@ -434,6 +442,8 @@ type NodeReport struct {
 	Routes     []Route          `json:"routes"`
 	Locals     []Local          `json:"locals"`
 	Kube       *Kube            `json:"kube,omitempty"`
+	// Cuts liste les services de Docker privés d'Internet sur ce serveur.
+	Cuts []Cut `json:"cuts"`
 }
 
 // Container est un conteneur lancé à la main, sans Swarm ni Compose.
