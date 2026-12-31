@@ -121,3 +121,7 @@ func (r *Reader) SwitchDomain(ctx context.Context, service, token string, id int
 func (r *Reader) DropDomain(ctx context.Context, service, token string, id int) error {
 	return r.tune(ctx, service, token, func(a npm.API) error { return a.Drop(ctx, id) })
 }
+
+func (r *Reader) SplitDomain(ctx context.Context, service string, o core.SplitOrder) error {
+	return r.tune(ctx, service, o.Token, func(a npm.API) error { return a.Split(ctx, o) })
+}

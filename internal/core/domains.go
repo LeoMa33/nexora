@@ -42,6 +42,8 @@ type Domain struct {
 	// Service est rempli si Nexora reconnaît la cible.
 	Service string       `json:"service"`
 	Paths   []DomainPath `json:"paths"`
+	// Aside est rempli si une part des visiteurs va à une nouvelle version.
+	Aside *DomainAside `json:"aside,omitempty"`
 }
 
 // DomainPath est un chemin d'un domaine servi par une autre cible.
@@ -131,6 +133,8 @@ type DomainKeeper interface {
 	SaveDomain(ctx context.Context, service string, o DomainOrder) error
 	SwitchDomain(ctx context.Context, service, token string, id int, on bool) error
 	DropDomain(ctx context.Context, service, token string, id int) error
+	// SplitDomain partage les visiteurs d'un domaine entre deux versions.
+	SplitDomain(ctx context.Context, service string, o SplitOrder) error
 }
 
 // Site est une page à contrôler avant et après un transfert de NPM.

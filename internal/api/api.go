@@ -95,6 +95,8 @@ func (s *Server) register(mux *http.ServeMux) huma.API {
 	api := humago.New(mux, conf)
 	s.accountRoutes(api)
 	s.infraRoutes(api)
+	s.trafficRoutes(api)
+	s.trialRoutes(api)
 	s.secretRoutes(api)
 	s.configRoutes(api)
 	s.keepRoutes(api)

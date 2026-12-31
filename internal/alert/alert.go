@@ -394,6 +394,12 @@ func look(v state.View, m state.Metrics, open map[string]incident, now time.Time
 				}
 				add(key, trouble{kindService, core.Notice{Title: s.Name + " fonctionne mal", Text: cmp.Or(text, "Il redémarre en boucle."), Tone: core.ToneWarn}, s.Name + " fonctionne de nouveau"})
 			}
+			if t := s.Trial; t != nil {
+				seen["trial/"+s.ID] = true
+				if t.Halted != "" {
+					add("trial/"+s.ID, trouble{kindUpdate, core.Notice{Title: "Nouvelle version de " + strings.TrimSuffix(s.Name, core.TrialSuffix) + " arrêtée", Text: "Raison : " + t.Halted + ".", Tone: core.ToneWarn}, ""})
+				}
+			}
 			if s.Undone {
 				add("update/"+s.ID, trouble{kindUpdate, core.Notice{Title: "Mise à jour de " + s.Name + " annulée", Text: s.Issue, Tone: core.ToneWarn}, ""})
 			}

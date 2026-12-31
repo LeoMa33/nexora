@@ -1,4 +1,4 @@
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { type MouseEvent, useState } from 'react'
 import { useLive } from '../api/live'
 import { plural } from '../lib/format'
@@ -14,13 +14,16 @@ import { LinkDialog, NetworkDialog, type Pair } from './manage'
 import { useMenus } from './menus'
 import { npmFor, PublishDialog } from './publish'
 import { ServicePanel } from './ServicePanel'
+import { LastRequests, RequestPanel, TrafficSwitch, useTrafficShown } from './traffic'
 
 const route = getRouteApi('/app/')
 
 export function Infra() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
-  const { service, part, link, stack, alone, network: wanted } = route.useSearch()
+  const traffic = useLive((s) => s.traffic)
+  const live = useTrafficShown()
+  const { service, part, link, request, stack, alone, network: wanted } = route.useSearch()
   const [pair, setPair] = useState<Pair>()
   const [publishing, setPublishing] = useState<{ service?: string; plain?: Pair }>()
   const [editing, setEditing] = useState<{ without?: string }>()
@@ -40,12 +43,24 @@ export function Infra() {
   }))
   const setStack = (name?: string) =>
     navigate({ search: (s) => ({ ...s, stack: name, alone: undefined, network: undefined }) })
-  const open = (id?: string) => navigate({ search: (s) => ({ ...s, service: id, part: undefined, link: undefined }) })
+  const open = (id?: string) =>
+    navigate({ search: (s) => ({ ...s, service: id, part: undefined, link: undefined, request: undefined }) })
   const openNetwork = (name?: string) =>
     navigate({
-      search: (s) => ({ ...s, service: undefined, link: undefined, stack: undefined, alone: undefined, network: name }),
+      search: (s) => ({
+        ...s,
+        service: undefined,
+        link: undefined,
+        request: undefined,
+        stack: undefined,
+        alone: undefined,
+        network: name,
+      }),
     })
-  const openLink = (id?: string) => navigate({ search: (s) => ({ ...s, service: undefined, link: id }) })
+  const openLink = (id?: string) =>
+    navigate({ search: (s) => ({ ...s, service: undefined, request: undefined, link: id }) })
+  const openRequest = (id?: string) =>
+    navigate({ search: (s) => ({ ...s, service: undefined, link: undefined, request: id }) })
   // Un trait vers l'extérieur ou vers NPM sert à publier : la fenêtre du domaine s'ouvre.
   const connect = ({ from, to }: Pair) => {
     const ends = [from, to].filter((x) => x !== undefined)
@@ -136,6 +151,7 @@ export function Infra() {
               Modifier le réseau
             </button>
           )}
+          <TrafficSwitch view={view} live={traffic} />
         </div>
         {(bad.length > 0 || outside > 0 || lost.length > 0) && (
           <div className="bar second">
@@ -173,16 +189,28 @@ export function Infra() {
             onOutside={() => openLink(VISITORS)}
             onLink={connect}
             onMenu={menu}
+            live={live}
+            onRequest={openRequest}
           />
         )}
+        {live && <LastRequests view={view} live={live} onPick={openRequest} />}
       </div>
+      {request && (
+        <RequestPanel key={request} view={view} id={request} onClose={() => openRequest()} onOpen={open}>
+          {() => (
+            <Link to="/requetes" search={{ id: request }} className="btn">
+              Voir toutes les requêtes
+            </Link>
+          )}
+        </RequestPanel>
+      )}
       {link === VISITORS && (
         <OutsidePanel view={view} onClose={() => openLink()} onLink={openLink} onPublish={() => setPublishing({})} />
       )}
       {link && link !== VISITORS && (
         <LinkPanel key={link} id={link} view={view} onClose={() => openLink()} onOpen={open} onRepair={setPair} />
       )}
-      {!link && !current && network && (
+      {!link && !request && !current && network && (
         <NetworkPanel
           view={view}
           network={network}
@@ -192,7 +220,7 @@ export function Infra() {
           onEdit={(without) => setEditing({ without })}
         />
       )}
-      {!link && current && (
+      {!link && !request && current && (
         <ServicePanel
           key={current.id}
           wanted={part}

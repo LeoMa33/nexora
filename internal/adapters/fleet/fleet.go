@@ -178,6 +178,25 @@ func (f *Fleet) DropDomain(ctx context.Context, id, token string, domain int) er
 	return f.keeper(id).DropDomain(ctx, id, token, domain)
 }
 
+func (f *Fleet) SplitDomain(ctx context.Context, id string, o core.SplitOrder) error {
+	return f.keeper(id).SplitDomain(ctx, id, o)
+}
+
+func (f *Fleet) trier(id string) core.Trier {
+	if f.kube.Has(id) {
+		return f.kube
+	}
+	return f.Reader
+}
+
+func (f *Fleet) StartTrial(ctx context.Context, id string, o core.TrialOrder) (core.Created, error) {
+	return f.trier(id).StartTrial(ctx, id, o)
+}
+
+func (f *Fleet) NoteTrial(ctx context.Context, id string, t core.Trial) error {
+	return f.trier(id).NoteTrial(ctx, id, t)
+}
+
 func (f *Fleet) keeper(id string) core.DomainKeeper {
 	if f.kube.Has(id) {
 		return f.kube

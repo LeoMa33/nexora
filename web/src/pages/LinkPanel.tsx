@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import type { Service, View } from '../api/client'
+import { useLive } from '../api/live'
 import {
   bridged,
   entryLabel,
@@ -17,12 +18,14 @@ import {
   sitesOf,
   spaceOf,
 } from '../lib/infra'
+import { fluxOf } from '../lib/traffic'
 import { VISITORS } from '../map/layout'
 import { Icon } from '../ui/Icon'
 import { ServiceLogo } from '../ui/parts'
 import { DropPassage } from './bridge'
 import { CutDialog, type Pair } from './manage'
 import { DropDomain, daysLeft, npmFor, PublishDialog, useNPM } from './publish'
+import { FluxFacts } from './traffic'
 
 const linkId = (l: { from: string; to: string }) => `${l.from}>${l.to}`
 
@@ -66,6 +69,11 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
   const [publishing, setPublishing] = useState(false)
   const [cutting, setCutting] = useState(false)
   const [a, b] = id.split('>')
+  const flux = fluxOf(
+    useLive((s) => s.traffic),
+    a ?? '',
+    b ?? '',
+  )
   const from = view.services.find((s) => s.id === a)
   const to = view.services.find((s) => s.id === b)
   const npm = from && isNPM(from) ? from : undefined
@@ -134,6 +142,8 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
             <dd>
               {call.via ? (
                 <span className="mono">{call.via}</span>
+              ) : call.measured && call.entries.length === 0 ? (
+                'le trafic mesuré'
               ) : npm ? (
                 'la configuration de NPM'
               ) : (
@@ -188,6 +198,17 @@ export function LinkPanel({ view, id, onClose, onOpen, onRepair }: Props) {
           </>
         )}
       </dl>
+      {flux && (
+        <section>
+          <h3>Trafic</h3>
+          <FluxFacts flux={flux} />
+          {flux.requests > 0 && (
+            <Link to="/requetes" search={{ service: to.id }} className="btn small">
+              Voir les requêtes
+            </Link>
+          )}
+        </section>
+      )}
       {passage && passage.state !== 'ok' && <p className="failure">{passage.problem || 'Le relais démarre.'}</p>}
       {passage && !call && (
         <p className="mute">

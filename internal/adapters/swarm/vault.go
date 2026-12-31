@@ -100,6 +100,7 @@ func (r *Reader) Settle() {
 // sauvegarde orphelin et les services qu'il gardait figés.
 func (r *Reader) Mend(ctx context.Context) {
 	r.renewHost(ctx)
+	r.renewSensor(ctx)
 	r.renewLocals(ctx)
 	r.mendSweep(ctx)
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", labelRole+"="+roleVault)})

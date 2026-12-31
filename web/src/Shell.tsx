@@ -16,6 +16,7 @@ import { Works } from './ui/Works'
 const NAV = [
   [
     ['/', 'infra', 'Infrastructure'],
+    ['/requetes', 'requests', 'Requêtes'],
     ['/logs', 'logs', 'Logs'],
     ['/historique', 'history', 'Historique'],
   ],

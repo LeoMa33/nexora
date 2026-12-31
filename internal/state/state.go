@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/LeoMa33/nexora/internal/core"
+	"github.com/LeoMa33/nexora/internal/traffic"
 )
 
 const (
@@ -91,6 +92,7 @@ type Peer interface {
 	core.Writer
 	core.Importer
 	core.DomainKeeper
+	core.Trier
 	core.VaultKeeper
 	core.LocalKeeper
 	core.Bridger
@@ -106,6 +108,7 @@ type Peer interface {
 	core.Messenger
 	core.ShellKeeper
 	core.EngineKeeper
+	core.Observer
 	Close()
 }
 
@@ -136,9 +139,14 @@ type Store struct {
 	relays    []core.Local      // ouverts à Kubernetes
 	routes    []core.Route      // redirections lues dans les NPM
 	npm       map[string]string // accès temporaire à chaque NPM, jamais écrit sur disque
+	book      *traffic.Book
+	trials    sync.Mutex           // un changement de part à la fois
+	noted     map[string]time.Time // dernier changement de chaque essai
+	stuck     map[string]string    // ce qui bloque un essai, par service
+	observe   chan struct{}        // la mesure vient de démarrer ou de s'arrêter
 }
 
-// Event est envoyé aux écrans ouverts. Name vaut « view » ou « metrics ».
+// Event est envoyé aux écrans ouverts. Name vaut « view », « metrics » ou « traffic ».
 type Event struct {
 	Name string
 	Data []byte
@@ -148,6 +156,7 @@ func New(lookup func(context.Context) ([]string, error), dial func(string) Peer)
 	s := &Store{
 		lookup: lookup, dial: dial, peers: map[string]*peer{}, points: map[string][]Point{},
 		subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1), again: make(chan struct{}, 1), npm: map[string]string{},
+		book: traffic.New(), stuck: map[string]string{}, noted: map[string]time.Time{}, observe: make(chan struct{}, 1),
 	}
 	s.view = View{
 		Problem:       "Connexion à l'agent en cours.",
@@ -295,6 +304,9 @@ func (s *Store) DeleteNetwork(ctx context.Context, id string) error {
 func (s *Store) RunService(ctx context.Context, id string, o core.ServiceOrder) error {
 	p, err := s.owner(id)
 	if err != nil {
+		return err
+	}
+	if done, err := s.guardTrial(ctx, id, o); done || err != nil {
 		return err
 	}
 	defer s.refreshSoon()
@@ -639,6 +651,8 @@ func (s *Store) Subscribe() (<-chan Event, func()) {
 	metrics, _ := json.Marshal(s.metrics)
 	ch <- Event{"view", view}
 	ch <- Event{"metrics", metrics}
+	live, _ := json.Marshal(s.book.Live(time.Now()))
+	ch <- Event{"traffic", live}
 	s.subs[ch] = struct{}{}
 	return ch, func() {
 		s.mu.Lock()
@@ -683,6 +697,7 @@ func (s *Store) Run(ctx context.Context) {
 	defer cluster.Stop()
 	defer report.Stop()
 	defer find.Stop()
+	go s.watchTrials(ctx)
 	s.findPeers(ctx)
 	s.collectReports(ctx)
 	s.collectCluster(ctx)
@@ -742,6 +757,7 @@ func (s *Store) findPeers(ctx context.Context) {
 		p := &peer{Peer: s.dial(addr), addr: addr, cancel: stop}
 		s.peers[addr] = p
 		go s.follow(pctx, p)
+		go s.watchTraffic(pctx, p)
 	}
 }
 
@@ -908,10 +924,21 @@ func (s *Store) collectCluster(ctx context.Context) {
 		v.Missed = slices.DeleteFunc(append([]core.Link{}, v.Missed...), func(m core.Link) bool {
 			return slices.ContainsFunc(v.Links, func(l core.Link) bool { return l.From == m.From && l.Via == m.Via })
 		})
+		for i, x := range v.Services {
+			if x.Trial != nil {
+				t := *x.Trial
+				t.Problem = s.stuck[x.ID]
+				v.Services[i].Trial = &t
+			}
+		}
 		s.routes = routes
 		v.Links, v.Missed = core.AddRoutes(v.Links, v.Missed, routes, s.directory, v.Services)
+		v.Links = measured(v.Links, s.book.Links(), v.Services)
 		core.SortLinks(v.Links)
 		core.SortLinks(v.Missed)
+		for i, x := range v.Services {
+			v.Services[i].Alone = alone(v, x)
+		}
 		slices.SortFunc(v.Volumes, func(a, b core.Volume) int {
 			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.NodeID, b.NodeID))
 		})

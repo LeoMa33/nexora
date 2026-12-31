@@ -23,6 +23,7 @@ import {
 } from '../lib/infra'
 import { movingOf } from '../lib/moves'
 import { keyOf, useIgnored } from '../lib/security'
+import { sum } from '../lib/traffic'
 import { Icon } from '../ui/Icon'
 import { Dot, Failure, ServiceLogo, Spark, StateText } from '../ui/parts'
 import { useTerminals } from '../ui/Terminals'
@@ -36,7 +37,9 @@ import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
 import { MoveDialog, NoCluster } from './moves'
 import { Scaler, useScaled } from './scaler'
+import { FluxFacts, OutsideCalls } from './traffic'
 import { ServiceEvents, ServiceTrend } from './trends'
+import { TrialCard, UpdateDialog } from './trial'
 
 const TASKS: Record<string, string> = {
   running: 'en marche',
@@ -191,11 +194,14 @@ export function ServicePanel({
   onEdge: (id: string) => void
 }) {
   const usage = useLive((l) => l.metrics?.services[s.id])
+  const traffic = useLive((l) => l.traffic)
+  const received = traffic?.on ? sum(traffic.links.filter((l) => l.to === s.id)) : undefined
   const [restoring, setRestoring] = useState(false)
   const [open, setOpen] = useState<Part>()
   const [review, setReview] = useState(false)
   const [rolling, setRolling] = useState(false)
   const [moving, setMoving] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const [writing, setWriting] = useState(false)
   const moved = movingOf(view, s)
   const kube = isKube(s)
@@ -351,14 +357,15 @@ export function ServicePanel({
       <ServiceActions
         service={s}
         onLink={() => onLink({ from: s.id })}
-        onUpdate={edit.allowed ? () => reveal('ver') : undefined}
+        onUpdate={form && !note?.fixedImage && !s.trial ? () => setUpdating(true) : undefined}
       >
-        {!isNPM(s) && !kube && view.services.some(isNPM) && (
+        {!isNPM(s) && !kube && !s.trial && view.services.some(isNPM) && (
           <Link to="/domaines" search={{ service: s.id }} className="btn small">
             Publier
           </Link>
         )}
       </ServiceActions>
+      <TrialCard service={s} view={view} onOpen={onOpen} />
       {isOwn(s) && (
         <p className="mute">
           Ce service fait marcher Nexora. Il ne se modifie pas d’ici, pour ne pas vous couper l’accès.
@@ -448,6 +455,20 @@ export function ServicePanel({
           {list(calls, 'to')}
         </section>
       </div>
+      {received && traffic && (
+        <>
+          <section>
+            <h3>Trafic reçu</h3>
+            <FluxFacts flux={received} />
+            {received.requests > 0 && (
+              <Link to="/requetes" search={{ service: s.id }} className="btn small">
+                Voir ses requêtes
+              </Link>
+            )}
+          </section>
+          <OutsideCalls service={s} live={traffic} />
+        </>
+      )}
       {advice.length > 0 && (
         <section className="tips">
           <h3>{advice.length > 1 ? 'Conseils' : 'Conseil'}</h3>
@@ -808,6 +829,19 @@ export function ServicePanel({
           onDone={() => {
             setReview(false)
             edit.reset()
+          }}
+        />
+      )}
+      {updating && form && (
+        <UpdateDialog
+          service={s}
+          view={view}
+          form={form}
+          onClose={() => setUpdating(false)}
+          onRoll={(image) => {
+            set({ image, refresh: false })
+            setUpdating(false)
+            setReview(true)
           }}
         />
       )}

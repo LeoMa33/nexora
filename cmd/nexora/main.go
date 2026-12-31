@@ -41,6 +41,7 @@ import (
 	"github.com/LeoMa33/nexora/internal/kubelink"
 	"github.com/LeoMa33/nexora/internal/mirror"
 	"github.com/LeoMa33/nexora/internal/pki"
+	"github.com/LeoMa33/nexora/internal/probe"
 	"github.com/LeoMa33/nexora/internal/pulse"
 	"github.com/LeoMa33/nexora/internal/registry"
 	"github.com/LeoMa33/nexora/internal/sealing"
@@ -60,7 +61,7 @@ const usage = `Nexora %s
   nexora uninstall       retire Nexora et garde ses données
   nexora reset-account   supprime le compte, pour en créer un nouveau
 
-Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, registry-size, registry-drop, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall, k3s, k3s-fetch
+Rôles lancés par Nexora : server, agent, gate, relay, versions, registry, registry-size, registry-drop, flaws, vault, tidy, cluster-copy, compose-file, discord, host, firewall, traffic, k3s, k3s-fetch
 `
 
 func main() {
@@ -127,6 +128,8 @@ func run(ctx context.Context, args []string) error {
 			return gate.Relay(ctx, *dir, gate.Door{At: *at, Port: *port}, *target)
 		}
 		return gate.Check(ctx, *dir, gate.Door{At: *at, Port: *port}, *target)
+	case "traffic":
+		return probe.Run(ctx, os.Stdout)
 	case "versions":
 		return registry.Serve(ctx, os.Stdin, os.Stdout)
 	case "image":

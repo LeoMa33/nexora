@@ -281,3 +281,13 @@ func explain(err error) string {
 	}
 	return fmt.Sprintf("Le cluster Kubernetes répond par une erreur : %v", err)
 }
+
+// PodOwner rend le service d'un pod.
+func (r *Reader) PodOwner(uid string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.link == nil {
+		return ""
+	}
+	return r.link.pods[uid]
+}

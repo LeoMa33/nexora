@@ -83,10 +83,13 @@ func parseFile(text string) []core.Route {
 			out = append(out, core.Route{Entries: entries, Host: host, Port: n})
 		}
 	}
-	server, port := serverSet.FindStringSubmatch(text), portSet.FindStringSubmatch(text)
-	// Sans ce bloc, la cible principale est écrite mais jamais utilisée.
-	if server != nil && port != nil && mainBlock.MatchString(text) {
-		add(server[1], port[1])
+	servers, ports := serverSet.FindAllStringSubmatch(text, -1), portSet.FindAllStringSubmatch(text, -1)
+	// Sans ce bloc, la cible principale est écrite mais jamais utilisée. Une
+	// nouvelle version à l'essai s'y ajoute.
+	for i := range min(len(servers), len(ports)) {
+		if mainBlock.MatchString(text) {
+			add(servers[i][1], ports[i][1])
+		}
 	}
 	for _, m := range pass.FindAllStringSubmatch(text, -1) {
 		add(m[1], m[2])

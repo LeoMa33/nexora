@@ -593,6 +593,8 @@ components:
     Domain:
       additionalProperties: false
       properties:
+        aside:
+          $ref: "#/components/schemas/DomainAside"
         certificate:
           format: int64
           type: integer
@@ -644,6 +646,25 @@ components:
         - forced
         - hsts
         - websocket
+      type: object
+    DomainAside:
+      additionalProperties: false
+      properties:
+        host:
+          type: string
+        port:
+          format: int64
+          type: integer
+        service:
+          type: string
+        share:
+          format: int64
+          type: integer
+      required:
+        - host
+        - port
+        - share
+        - service
       type: object
     DomainForm:
       additionalProperties: false
@@ -927,6 +948,14 @@ components:
         - kind
         - plan
         - running
+      type: object
+    EndInBody:
+      additionalProperties: false
+      properties:
+        keep:
+          type: boolean
+      required:
+        - keep
       type: object
     EngineOrder:
       additionalProperties: false
@@ -2320,6 +2349,8 @@ components:
           type: string
         host:
           type: string
+        measured:
+          type: boolean
         port:
           format: int64
           type: integer
@@ -2334,6 +2365,60 @@ components:
         - via
         - host
         - entries
+      type: object
+    LinkUsage:
+      additionalProperties: false
+      properties:
+        bytes:
+          format: double
+          type: number
+        errors:
+          format: int64
+          type: integer
+        from:
+          type: string
+        host:
+          type: string
+        median:
+          format: double
+          type: number
+        opened:
+          format: int64
+          type: integer
+        perMinute:
+          format: double
+          type: number
+        port:
+          format: int64
+          type: integer
+        protocol:
+          enum:
+            - http
+            - postgres
+            - mysql
+            - redis
+            - ""
+          type: string
+        requests:
+          format: int64
+          type: integer
+        slow:
+          format: double
+          type: number
+        to:
+          type: string
+      required:
+        - from
+        - to
+        - port
+        - protocol
+        - perMinute
+        - bytes
+        - opened
+        - requests
+        - errors
+        - median
+        - slow
       type: object
     LinkWork:
       additionalProperties: false
@@ -2382,6 +2467,36 @@ components:
         - from
         - to
         - name
+      type: object
+    Live:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        fresh:
+          items:
+            $ref: "#/components/schemas/Request"
+          type: array
+        kept:
+          format: double
+          type: number
+        links:
+          items:
+            $ref: "#/components/schemas/LinkUsage"
+          type: array
+        lost:
+          format: int64
+          type: integer
+        "on":
+          type: boolean
+      required:
+        - "on"
+        - at
+        - links
+        - fresh
+        - kept
+        - lost
       type: object
     Local:
       additionalProperties: false
@@ -3708,6 +3823,60 @@ components:
         - hasKey
         - shelves
       type: object
+    Request:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        code:
+          format: int64
+          type: integer
+        failed:
+          type: boolean
+        from:
+          type: string
+        guess:
+          type: boolean
+        host:
+          type: string
+        id:
+          type: string
+        method:
+          type: string
+        parent:
+          type: string
+        path:
+          type: string
+        port:
+          format: int64
+          type: integer
+        protocol:
+          enum:
+            - http
+            - postgres
+            - mysql
+            - redis
+          type: string
+        public:
+          type: boolean
+        to:
+          type: string
+        took:
+          format: double
+          type: number
+      required:
+        - id
+        - from
+        - to
+        - port
+        - protocol
+        - method
+        - path
+        - code
+        - at
+        - took
+      type: object
     RestoreOrder:
       additionalProperties: false
       properties:
@@ -3720,6 +3889,69 @@ components:
           type: boolean
       required:
         - keys
+      type: object
+    Row:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        code:
+          format: int64
+          type: integer
+        failed:
+          type: boolean
+        from:
+          type: string
+        guess:
+          type: boolean
+        host:
+          type: string
+        id:
+          type: string
+        method:
+          type: string
+        parent:
+          type: string
+        path:
+          type: string
+        port:
+          format: int64
+          type: integer
+        protocol:
+          enum:
+            - http
+            - postgres
+            - mysql
+            - redis
+          type: string
+        public:
+          type: boolean
+        route:
+          items:
+            type: string
+          type: array
+        steps:
+          format: int64
+          type: integer
+        to:
+          type: string
+        took:
+          format: double
+          type: number
+      required:
+        - route
+        - steps
+        - id
+        - from
+        - to
+        - port
+        - protocol
+        - method
+        - path
+        - code
+        - at
+        - took
       type: object
     Rule:
       additionalProperties: false
@@ -3957,9 +4189,22 @@ components:
         - stack
         - value
       type: object
+    Sensor:
+      additionalProperties: false
+      properties:
+        "on":
+          type: boolean
+        problem:
+          type: string
+      required:
+        - "on"
+        - problem
+      type: object
     Service:
       additionalProperties: false
       properties:
+        alone:
+          type: string
         closed:
           type: string
         configs:
@@ -4060,6 +4305,8 @@ components:
           items:
             $ref: "#/components/schemas/ServiceTask"
           type: array
+        trial:
+          $ref: "#/components/schemas/Trial"
         undone:
           type: boolean
         updatedAt:
@@ -4096,6 +4343,7 @@ components:
         - closed
         - exposes
         - lost
+        - alone
         - createdAt
         - updatedAt
       type: object
@@ -4213,6 +4461,17 @@ components:
       required:
         - code
         - password
+      type: object
+    ShareInBody:
+      additionalProperties: false
+      properties:
+        share:
+          format: int64
+          maximum: 100
+          minimum: 0
+          type: integer
+      required:
+        - share
       type: object
     Shelf:
       additionalProperties: false
@@ -4392,6 +4651,26 @@ components:
         - path
         - text
         - masked
+      type: object
+    StartInBody:
+      additionalProperties: false
+      properties:
+        auto:
+          type: boolean
+        image:
+          maxLength: 400
+          minLength: 1
+          pattern: ^[^\s@]+(@sha256:[0-9a-f]{64})?$
+          type: string
+        mode:
+          enum:
+            - canary
+            - bg
+          type: string
+      required:
+        - image
+        - mode
+        - auto
       type: object
     Status:
       additionalProperties: false
@@ -4693,6 +4972,19 @@ components:
         - to
         - name
       type: object
+    Trail:
+      additionalProperties: false
+      properties:
+        request:
+          $ref: "#/components/schemas/Request"
+        steps:
+          items:
+            $ref: "#/components/schemas/Request"
+          type: array
+      required:
+        - request
+        - steps
+      type: object
     Trend:
       additionalProperties: false
       properties:
@@ -4714,6 +5006,40 @@ components:
         - to
         - step
         - points
+      type: object
+    Trial:
+      additionalProperties: false
+      properties:
+        auto:
+          type: boolean
+        halted:
+          type: string
+        mode:
+          enum:
+            - canary
+            - bg
+          type: string
+        of:
+          type: string
+        problem:
+          type: string
+        share:
+          format: int64
+          type: integer
+        step:
+          enum:
+            - start
+            - run
+            - end
+          type: string
+      required:
+        - of
+        - mode
+        - step
+        - share
+        - auto
+        - halted
+        - problem
       type: object
     Usage:
       additionalProperties: false
@@ -6921,6 +7247,58 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Régler le pare-feu d'un serveur
+  /api/nodes/{node}/sensor:
+    get:
+      operationId: sensor
+      parameters:
+        - in: path
+          name: node
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sensor"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: État de la mesure du trafic
+  /api/nodes/{node}/sensor/{way}:
+    post:
+      operationId: sensor-turn
+      parameters:
+        - in: path
+          name: node
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+        - in: path
+          name: way
+          required: true
+          schema:
+            enum:
+              - "on"
+              - "off"
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Démarrer ou arrêter la mesure du trafic
   /api/nodes/{node}/waste:
     get:
       operationId: waste
@@ -7873,6 +8251,36 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Mesures d'un service sur un jour, une semaine ou un mois
+  /api/services/{id}/trial:
+    post:
+      operationId: trial-start
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Lancer une nouvelle version à côté d'un service
   /api/session:
     get:
       operationId: session
@@ -8091,6 +8499,145 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
       summary: Lancer, suspendre ou reprendre une tâche
+  /api/traffic:
+    get:
+      operationId: traffic
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Live"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Débit de chaque lien
+  /api/traffic/requests:
+    get:
+      operationId: requests
+      parameters:
+        - explode: false
+          in: query
+          name: text
+          schema:
+            maxLength: 200
+            type: string
+        - explode: false
+          in: query
+          name: service
+          schema:
+            pattern: ^([a-z0-9]{10,64})?$
+            type: string
+        - explode: false
+          in: query
+          name: failed
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 100
+            format: int64
+            maximum: 500
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Row"
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Dernières requêtes entrantes
+  /api/traffic/requests/{id}:
+    get:
+      operationId: request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{1,20}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trail"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Parcours d'une requête
+  /api/trials/{id}/end:
+    post:
+      operationId: trial-end
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndInBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Garder ou retirer une nouvelle version
+  /api/trials/{id}/share:
+    post:
+      operationId: trial-share
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[a-z0-9]{10,64}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareInBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Changer la part de visiteurs d'une nouvelle version
   /api/view:
     get:
       operationId: view

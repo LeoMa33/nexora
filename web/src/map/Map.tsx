@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { LinkWork, Metrics, Service, View } from '../api/client'
+import type { LinkWork, Metrics, Service, Traffic, View } from '../api/client'
 import { bytes, percent, plural } from '../lib/format'
 import {
   entryLabel,
@@ -23,9 +23,11 @@ import {
   troubled,
 } from '../lib/infra'
 import { special } from '../lib/logos'
+import { delayText, errorText, type Flux, fluxOf, rateText } from '../lib/traffic'
 import { ServiceLogo } from '../ui/parts'
 import { workWords } from '../ui/Works'
 import { type Edge, type Layout, layout, type Placed, VISITORS, type Wire } from './layout'
+import { Particles, still } from './Particles'
 
 type Camera = { x: number; y: number; k: number }
 type Props = {
@@ -45,6 +47,9 @@ type Props = {
   onLink: (pair: { from: string; to?: string }) => void
   /** Clic droit sur un élément de la carte. */
   onMenu: (e: MouseEvent, on: Target) => void
+  /** Le trafic à dessiner, s'il est mesuré et montré. */
+  live: Traffic | null
+  onRequest: (id: string) => void
 }
 export type Target =
   | { kind: 'service'; id: string }
@@ -82,6 +87,8 @@ export function InfraMap({
   onOutside,
   onLink,
   onMenu,
+  live,
+  onRequest,
 }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -272,6 +279,19 @@ export function InfraMap({
     const line = map.edges.find((e) => sameEnds(w, e)) ?? map.drafts.find((d) => d.id === `${w.from}>${w.to}`)
     return line ? [{ work: w, mid: line.mid }] : []
   })
+  // Un trait qui passe se choisit avant la ligne sur laquelle il circule.
+  const pick = useRef<((x: number, y: number) => string | undefined) | null>(null)
+  const onLine = (e: MouseEvent, id: string) => {
+    const r = box.current?.getBoundingClientRect()
+    const found = r && pick.current?.((e.clientX - r.left - cam.x) / cam.k, (e.clientY - r.top - cam.y) / cam.k)
+    if (found) onRequest(found)
+    else onEdge(id)
+  }
+  // Plus un lien sert, plus il s'épaissit, sans jamais prendre le dessus.
+  const weight = (e: Edge) => {
+    const n = fluxOf(live, e.from, e.to)?.perMinute ?? 0
+    return n > 600 ? Math.min(5, Math.log10(n / 600) * 1.6) : 0
+  }
   const text = Math.min(1.6, Math.max(1, 0.8 / cam.k))
 
   return (
@@ -344,7 +364,7 @@ export function InfraMap({
           {map.edges.map((e) => {
             const running = workOf(e)?.state === 'running'
             const c = running ? WORKING : tint(e)
-            const line = e.from === VISITORS ? 1.4 : 2.4
+            const line = (e.from === VISITORS ? 1.4 : 2.4) + weight(e)
             const strong = target !== undefined && near(e)
             return (
               <g key={e.id} opacity={seen(e) ? (near(e) ? 1 : 0.18) : 0.07}>
@@ -362,7 +382,7 @@ export function InfraMap({
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: le même détail s'ouvre depuis la fiche du service */}
                 <path
                   className="hit"
-                  onClick={() => onEdge(e.id)}
+                  onClick={(x) => onLine(x, e.id)}
                   onContextMenu={(x) => onMenu(x, { kind: 'edge', id: e.id, from: e.from, to: e.to })}
                   d={e.d}
                   fill="none"
@@ -416,6 +436,17 @@ export function InfraMap({
               </g>
             ))}
         </svg>
+        {live && (
+          <Particles
+            live={live}
+            edges={map.edges}
+            tint={tint}
+            seen={(e) => seen(e) && !e.broken}
+            cam={cam}
+            size={size}
+            pick={pick}
+          />
+        )}
         {/* Les noms passent au-dessus des lignes, sinon elles les barrent. */}
         {map.frames.map((f, i) => (
           <div key={f.kind} className={`name ${f.kind}`} style={{ left: f.x + 12, top: f.y + 8 }}>
@@ -498,7 +529,14 @@ export function InfraMap({
             <Unused all={isWire.ids.length} idle={idle.get(isWire.name) ?? []} />
           </div>
         )}
-        {isEdge && <Tip edge={isEdge} services={services} network={routes.get(isEdge.id)} />}
+        {isEdge && (
+          <Tip
+            edge={isEdge}
+            services={services}
+            network={routes.get(isEdge.id)}
+            flux={fluxOf(live, isEdge.from, isEdge.to)}
+          />
+        )}
       </div>
       <div className="zoom">
         <button type="button" aria-label="Zoomer" onClick={() => zoom(1.25, size.w / 2, size.h / 2)}>
@@ -513,6 +551,7 @@ export function InfraMap({
       </div>
       <p className="legend">
         {[
+          ...(live && !still() ? [{ name: 'requêtes', color: '#FFFFFF', dash: '7 7' }] : []),
           { name: 'appel' },
           { name: 'possible, sans usage repéré', dash: '0.1 6' },
           { name: 'depuis l’extérieur', color: OUTSIDE },
@@ -653,7 +692,17 @@ function Unused({ all, idle }: { all: number; idle: Service[] }) {
   )
 }
 
-function Tip({ edge, services, network }: { edge: Edge; services: Map<string, Service>; network: string | undefined }) {
+function Tip({
+  edge,
+  services,
+  network,
+  flux,
+}: {
+  edge: Edge
+  services: Map<string, Service>
+  network: string | undefined
+  flux: Flux | undefined
+}) {
   const to = services.get(edge.to)
   const outside = edge.from === VISITORS
   const ports = to ? exposed(to).map(portLabel) : []
@@ -669,10 +718,17 @@ function Tip({ edge, services, network }: { edge: Edge; services: Map<string, Se
             : 'par les domaines de Kubernetes'
           : edge.idle
             ? `possible à l’adresse ${edge.host}:${edge.port}, aucun usage repéré`
-            : `${edge.port ? `port ${edge.port}, ` : ''}d’après ${edge.via ? `la variable ${edge.via}` : 'la configuration de NPM'}`}
+            : `${edge.port ? `port ${edge.port}, ` : ''}d’après ${edge.via ? `la variable ${edge.via}` : edge.measured && edge.entries.length === 0 ? 'le trafic mesuré' : 'la configuration de NPM'}`}
       </span>
       {network && !outside && !(services.get(edge.from)?.orchestrator !== to?.orchestrator) && (
         <span>Passe par le réseau {network}</span>
+      )}
+      {flux && (flux.requests > 0 || flux.bytes > 0) && (
+        <span className={flux.errors > 0 ? 'warn' : undefined}>
+          {flux.requests > 0
+            ? `${rateText(flux.perMinute)}${flux.median ? `, ${delayText(flux.median)}` : ''}${flux.errors > 0 ? `, erreurs : ${errorText(flux)}` : ''}`
+            : `${bytes(flux.bytes)}/s`}
+        </span>
       )}
       {edge.broken && <span className="bad">Appel impossible : ces deux services ne peuvent pas se joindre</span>}
       {edge.entries.length > 0 && <span>{edge.entries.map(entryLabel).join(', ')}</span>}

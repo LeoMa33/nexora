@@ -55,6 +55,7 @@ type Cluster interface {
 	core.Writer
 	core.Importer
 	core.DomainKeeper
+	core.Trier
 	core.VaultKeeper
 	core.LocalKeeper
 	core.Bridger
@@ -70,6 +71,7 @@ type Cluster interface {
 	core.Messenger
 	core.ShellKeeper
 	core.EngineKeeper
+	core.Observer
 }
 
 type Agent struct {
@@ -112,6 +114,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/waste", a.clean)
 	mux.HandleFunc("GET /v1/engine", a.engine)
 	mux.HandleFunc("POST /v1/engine", a.upgradeEngine)
+	mux.HandleFunc("GET /v1/sensor", a.sensor)
+	mux.HandleFunc("POST /v1/sensor/{way}", a.turnSensor)
+	mux.HandleFunc("GET /v1/traffic", a.traffic)
 	mux.HandleFunc("GET /v1/firewall", a.firewall)
 	mux.HandleFunc("POST /v1/firewall/{action}", a.turnFirewall)
 	mux.HandleFunc("POST /v1/locals", a.openLocal)
@@ -151,6 +156,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/npm/{id}/login", a.npmLogin)
 	mux.HandleFunc("POST /v1/npm/{id}/list", a.domains)
 	mux.HandleFunc("POST /v1/npm/{id}/save", a.saveDomain)
+	mux.HandleFunc("POST /v1/npm/{id}/split", a.splitDomain)
+	mux.HandleFunc("POST /v1/services/{id}/trial", a.startTrial)
+	mux.HandleFunc("POST /v1/services/{id}/trial/note", a.noteTrial)
 	mux.HandleFunc("POST /v1/npm/{id}/drop/{domain}", a.dropDomain)
 	mux.HandleFunc("POST /v1/npm/{id}/enable/{domain}", a.switchDomain)
 	mux.HandleFunc("POST /v1/npm/{id}/disable/{domain}", a.switchDomain)
@@ -456,6 +464,34 @@ func (a *Agent) clean(w http.ResponseWriter, r *http.Request) {
 func (a *Agent) firewall(w http.ResponseWriter, r *http.Request) {
 	v, err := a.reader.Firewall(r.Context())
 	respond(w, v, err)
+}
+
+func (a *Agent) sensor(w http.ResponseWriter, r *http.Request) {
+	v, err := a.reader.Sensor(r.Context())
+	respond(w, v, err)
+}
+
+func (a *Agent) turnSensor(w http.ResponseWriter, r *http.Request) {
+	way := r.PathValue("way")
+	if way != "on" && way != "off" {
+		respond(w, nil, core.ErrNotFound)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer cancel()
+	respond(w, struct{}{}, a.reader.TurnSensor(ctx, way == "on"))
+}
+
+func (a *Agent) traffic(w http.ResponseWriter, r *http.Request) {
+	started := false
+	send := lineSender(w)
+	err := a.reader.Traffic(r.Context(), func(t core.Traffic) error {
+		started = true
+		return send(t)
+	})
+	if !started {
+		respond(w, struct{}{}, err)
+	}
 }
 
 func (a *Agent) turnFirewall(w http.ResponseWriter, r *http.Request) {
@@ -843,6 +879,32 @@ func (a *Agent) saveDomain(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if ok {
 		respond(w, struct{}{}, a.reader.SaveDomain(ctx, r.PathValue("id"), in))
+	}
+}
+
+func (a *Agent) splitDomain(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.SplitOrder](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.SplitDomain(ctx, r.PathValue("id"), in))
+	}
+}
+
+func (a *Agent) startTrial(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.TrialOrder](w, r, smallOrder)
+	defer cancel()
+	if !ok {
+		return
+	}
+	v, err := a.reader.StartTrial(ctx, r.PathValue("id"), in)
+	respond(w, v, err)
+}
+
+func (a *Agent) noteTrial(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := order[core.Trial](w, r, smallOrder)
+	defer cancel()
+	if ok {
+		respond(w, struct{}{}, a.reader.NoteTrial(ctx, r.PathValue("id"), in))
 	}
 }
 

@@ -1227,6 +1227,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/nodes/{node}/sensor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** État de la mesure du trafic */
+        get: operations["sensor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{node}/sensor/{way}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Démarrer ou arrêter la mesure du trafic */
+        post: operations["sensor-turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/nodes/{node}/waste": {
         parameters: {
             query?: never;
@@ -1729,6 +1763,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services/{id}/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lancer une nouvelle version à côté d'un service */
+        post: operations["trial-start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -1876,6 +1927,91 @@ export interface paths {
         put?: never;
         /** Lancer, suspendre ou reprendre une tâche */
         post: operations["task-turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Débit de chaque lien */
+        get: operations["traffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/traffic/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dernières requêtes entrantes */
+        get: operations["requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/traffic/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Parcours d'une requête */
+        get: operations["request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Garder ou retirer une nouvelle version */
+        post: operations["trial-end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trials/{id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changer la part de visiteurs d'une nouvelle version */
+        post: operations["trial-share"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2139,6 +2275,7 @@ export interface components {
             text: string;
         };
         Domain: {
+            aside?: components["schemas"]["DomainAside"];
             /** Format: int64 */
             certificate: number;
             enabled: boolean;
@@ -2157,6 +2294,14 @@ export interface components {
             scheme: string;
             service: string;
             websocket: boolean;
+        };
+        DomainAside: {
+            host: string;
+            /** Format: int64 */
+            port: number;
+            service: string;
+            /** Format: int64 */
+            share: number;
         };
         DomainForm: {
             /**
@@ -2246,6 +2391,9 @@ export interface components {
             next?: string;
             plan: components["schemas"]["Chore"];
             running: boolean;
+        };
+        EndInBody: {
+            keep: boolean;
         };
         EngineOrder: {
             before?: string[];
@@ -2741,10 +2889,34 @@ export interface components {
             entries: string[];
             from: string;
             host: string;
+            measured?: boolean;
             /** Format: int64 */
             port: number;
             to: string;
             via: string;
+        };
+        LinkUsage: {
+            /** Format: double */
+            bytes: number;
+            /** Format: int64 */
+            errors: number;
+            from: string;
+            host?: string;
+            /** Format: double */
+            median: number;
+            /** Format: int64 */
+            opened: number;
+            /** Format: double */
+            perMinute: number;
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            protocol: "http" | "postgres" | "mysql" | "redis" | "";
+            /** Format: int64 */
+            requests: number;
+            /** Format: double */
+            slow: number;
+            to: string;
         };
         LinkWork: {
             from: string;
@@ -2759,6 +2931,17 @@ export interface components {
             /** @enum {string} */
             state: "running" | "done" | "failed";
             to: string;
+        };
+        Live: {
+            /** Format: date-time */
+            at: string;
+            fresh: components["schemas"]["Request"][];
+            /** Format: double */
+            kept: number;
+            links: components["schemas"]["LinkUsage"][];
+            /** Format: int64 */
+            lost: number;
+            on: boolean;
         };
         Local: {
             compose: boolean;
@@ -3210,9 +3393,56 @@ export interface components {
             shelves: components["schemas"]["Shelf"][];
             work?: components["schemas"]["Work"];
         };
+        Request: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            code: number;
+            failed?: boolean;
+            from: string;
+            guess?: boolean;
+            host?: string;
+            id: string;
+            method: string;
+            parent?: string;
+            path: string;
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            protocol: "http" | "postgres" | "mysql" | "redis";
+            public?: boolean;
+            to: string;
+            /** Format: double */
+            took: number;
+        };
         RestoreOrder: {
             keys: string[];
             overlap?: boolean;
+        };
+        Row: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            code: number;
+            failed?: boolean;
+            from: string;
+            guess?: boolean;
+            host?: string;
+            id: string;
+            method: string;
+            parent?: string;
+            path: string;
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            protocol: "http" | "postgres" | "mysql" | "redis";
+            public?: boolean;
+            route: string[];
+            /** Format: int64 */
+            steps: number;
+            to: string;
+            /** Format: double */
+            took: number;
         };
         Rule: {
             address: string;
@@ -3292,7 +3522,12 @@ export interface components {
             stack: string;
             value: string;
         };
+        Sensor: {
+            on: boolean;
+            problem: string;
+        };
         Service: {
+            alone: string;
             closed: string;
             configs: components["schemas"]["FileRef"][];
             constraints: string[];
@@ -3329,6 +3564,7 @@ export interface components {
             state: "ok" | "degraded" | "down" | "stopped" | "updating" | "starting" | "done";
             task?: components["schemas"]["Task"];
             tasks: components["schemas"]["ServiceTask"][];
+            trial?: components["schemas"]["Trial"];
             undone: boolean;
             /** Format: date-time */
             updatedAt: string;
@@ -3372,6 +3608,10 @@ export interface components {
         SetupStart: {
             code: string;
             password: string;
+        };
+        ShareInBody: {
+            /** Format: int64 */
+            share: number;
         };
         Shelf: {
             node: string;
@@ -3431,6 +3671,12 @@ export interface components {
             masked: boolean;
             path: string;
             text: string;
+        };
+        StartInBody: {
+            auto: boolean;
+            image: string;
+            /** @enum {string} */
+            mode: "canary" | "bg";
         };
         Status: {
             error: string;
@@ -3535,6 +3781,10 @@ export interface components {
             name: string;
             to: string;
         };
+        Trail: {
+            request: components["schemas"]["Request"];
+            steps: components["schemas"]["Request"][];
+        };
         Trend: {
             /** Format: date-time */
             from: string;
@@ -3543,6 +3793,18 @@ export interface components {
             step: number;
             /** Format: date-time */
             to: string;
+        };
+        Trial: {
+            auto: boolean;
+            halted: string;
+            /** @enum {string} */
+            mode: "canary" | "bg";
+            of: string;
+            problem: string;
+            /** Format: int64 */
+            share: number;
+            /** @enum {string} */
+            step: "start" | "run" | "end";
         };
         Usage: {
             /** Format: double */
@@ -6313,6 +6575,67 @@ export interface operations {
             };
         };
     };
+    sensor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sensor"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "sensor-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node: string;
+                way: "on" | "off";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     waste: {
         parameters: {
             query?: never;
@@ -7533,6 +7856,41 @@ export interface operations {
             };
         };
     };
+    "trial-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     session: {
         parameters: {
             query?: never;
@@ -7797,6 +8155,166 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    traffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Live"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    requests: {
+        parameters: {
+            query?: {
+                text?: string;
+                service?: string;
+                failed?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Row"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "trial-end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "trial-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareInBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

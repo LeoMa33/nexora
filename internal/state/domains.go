@@ -126,6 +126,9 @@ func (s *Store) Domains(ctx context.Context, id string) (out core.Domains, conne
 	s.mu.Unlock()
 	for i, d := range got.Domains.Domains {
 		got.Domains.Domains[i].Service = s.targetOf(id, d.Host)
+		if d.Aside != nil {
+			got.Domains.Domains[i].Aside.Service = s.targetOf(id, d.Aside.Host)
+		}
 		for n, x := range d.Paths {
 			got.Domains.Domains[i].Paths[n].Service = s.targetOf(id, x.Host)
 		}

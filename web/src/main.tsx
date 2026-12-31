@@ -24,6 +24,7 @@ import { Infra } from './pages/Infra'
 import { Logs } from './pages/Logs'
 import { Networks, Services, Stacks } from './pages/lists'
 import { Registries } from './pages/Registries'
+import { Requests } from './pages/Requests'
 import { Secrets } from './pages/Secrets'
 import { Security } from './pages/Security'
 import { Storage } from './pages/Storage'
@@ -43,10 +44,19 @@ const infra = createRoute({
   component: Infra,
   validateSearch: (
     s: Record<string, unknown>,
-  ): { service?: string; part?: string; link?: string; stack?: string; alone?: boolean; network?: string } => ({
+  ): {
+    service?: string
+    part?: string
+    link?: string
+    request?: string
+    stack?: string
+    alone?: boolean
+    network?: string
+  } => ({
     service: text(s.service),
     part: text(s.part),
     link: text(s.link),
+    request: text(s.request),
     stack: text(s.stack),
     alone: (s.alone === true && !!s.stack) || undefined,
     network: text(s.network),
@@ -57,6 +67,15 @@ const logs = createRoute({
   path: '/logs',
   component: Logs,
   validateSearch: (s: Record<string, unknown>): { service?: string } => ({ service: text(s.service) }),
+})
+const requests = createRoute({
+  getParentRoute: () => app,
+  path: '/requetes',
+  component: Requests,
+  validateSearch: (s: Record<string, unknown>): { id?: string; service?: string } => ({
+    id: text(s.id),
+    service: text(s.service),
+  }),
 })
 const service = createRoute({
   getParentRoute: () => app,
@@ -105,6 +124,7 @@ const router = createRouter({
     app.addChildren([
       infra,
       logs,
+      requests,
       service,
       importing,
       domains,

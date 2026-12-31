@@ -128,6 +128,7 @@ func (r *Reader) Cluster(ctx context.Context) (core.Cluster, error) {
 	for _, s := range services.Items {
 		svc := mapService(s, byService[s.ID], ingress, time.Now())
 		svc.Relaunch = relaunchOf(s.Spec, r.imageHealth(ctx, s.Spec))
+		svc.Trial = trialOf(s.Spec.Labels)
 		svc.Exposes = append([]int{}, r.image(ctx, s.Spec.TaskTemplate.ContainerSpec.Image).ports...)
 		for _, n := range networks.Items {
 			if n.Scope != "swarm" && slices.Contains(svc.Networks, n.ID) {

@@ -71,6 +71,7 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 | `nexora_serveur` | Interface, compte, état en direct. | Parle à l'agent en TLS mutuel. Aucun port publié. |
 | `nexora_acces` | Ouvre `127.0.0.1:7600` sur le serveur, et les accès locaux. | Transmet au serveur et aux relais par un fichier socket. |
 | `nexora_local_<port>` | Relais d'un service ouvert sur votre PC. | Joint ce seul service. N'existe que le temps de l'accès. |
+| `nexora_mesure` | Mesure du trafic, si vous l'activez. | Conteneur hors de Swarm, avec le droit de lire les échanges réseau. Ne garde que l'adresse demandée, la réponse et sa durée. |
 | `nexora_hote` | Pare-feu, si vous l'activez. | Conteneur hors de Swarm, avec le droit de changer les règles réseau. Reçoit ses ordres de l'agent seul. |
 
 - Swarm reste la seule source de vérité. Si Nexora s'arrête, vos services continuent.
@@ -139,7 +140,10 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - La page « Sécurité » examine les services en place : port ouvert, mot de passe en clair, image non fixée, conteneur qui a tous les droits, faille critique. Un conseil s'applique après l'aperçu habituel, ou s'écarte.
 - La fiche d'un service règle aussi sa vérification de santé, son compte, ses droits, sa mémoire réservée et sa relance. Pour le reste, la définition complète d'un service Swarm se modifie au format Compose ; seules les lignes changées s'appliquent.
 - Pour chercher les failles d'une image qui n'est que dans Kubernetes, Docker la télécharge, puis la retire.
-- Les liens de la carte sont déduits des variables d'environnement, de NPM et des ports publiés. Ils ne mesurent pas le trafic réel.
+- Les liens de la carte sont déduits des variables d'environnement, de NPM et des ports publiés.
+- « Trafic en direct » montre en plus les vraies requêtes : des particules sur la carte, la page « Requêtes » avec le parcours de chacune, le débit, les durées et les erreurs de chaque service. La mesure est coupée au départ. Elle lit les échanges entre conteneurs, sans rien modifier ni ralentir vos services, et ne garde ni contenu, ni cookie, ni mot de passe. Un échange chiffré entre deux services est compté sans son adresse. À fort trafic, tout est compté, mais seuls les erreurs et un échantillon restent dans la liste. Rien n'est écrit sur le disque.
+- « Mettre à jour » propose trois façons de changer de version. « Progressive » remplace les répliques une par une. « Canary » lance la nouvelle version à côté et lui envoie 5 % des visiteurs, puis la part que vous choisissez. « Blue-green » la lance sans visiteur, puis bascule tout le monde d'un coup. Si la nouvelle version s'arrête ou dépasse 2 % d'erreurs, les visiteurs reviennent seuls sur l'ancienne.
+- Le partage est écrit dans les réglages avancés du domaine, dans Nginx Proxy Manager, et retiré à la fin. Un même visiteur garde la même version. Canary et Blue-green demandent donc un domaine de NPM, et ne sont pas proposés pour une base de données, un service d'une seule réplique qui écrit dans un volume, ou un service Compose. Le retour automatique sur erreurs demande la mesure du trafic, et que Nexora soit connecté à NPM.
 
 Docker, donc Swarm, se met à jour depuis « Orchestrateurs » sur Debian et Ubuntu, avec les paquets du système. Tous les conteneurs du serveur s'arrêtent le temps de l'échange, Nexora compris : la suite est confiée à systemd. L'état de Swarm et les anciens paquets sont gardés avant, dans `/var/lib/nexora/save`. Si la nouvelle version ne démarre pas, l'ancienne revient.
 

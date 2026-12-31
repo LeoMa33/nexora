@@ -130,7 +130,13 @@ func (r *Reader) AddDoor(ctx context.Context, o core.DoorOrder) (core.KubeDoor, 
 			Spec:       corev1.ServiceSpec{Selector: pick, Ports: []corev1.ServicePort{{Port: int32(o.Port), Protocol: corev1.ProtocolTCP}}},
 		}, metav1.CreateOptions{FieldManager: manager})
 		if apierrors.IsAlreadyExists(err) {
-			continue
+			// La même adresse vient peut-être d'être créée.
+			old, gerr := api.Get(ctx, try, metav1.GetOptions{})
+			if gerr != nil || !maps.Equal(old.Spec.Selector, pick) || !fixed(*old) || !slices.ContainsFunc(old.Spec.Ports, func(p corev1.ServicePort) bool { return int(p.Port) == o.Port }) {
+				continue
+			}
+			return doorsOf(o.Service, l, corev1.Service{ObjectMeta: old.ObjectMeta, Spec: corev1.ServiceSpec{ClusterIP: old.Spec.ClusterIP, Type: old.Spec.Type,
+				Ports: slices.DeleteFunc(old.Spec.Ports, func(p corev1.ServicePort) bool { return int(p.Port) != o.Port })}})[0], nil
 		}
 		if err != nil {
 			return none, refusalOf(err)

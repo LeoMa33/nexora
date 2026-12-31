@@ -93,7 +93,11 @@ type Service struct {
 	// Lost liste les réglages de Nexora que le service n'a plus.
 	Lost []Lost `json:"lost"`
 	// Task n'est rempli que pour un travail qui finit.
-	Task      *Task     `json:"task,omitempty"`
+	Task *Task `json:"task,omitempty"`
+	// Trial est rempli si ce service est la nouvelle version d'un autre, à l'essai.
+	Trial *Trial `json:"trial,omitempty"`
+	// Alone explique pourquoi deux versions ne peuvent pas tourner côte à côte.
+	Alone     string    `json:"alone"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -277,6 +281,8 @@ type Link struct {
 	// Entries liste les domaines, ou les ports (« :2222 »), que le reverse
 	// proxy redirige vers la cible.
 	Entries []string `json:"entries"`
+	// Measured est vrai si la mesure du trafic a vu ce lien servir.
+	Measured bool `json:"measured,omitempty"`
 }
 
 // Member est un service à relier à un réseau, avec les noms qu'il doit y porter.

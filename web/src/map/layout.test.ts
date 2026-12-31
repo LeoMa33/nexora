@@ -14,6 +14,7 @@ const service = (id: string, stack: string, more: Partial<Service> = {}): Servic
   hardened: false,
   privileged: false,
   undone: false,
+  alone: '',
   releases: [],
   digest: '',
   mode: 'replicated',

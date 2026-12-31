@@ -193,7 +193,7 @@ func (a API) Domains(ctx context.Context) (core.NPMState, error) {
 	for _, h := range hosts {
 		d := core.Domain{ID: h.ID, Names: h.Names, Host: h.Host, Port: h.Port, Scheme: h.Scheme, Certificate: h.Certificate, List: h.List, Enabled: bool(h.Enabled),
 			DomainOptions: core.DomainOptions{Forced: bool(h.Forced), HSTS: bool(h.HSTS), Websocket: bool(h.Websocket)}}
-		d.Paths = hidden("", h.Advanced)
+		d.Paths, d.Aside = hidden("", h.Advanced), asideOf(h.Advanced)
 		for _, l := range h.Locations {
 			at, _, _ := strings.Cut(l.Host, "/")
 			d.Paths = append(append(d.Paths, core.DomainPath{Path: l.Path, Host: at, Port: l.Port}), hidden(l.Path, l.Advanced)...)

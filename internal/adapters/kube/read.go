@@ -546,6 +546,7 @@ func mapLoad(l load, pods []corev1.Pod, now time.Time) core.Service {
 		out.Constraints = append(out.Constraints, k+"=="+l.template.Spec.NodeSelector[k])
 	}
 	mounts(l, c, &out)
+	out.Trial = trialOf(l.meta.Annotations)
 	switch {
 	case l.cut != "":
 		out.Relaunch = core.RelaunchPlan{Mode: core.RelaunchCut, Reason: l.cut}

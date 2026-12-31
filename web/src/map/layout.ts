@@ -25,6 +25,8 @@ export type Edge = {
   broken: boolean
   /** Le passage est ouvert, mais aucun appel n'y est repéré. */
   idle?: boolean
+  /** La mesure du trafic l’a vu servir. */
+  measured?: boolean
   stack: string
   d: string
   end: [number, number]
@@ -64,6 +66,8 @@ type Pair = {
   entries: string[]
   broken: boolean
   idle?: boolean
+  /** La mesure du trafic l’a vu servir. */
+  measured?: boolean
 }
 
 /** Trace une ligne à angles droits, avec des coins arrondis. */

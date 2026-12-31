@@ -70,6 +70,7 @@ var (
 	_ core.KubeKeeper     = (*Client)(nil)
 	_ core.Mover          = (*Client)(nil)
 	_ core.FirewallKeeper = (*Client)(nil)
+	_ core.Observer       = (*Client)(nil)
 )
 
 // Close ferme les connexions gardées ouvertes.
@@ -254,6 +255,45 @@ func (c *Client) CloseLocal(ctx context.Context, port int) error {
 
 func (c *Client) Firewall(ctx context.Context) (core.Firewall, error) {
 	return fetch[core.Firewall](ctx, c, "/v1/firewall")
+}
+
+func (c *Client) Sensor(ctx context.Context) (core.Sensor, error) {
+	return fetch[core.Sensor](ctx, c, "/v1/sensor")
+}
+
+func (c *Client) TurnSensor(ctx context.Context, on bool) error {
+	way := "off"
+	if on {
+		way = "on"
+	}
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/sensor/"+way, nil)
+	return err
+}
+
+func (c *Client) Traffic(ctx context.Context, emit func(core.Traffic) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	res, err := c.get(ctx, "/v1/traffic", nil)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	guard := time.AfterFunc(silence, cancel)
+	defer guard.Stop()
+	dec := json.NewDecoder(res.Body)
+	for {
+		var t core.Traffic
+		if err := dec.Decode(&t); err != nil {
+			return err
+		}
+		guard.Reset(silence)
+		if t.At.IsZero() {
+			return nil
+		}
+		if err := emit(t); err != nil {
+			return err
+		}
+	}
 }
 
 func (c *Client) TurnFirewall(ctx context.Context, a core.FirewallAction, o core.FirewallOrder) error {
@@ -458,6 +498,20 @@ func (c *Client) Domains(ctx context.Context, service, token string) (core.NPMSt
 
 func (c *Client) SaveDomain(ctx context.Context, service string, o core.DomainOrder) error {
 	_, err := send[struct{}](ctx, &Client{addr: c.addr, http: c.slow}, http.MethodPost, npmPath(service, "save"), o)
+	return err
+}
+
+func (c *Client) SplitDomain(ctx context.Context, service string, o core.SplitOrder) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, npmPath(service, "split"), o)
+	return err
+}
+
+func (c *Client) StartTrial(ctx context.Context, id string, o core.TrialOrder) (core.Created, error) {
+	return send[core.Created](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/trial", o)
+}
+
+func (c *Client) NoteTrial(ctx context.Context, id string, t core.Trial) error {
+	_, err := send[struct{}](ctx, c, http.MethodPost, "/v1/services/"+url.PathEscape(id)+"/trial/note", t)
 	return err
 }
 

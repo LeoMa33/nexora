@@ -16,6 +16,7 @@ func TestWorks(t *testing.T) {
 	defer stop()
 	<-events
 	<-events
+	<-events
 
 	link := core.Track{ID: "premier-essai", Kind: "link", From: "a", To: "b", Name: "web_db"}
 	finish := s.begin(link, []string{"a", "b"})
