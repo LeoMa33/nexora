@@ -348,7 +348,7 @@ search {
   display: flex;
   align-items: center;
   gap: 11px;
-  height: 36px;
+  height: 33px;
   padding: 0 10px 0 5px;
   border-radius: 9px;
   color: #a9aeba;
@@ -1362,7 +1362,8 @@ dialog footer {
     height: 42px;
     flex: none;
   }
-  .side .host {
+  .side .host,
+  .side .fold {
     display: none;
   }
   .panel {
@@ -1746,7 +1747,7 @@ input:read-only:not([type="checkbox"]) {
   color: var(--good);
   text-decoration: none;
 }
-.lines {
+.diff-lines {
   margin: 0;
   padding: 10px 0;
   max-height: 340px;
@@ -1755,7 +1756,7 @@ input:read-only:not([type="checkbox"]) {
   border-radius: 6px;
   font: 12px / 1.6 var(--mono);
 }
-.lines span {
+.diff-lines span {
   display: block;
   width: max-content;
   min-width: 100%;
@@ -1763,11 +1764,11 @@ input:read-only:not([type="checkbox"]) {
   white-space: pre;
   color: var(--mute);
 }
-.lines .old {
+.diff-lines .old {
   color: var(--bad);
   background: color-mix(in srgb, var(--bad) 12%, transparent);
 }
-.lines .new {
+.diff-lines .new {
   color: var(--good);
   background: color-mix(in srgb, var(--good) 12%, transparent);
 }
@@ -2392,6 +2393,7 @@ td .row {
 
 /* Historique */
 fieldset.seg {
+  width: fit-content;
   display: inline-flex;
   padding: 0;
   margin: 0;
@@ -2906,4 +2908,92 @@ td .under {
   .methods svg {
     display: none;
   }
+}
+
+.side .fold {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 33px;
+  flex: none;
+  margin-top: 4px;
+  padding: 0 10px 0 5px;
+  border-radius: 9px;
+  color: var(--mute);
+  font: 500 15px var(--title);
+  white-space: nowrap;
+}
+.side .fold:hover {
+  color: var(--ink);
+}
+.side .level {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: #2b2f38;
+  overflow: hidden;
+}
+.side .level i {
+  display: block;
+  height: 100%;
+  background: #8a92a3;
+}
+.side .level.bad i {
+  background: var(--bad);
+}
+@media (min-width: 901px) {
+  .side.slim {
+    width: 54px;
+  }
+  .side.slim .host,
+  .side.slim a > :not(.ic):not(.al),
+  .side.slim .fold > :not(.ic) {
+    display: none;
+  }
+  .side.slim a {
+    position: relative;
+  }
+  .side.slim a b.al {
+    position: absolute;
+    right: 0;
+    top: 0;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+  .side.slim .fold {
+    margin-top: auto;
+  }
+}
+.node .lock {
+  position: absolute;
+  left: -8px;
+  bottom: -4px;
+  width: 30px;
+  height: 30px;
+}
+.invite {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 8px 14px;
+  padding: 8px 14px;
+  border: 1px dashed #3d4c86;
+  border-radius: 10px;
+  color: var(--mute);
+}
+.invite b {
+  color: #a9bcff;
+  font: 600 16px var(--title);
+}
+.invite span {
+  flex: 1 1 200px;
+}
+.lines .who {
+  flex: none;
+  width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

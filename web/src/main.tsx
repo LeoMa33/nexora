@@ -1,4 +1,6 @@
 import '@fontsource/barlow/latin-400.css'
+import type { Service } from './api/client'
+import { isTool } from './lib/infra'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow-semi-condensed/latin-500.css'
@@ -50,6 +52,7 @@ const infra = createRoute({
     link?: string
     request?: string
     stack?: string
+    tool?: Service['orchestrator']
     alone?: boolean
     network?: string
   } => ({
@@ -59,6 +62,7 @@ const infra = createRoute({
     request: text(s.request),
     stack: text(s.stack),
     alone: (s.alone === true && !!s.stack) || undefined,
+    tool: isTool(s.tool) ? s.tool : undefined,
     network: text(s.network),
   }),
 })

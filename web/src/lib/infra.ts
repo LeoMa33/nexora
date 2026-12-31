@@ -71,6 +71,7 @@ export const exposed = (s: Service) => published(s).filter((p) => !p.local)
 export const portLabel = (p: Service['ports'][number]) =>
   `${p.published}${p.protocol === 'tcp' ? '' : `/${p.protocol}`}${p.local ? ' (serveur seul)' : ''}`
 
+export const isTool = (x: unknown): x is Service['orchestrator'] => typeof x === 'string' && x in TOOLS
 export const TOOLS: Record<Service['orchestrator'], { name: string; short: string; tone: string }> = {
   swarm: { name: 'Docker Swarm', short: 'Swarm', tone: 'swarm' },
   compose: { name: 'Docker Compose', short: 'Compose', tone: 'compose' },
@@ -141,8 +142,8 @@ export function idleMembers(view: View, group: Group): Service[] {
   return ids.size < 2 ? [] : group.members.filter((s) => !used.has(s.id))
 }
 /** La carte réduite à une seule stack : ses services et ce qui les relie entre eux. */
-export function only(view: View, stack: string): View {
-  const services = view.services.filter((s) => s.stack === stack)
+export function only(view: View, keep: (s: Service) => boolean): View {
+  const services = view.services.filter(keep)
   const ids = new Set(services.map((s) => s.id))
   const inside = (l: { from: string; to: string }) => ids.has(l.from) && ids.has(l.to)
   return {

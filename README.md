@@ -121,6 +121,8 @@ Vos services ne sont pas touchés. Le compte reste dans le volume `nexora_donnee
 - Nexora peut aussi nettoyer un registre installé ici et chercher les failles des images à heure fixe. Les deux sont inactifs au départ.
 - Un service peut suivre la branche d'un dépôt Git (page « Registres »). Nexora ne construit rien : il lit la branche et le registre toutes les deux minutes, puis attend votre accord ou déploie la nouvelle image, selon votre choix. Une version que l'orchestrateur a refusée n'est pas essayée une deuxième fois.
 - Un signal peut partir toutes les 5 minutes vers un service extérieur (page « Alertes »), qui vous prévient quand il cesse. C'est le seul moyen de savoir que tout le serveur est arrêté.
+- La page « Logs » suit un service, ou tous à la fois, avec un filtre sur les alertes et les erreurs. Le niveau est deviné dans le texte de chaque ligne.
+- « Mettre à jour » peut d'abord copier les volumes du service. Si la copie échoue, rien n'est mis à jour.
 - La page « Historique » garde les événements 90 jours, les mesures 31 jours et vos actions un an.
 - La page Alertes envoie un message sur Discord quand un service tombe en panne et quand il repart, quand Swarm annule une mise à jour, quand une sauvegarde échoue, quand un serveur ne répond plus ou quand son disque se remplit. L'adresse du webhook est chiffrée et n'est plus jamais affichée. Nexora tourne sur le serveur qu'il surveille : si ce serveur s'arrête entièrement, il ne peut plus rien envoyer.
 - Les messages partent d'un conteneur jetable dédié : ni le serveur ni l'agent de Nexora n'ont accès à Internet.

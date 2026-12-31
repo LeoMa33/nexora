@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react'
 import type { LinkWork, Metrics, Service, Traffic, View } from '../api/client'
+import { localsOf } from '../lib/access'
 import { bytes, percent, plural } from '../lib/format'
 import {
   entryLabel,
@@ -39,6 +40,8 @@ type Props = {
   network: string | undefined
   onSelect: (id: string | undefined) => void
   onStack: (name: string | undefined) => void
+  /** N'afficher qu'un orchestrateur, ou tous. */
+  onTool: (kind: Service['orchestrator'] | undefined) => void
   onNetwork: (name: string | undefined) => void
   /** Ouvrir le détail d'un lien. */
   onEdge: (id: string) => void
@@ -82,6 +85,7 @@ export function InfraMap({
   network,
   onSelect,
   onStack,
+  onTool,
   onNetwork,
   onEdge,
   onOutside,
@@ -449,10 +453,17 @@ export function InfraMap({
         )}
         {/* Les noms passent au-dessus des lignes, sinon elles les barrent. */}
         {map.frames.map((f, i) => (
-          <div key={f.kind} className={`name ${f.kind}`} style={{ left: f.x + 12, top: f.y + 8 }}>
+          <button
+            key={f.kind}
+            type="button"
+            className={`name ${f.kind}`}
+            style={{ left: f.x + 12, top: f.y + 8 }}
+            title={map.frames.length > 1 ? `Voir ${TOOLS[f.kind].name} seul` : 'Revoir toute la carte'}
+            onClick={() => onTool(map.frames.length > 1 ? f.kind : undefined)}
+          >
             <b>{TOOLS[f.kind].name}</b>
             {i === 0 && <span>{clusterTitle(view, metrics)}</span>}
-          </div>
+          </button>
         ))}
         {map.boxes.map((b) => {
           const on = b.stack !== '' && stack === b.stack
@@ -492,6 +503,7 @@ export function InfraMap({
                     service={s}
                     title={s.shortName}
                     usage={metrics?.services[s.id]}
+                    local={localsOf(view, s).length > 0}
                     open={() => onSelect(s.id)}
                     hover={setHover}
                   />
@@ -577,11 +589,13 @@ function ServiceNode({
   service: s,
   title,
   usage,
+  local,
   open,
   hover,
 }: {
   service: Service
   title: string
+  local: boolean
   usage: { cpu: number; memory: number } | undefined
   open: () => void
   hover: (id?: string) => void
@@ -605,6 +619,12 @@ function ServiceNode({
         <b>{title}</b>
         <span className={state.tone}>{detail}</span>
       </div>
+      {local && (
+        <svg className="lock" viewBox="0 0 24 24" role="img" aria-label="Ouvert sur votre PC seulement">
+          <circle cx="12" cy="12" r="12" fill="#101114" />
+          <path d="M7 11h10v7H7zM9 11V8.500a3 3 0 0 1 6 0V11" fill="none" stroke="#ECEEF2" strokeWidth="1.800" />
+        </svg>
+      )}
       {s.desired > 1 && (
         <span className="count">×{s.running === s.desired ? s.desired : `${s.running}/${s.desired}`}</span>
       )}

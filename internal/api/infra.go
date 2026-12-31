@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -198,6 +199,27 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// everyLog remplace l'identifiant d'un service pour lire tous les services.
+const everyLog = "tous"
+
+// allLogs suit chaque service qui tourne, avec ses dernières lignes seulement.
+// Ceux de Nexora se lisent un par un.
+func (s *Server) allLogs(ctx context.Context, emit func(core.LogLine) error) {
+	var wg sync.WaitGroup
+	for _, x := range s.State.View().Services {
+		if x.Running == 0 || x.Stack == "nexora" {
+			continue
+		}
+		wg.Go(func() {
+			err := s.State.Logs(ctx, x.ID, core.LogOptions{Tail: 20, Follow: true}, emit)
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("logs interrompus", "service", x.Name, "erreur", err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	tail, err := strconv.Atoi(r.URL.Query().Get("tail"))
 	if err != nil || tail < 1 || tail > 2000 {
@@ -207,15 +229,21 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	lines := make(chan core.LogLine, 256)
 	ended := make(chan error, 1)
+	emit := func(l core.LogLine) error {
+		select {
+		case lines <- l:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	go func() {
-		ended <- s.State.Logs(ctx, r.PathValue("id"), core.LogOptions{Tail: tail, Follow: true}, func(l core.LogLine) error {
-			select {
-			case lines <- l:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		})
+		if id := r.PathValue("id"); id != everyLog {
+			ended <- s.State.Logs(ctx, id, core.LogOptions{Tail: tail, Follow: true}, emit)
+			return
+		}
+		s.allLogs(ctx, emit)
+		ended <- nil
 	}()
 
 	out := newSender(w)

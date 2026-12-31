@@ -259,7 +259,7 @@ export function Review({
           {file.isPending && <p className="mute">Vérification du fichier par Docker Compose.</p>}
           <Failure>{file.isError && messageOf(file.error)}</Failure>
           {file.data && file.data.lines.length > 0 && (
-            <pre className="lines">
+            <pre className="diff-lines">
               {file.data.lines.map((l, i) => (
                 <span key={i} className={l.kind}>
                   {l.kind === 'gap' ? '…' : `${{ old: '-', new: '+', same: ' ' }[l.kind]} ${l.text}`}

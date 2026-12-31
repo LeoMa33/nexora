@@ -55,11 +55,24 @@ export function Services() {
   const view = useLive((s) => s.view)
   const metrics = useLive((s) => s.metrics)
   const menus = useMenus(view)
+  const [tool, setTool] = useState<Service['orchestrator']>()
   const [gone, setGone] = useState<{ service: View['absent'][number]; forget: boolean }>()
   if (!view) return null
-  const rows = [...view.services].sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
+  const tools = [...new Set(view.services.map((s) => s.orchestrator))]
+  const rows = view.services
+    .filter((s) => !tool || s.orchestrator === tool)
+    .sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
   return (
     <Page title="Services" intro={`${plural(rows.length, 'service')}. Ceux qui ont un problème sont en tête.`}>
+      {tools.length > 1 && (
+        <fieldset className="seg" aria-label="Orchestrateur">
+          {[undefined, ...tools].map((t) => (
+            <button key={t ?? 'tous'} type="button" aria-pressed={tool === t} onClick={() => setTool(t)}>
+              {t ? TOOLS[t].name : 'Tous'}
+            </button>
+          ))}
+        </fieldset>
+      )}
       <Table
         rows={rows}
         id={(s) => s.id}
@@ -206,6 +219,22 @@ export function Services() {
   )
 }
 
+/** Ce qu'une stack consomme, et les domaines qui mènent à elle. */
+function StackUse({ view, services }: { view: View; services: Service[] }) {
+  const use = useLive((s) => s.metrics)?.services
+  const known = services.flatMap((s) => use?.[s.id] ?? [])
+  const ids = new Set(services.map((s) => s.id))
+  const hosts = [...new Set(view.sites.filter((x) => x.open && ids.has(x.service)).map((x) => x.host))]
+  return (
+    <p className="mute small">
+      {known.length > 0 &&
+        `Processeur ${percent(known.reduce((n, u) => n + u.cpu, 0))}, mémoire ${bytes(known.reduce((n, u) => n + u.memory, 0))}`}
+      {known.length > 0 && <br />}
+      {hosts.length > 0 ? hosts.join(', ') : 'Aucun domaine public'}
+    </p>
+  )
+}
+
 export function Stacks() {
   const view = useLive((s) => s.view)
   const [file, setFile] = useState<string>()
@@ -256,6 +285,7 @@ export function Stacks() {
                   </span>
                 </div>
               ))}
+              <StackUse view={view} services={s.services} />
               <p className="mute small">
                 <span className={`chip ${s.kind}`}>{TOOLS[s.kind].short}</span>{' '}
                 {!kube && `${plural(s.networks.length, 'réseau', 'réseaux')}, `}

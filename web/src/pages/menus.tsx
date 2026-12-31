@@ -88,6 +88,7 @@ export function useMenus(view: View | null) {
     openMenu(e, TOOLS[kind].name, 'Orchestrateur', [
       kind === 'compose' ? [] : create(kind === 'kubernetes' || undefined),
       [
+        { label: 'Voir seul sur la carte', run: () => go({ to: '/', search: { tool: kind } }) },
         { label: 'Voir les orchestrateurs', run: () => go({ to: '/orchestrateurs' }) },
         kind === 'kubernetes' && { label: 'Ouvrir la page Kubernetes', run: () => go({ to: '/kubernetes' }) },
       ],

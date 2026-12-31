@@ -1,8 +1,9 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { type MouseEvent, useState } from 'react'
+import type { View } from '../api/client'
 import { useLive } from '../api/live'
 import { plural } from '../lib/format'
-import { groupNetworks, isNPM, isOwn, only, stacksOf, troubled } from '../lib/infra'
+import { groupNetworks, isNPM, isOwn, linkable, only, stacksOf, troubled } from '../lib/infra'
 import { VISITORS } from '../map/layout'
 import { InfraMap, type Target } from '../map/Map'
 import { openMenu } from '../ui/Menu'
@@ -23,11 +24,12 @@ export function Infra() {
   const metrics = useLive((s) => s.metrics)
   const traffic = useLive((s) => s.traffic)
   const live = useTrafficShown()
-  const { service, part, link, request, stack, alone, network: wanted } = route.useSearch()
+  const { service, part, link, request, stack, alone, tool, network: wanted } = route.useSearch()
   const [pair, setPair] = useState<Pair>()
   const [publishing, setPublishing] = useState<{ service?: string; plain?: Pair }>()
   const [editing, setEditing] = useState<{ without?: string }>()
   const [restoring, setRestoring] = useState(false)
+  const [linking, setLinking] = useState(false)
   const navigate = route.useNavigate()
   const menus = useMenus(view)
   if (!view) return null
@@ -69,7 +71,12 @@ export function Infra() {
     const plain = ends.length === 2 && !ends.includes(VISITORS) && !ends.every(isDoor)
     setPublishing({ service: ends.find((x) => !isDoor(x)), plain: plain ? { from, to } : undefined })
   }
-  const shown = alone && stack ? only(view, stack) : view
+  const shown = tool
+    ? only(view, (s) => s.orchestrator === tool)
+    : alone && stack
+      ? only(view, (s) => s.stack === stack)
+      : view
+  const setTool = (kind?: typeof tool) => navigate({ search: kind && kind !== tool ? { tool: kind } : {} })
   const menu = (e: MouseEvent, on: Target) => {
     if (on.kind === 'service') {
       const s = view.services.find((x) => x.id === on.id)
@@ -136,8 +143,8 @@ export function Infra() {
               })),
             ]}
           />
-          {alone && (
-            <button type="button" className="btn small" onClick={() => setStack()}>
+          {(alone || tool) && (
+            <button type="button" className="btn small" onClick={() => setTool()}>
               Revoir toute la carte
             </button>
           )}
@@ -151,6 +158,9 @@ export function Infra() {
               Modifier le réseau
             </button>
           )}
+          <button type="button" className="btn small" onClick={() => setLinking(true)}>
+            Relier deux services
+          </button>
           <TrafficSwitch view={view} live={traffic} />
         </div>
         {(bad.length > 0 || outside > 0 || lost.length > 0) && (
@@ -176,7 +186,7 @@ export function Infra() {
           <p className="empty">{view.ready ? 'Aucun service ne tourne.' : view.problem}</p>
         ) : (
           <InfraMap
-            key={alone ? stack : ''}
+            key={tool ?? (alone ? stack : '')}
             view={shown}
             metrics={metrics}
             selected={link ?? current?.id}
@@ -184,6 +194,7 @@ export function Infra() {
             network={network?.name}
             onSelect={open}
             onStack={setStack}
+            onTool={setTool}
             onNetwork={openNetwork}
             onEdge={openLink}
             onOutside={() => openLink(VISITORS)}
@@ -193,6 +204,7 @@ export function Infra() {
             onRequest={openRequest}
           />
         )}
+        <KubeInvite view={view} />
         {live && <LastRequests view={view} live={live} onPick={openRequest} />}
       </div>
       {request && (
@@ -233,6 +245,16 @@ export function Infra() {
         />
       )}
       {restoring && <RestoreDialog services={lost} onClose={() => setRestoring(false)} />}
+      {linking && (
+        <LinkStart
+          view={view}
+          onClose={() => setLinking(false)}
+          onPick={(p) => {
+            setLinking(false)
+            connect(p)
+          }}
+        />
+      )}
       {pair && <LinkDialog view={view} pair={pair} onClose={() => setPair(undefined)} />}
       {editing && network && (
         <NetworkDialog view={view} network={network} {...editing} onClose={() => setEditing(undefined)} />
@@ -266,6 +288,81 @@ export function Infra() {
           </p>
         </Dialog>
       )}
+    </div>
+  )
+}
+
+/** Relier sans tracer de trait : les deux points se choisissent dans des listes. */
+function LinkStart({ view, onPick, onClose }: { view: View; onPick: (p: Pair) => void; onClose: () => void }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const list = view.services.filter((s) => linkable(s) || isNPM(s))
+  return (
+    <Dialog
+      title="Relier deux services"
+      onClose={onClose}
+      onSubmit={() => onPick({ from, to })}
+      actions={
+        <button type="submit" className="btn main" disabled={!from || !to}>
+          Continuer
+        </button>
+      }
+    >
+      <p className="mute">Vous pouvez aussi tirer un trait sur la carte, depuis le point bleu d’un service.</p>
+      <div className="field">
+        <label htmlFor="lien-de">Premier service</label>
+        <select id="lien-de" value={from} onChange={(e) => setFrom(e.target.value)}>
+          <option value="">Choisir</option>
+          {list
+            .filter((s) => s.id !== to)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="lien-a">À relier à</label>
+        <select id="lien-a" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Choisir</option>
+          <option value={VISITORS}>Internet, par un domaine</option>
+          {list
+            .filter((s) => s.id !== from)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+      </div>
+    </Dialog>
+  )
+}
+
+const HUSH = 'nexora.sans-kubernetes'
+
+/** La place de Kubernetes sur la carte tant qu'il n'est pas installé. */
+function KubeInvite({ view }: { view: View }) {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HUSH) === '1')
+  if (hidden || !view.ready || view.orchestrators.some((o) => o.kind === 'kubernetes')) return null
+  return (
+    <div className="invite">
+      <b>Kubernetes</b>
+      <span>Pas encore installé sur ce serveur.</span>
+      <Link to="/orchestrateurs" className="btn small">
+        Créer le cluster
+      </Link>
+      <button
+        type="button"
+        className="btn small"
+        onClick={() => {
+          localStorage.setItem(HUSH, '1')
+          setHidden(true)
+        }}
+      >
+        Masquer
+      </button>
     </div>
   )
 }

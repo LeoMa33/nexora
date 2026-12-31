@@ -37,6 +37,25 @@ const WAYS: [Way, string, string][] = [
   ['roll', 'Progressive', 'Les répliques sont remplacées une par une. Simple, sans réglage.'],
 ]
 
+/** Copie des volumes, et n'aboutit qu'une fois la copie faite. */
+async function saved(volumes: { node: string; name: string }[], since: number, tell: (step: string) => void) {
+  await unwrap(api.POST('/api/backups', { body: { volumes } }))
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1500))
+    const now = await unwrap(api.GET('/api/backups'))
+    if (now.work) {
+      tell(`Copie des données, ${now.work.percent} %`)
+      continue
+    }
+    // L'heure du serveur et celle du navigateur peuvent différer un peu.
+    if (!now.last || Date.parse(now.last.end) < since - 60_000) continue
+    const failed = now.last.failed[0]
+    if (failed) throw new Error(`La sauvegarde a échoué, rien n’a été mis à jour. ${failed.reason}`)
+    if (volumes.every((v) => now.last?.done.some((d) => d.name === v.name))) return
+    throw new Error('La sauvegarde n’a pas copié ces données, rien n’a été mis à jour.')
+  }
+}
+
 /** Choisit une version, puis la façon d'y faire passer les visiteurs. */
 export function UpdateDialog({
   service: s,
@@ -55,6 +74,23 @@ export function UpdateDialog({
   const [image, setImage] = useState(form.image)
   const [way, setWay] = useState<Way>(s.alone ? 'roll' : 'canary')
   const [auto, setAuto] = useState(true)
+  const node = s.tasks.find((t) => t.state === 'running')?.nodeId ?? view.nodes[0]?.id ?? ''
+  const volumes = s.orchestrator === 'kubernetes' ? [] : s.mounts.filter((m) => m.type === 'volume' && !m.readOnly)
+  const [save, setSave] = useState(false)
+  const [step, setStep] = useState('')
+  const copy = useSensitive({
+    action: async () => {
+      const wanted = volumes.map((m) => ({ node, name: m.source }))
+      const since = Date.now()
+      setStep('Copie des données')
+      try {
+        await saved(wanted, since, setStep)
+      } finally {
+        setStep('')
+      }
+    },
+    onDone: () => onRoll(image),
+  })
   const npm = npmFor(view, s)
   const beside = way !== 'roll'
   const { state, refresh } = useNPM(beside ? npm : undefined)
@@ -75,7 +111,7 @@ export function UpdateDialog({
   const need = metrics?.services[s.id]?.memory ?? 0
   const free = Object.values(metrics?.nodes ?? {}).reduce((n, x) => Math.max(n, x.memoryTotal - x.memoryUsed), 0)
   const same = image === form.image
-  const run = !beside ? undefined : signed ? start : login
+  const run = !beside ? (save ? copy : undefined) : signed ? start : login
   return (
     <Dialog
       title={`Mettre à jour ${s.name}`}
@@ -84,7 +120,9 @@ export function UpdateDialog({
       actions={
         <button type="submit" className="btn main" disabled={same || run?.pending || (beside && !state.data)}>
           {!beside
-            ? 'Voir les changements'
+            ? save
+              ? step || 'Sauvegarder, puis voir les changements'
+              : 'Voir les changements'
             : !signed
               ? 'Connecter NPM et continuer'
               : start.pending
@@ -117,6 +155,18 @@ export function UpdateDialog({
           )
         })}
       </fieldset>
+      {!beside && volumes.length > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+          <span>
+            Sauvegarder ses données avant
+            <small className="mute">
+              {volumes.map((m) => m.source).join(', ')}. Le service est mis en pause quelques secondes. La mise à jour
+              attend que la copie soit faite.
+            </small>
+          </span>
+        </label>
+      )}
       {beside && (
         <>
           <p className="mute">
