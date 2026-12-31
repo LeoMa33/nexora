@@ -246,7 +246,11 @@ export function InternetDialog({ service: s, view, onClose }: { service: Service
               peut refuser un appel de temps en temps.
             </p>
           )}
-          {!isKube(s) && <p>Le pare-feu de Nexora est lancé s’il ne l’est pas encore. Il ne ferme aucun port.</p>}
+          {!isKube(s) && (
+            <p>
+              Le pare-feu de Nexora est lancé s’il ne l’est pas encore. Les ports que vous y aviez fermés se referment.
+            </p>
+          )}
         </div>
       )}
       {way !== 'all' && isNPM(s) && (

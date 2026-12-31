@@ -213,11 +213,11 @@ func (r *Reader) SetInternet(ctx context.Context, o core.InternetOrder) error {
 		if slices.ContainsFunc(list.Items, func(c container.Summary) bool { return owns(me, c.Labels) && c.HostConfig.NetworkMode == "host" }) {
 			return core.Refusal("Ce service utilise directement le réseau du serveur : ce qu'il envoie ne se distingue pas du reste.")
 		}
-		if err := r.needHost(ctx); err != nil {
-			return err
-		}
 	} else if len(r.Cuts()) == 0 {
 		return nil
+	}
+	if err := r.needHost(ctx); err != nil {
+		return err
 	}
 	same := func(c core.Cut) bool { return c.Name == me.Name && c.Compose == me.Compose }
 	cuts := slices.DeleteFunc(r.Cuts(), same)
