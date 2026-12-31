@@ -35,6 +35,7 @@ type Kind string
 const (
 	Sweep Kind = "sweep" // rendre la place d'un registre installé ici
 	Scan  Kind = "scan"  // chercher les failles des images en service
+	Disk  Kind = "disk"  // supprimer les images qui ne servent plus
 )
 
 // Chore est ce que l'utilisateur règle.
@@ -57,7 +58,7 @@ type Passed struct {
 }
 
 type Duty struct {
-	Kind    Kind       `json:"kind" enum:"sweep,scan"`
+	Kind    Kind       `json:"kind" enum:"disk,sweep,scan"`
 	Plan    Chore      `json:"plan"`
 	Next    *time.Time `json:"next,omitempty"`
 	Running bool       `json:"running"`
@@ -75,6 +76,8 @@ type saved struct {
 type Infra interface {
 	View() state.View
 	SweepRegistry(ctx context.Context, id string, o core.SweepOrder) (core.Sweep, error)
+	Waste(ctx context.Context, node string) (core.Waste, error)
+	Clean(ctx context.Context, node string, o core.CleanOrder) (core.Cleaned, error)
 }
 
 type Scans interface {
@@ -105,6 +108,7 @@ func (k *Keeper) load(ctx context.Context) (map[Kind]saved, error) {
 	out := map[Kind]saved{
 		Sweep: {Plan: Chore{Schedule: "0 4 1 * *", Zone: "Europe/Paris"}},
 		Scan:  {Plan: Chore{Schedule: "0 5 * * *", Zone: "Europe/Paris"}},
+		Disk:  {Plan: Chore{Schedule: "0 4 * * 0", Zone: "Europe/Paris"}},
 	}
 	raw, err := k.Store.GetSetting(ctx, keyDuties)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -142,7 +146,7 @@ func (k *Keeper) List(ctx context.Context) ([]Duty, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	out := []Duty{}
-	for _, kind := range []Kind{Sweep, Scan} {
+	for _, kind := range []Kind{Disk, Sweep, Scan} {
 		s := all[kind]
 		d := Duty{Kind: kind, Plan: s.Plan, Last: s.Last, Running: k.running[kind]}
 		if s.Plan.On {
@@ -228,7 +232,7 @@ func (k *Keeper) due(ctx context.Context, now time.Time) {
 		slog.Error("lire l'entretien prévu", "erreur", err)
 		return
 	}
-	for _, kind := range []Kind{Sweep, Scan} {
+	for _, kind := range []Kind{Disk, Sweep, Scan} {
 		s := all[kind]
 		if !s.Plan.On || !k.Infra.View().Ready {
 			continue
@@ -257,10 +261,13 @@ func (k *Keeper) do(ctx context.Context, kind Kind) {
 	from := time.Now()
 	var text string
 	var warn bool
-	title := map[Kind]string{Sweep: "Nettoyage du registre", Scan: "Recherche de failles"}[kind]
-	if kind == Sweep {
+	title := map[Kind]string{Sweep: "Nettoyage du registre", Scan: "Recherche de failles", Disk: "Nettoyage du disque"}[kind]
+	switch kind {
+	case Sweep:
 		text, err = k.sweep(ctx, all[kind].Plan)
-	} else {
+	case Disk:
+		text, err = k.disk(ctx)
+	default:
 		text, warn, err = k.scan(ctx)
 	}
 	if ctx.Err() != nil {
@@ -308,6 +315,66 @@ func (k *Keeper) sweep(ctx context.Context, p Chore) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%s, %d Mo libérés", s.Name, done.Bytes/1_000_000), nil
+}
+
+// disk supprime les images inutilisées de chaque serveur.
+func (k *Keeper) disk(ctx context.Context) (string, error) {
+	view := k.Infra.View()
+	if !view.Online {
+		return "", core.Refusal("Nexora ne voit pas vos services en ce moment : il ne peut pas savoir quelles images servent encore.")
+	}
+	var freed int64
+	gone, failed := 0, []string{}
+	for _, n := range view.Nodes {
+		if !n.Ready {
+			failed = append(failed, n.Name+" ne répond pas")
+			continue
+		}
+		waste, err := k.Infra.Waste(ctx, n.ID)
+		if err != nil {
+			return "", err
+		}
+		o := core.CleanOrder{Images: spare(waste.Images), Containers: []string{}, Cache: waste.Cache > 0}
+		if len(o.Images) == 0 && !o.Cache {
+			continue
+		}
+		done, err := k.Infra.Clean(ctx, n.ID, o)
+		if err != nil {
+			return "", err
+		}
+		freed, gone, failed = freed+done.Freed, gone+len(o.Images)-len(done.Failed), append(failed, done.Failed...)
+	}
+	if len(failed) > 0 {
+		return "", core.Refusal(fmt.Sprintf("%d Mo libérés. Non supprimé : %s", freed/1_000_000, strings.Join(failed[:min(3, len(failed))], " ; ")))
+	}
+	return fmt.Sprintf("%s, %d Mo libérés", count(gone, "image supprimée", "images supprimées"), freed/1_000_000), nil
+}
+
+// spare choisit les images à supprimer sans personne pour regarder : jamais une
+// image construite ici, qu'aucun registre ne rendrait, et pour chaque nom la
+// plus récente reste, en plus de celle en service et de la précédente.
+func spare(list []core.WasteImage) []string {
+	sorted := slices.SortedFunc(slices.Values(list), func(a, b core.WasteImage) int { return b.Created.Compare(a.Created) })
+	out, kept := []string{}, map[string]bool{}
+	for _, i := range sorted {
+		if i.Local {
+			continue
+		}
+		keep := false
+		for _, t := range i.Tags {
+			name := t
+			if at := strings.LastIndex(t, ":"); at > strings.LastIndex(t, "/") {
+				name = t[:at]
+			}
+			if !kept[name] {
+				kept[name], keep = true, true
+			}
+		}
+		if !keep {
+			out = append(out, i.ID)
+		}
+	}
+	return out
 }
 
 // scan cherche les failles de chaque image, et compare à la fois d'avant.

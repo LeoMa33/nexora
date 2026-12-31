@@ -26,6 +26,24 @@ func TestAround(t *testing.T) {
 	}
 }
 
+func TestRhythm(t *testing.T) {
+	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		every           int
+		now, last, next time.Time
+	}{
+		{6, at(30, 10), at(30, 9), at(30, 15)},
+		{6, at(30, 1), at(29, 21), at(30, 3)},
+		{12, at(30, 15), at(30, 15), at(31, 3)},
+		{168, at(30, 10), at(27, 3), at(34, 3)},
+		{168, at(27, 1), at(20, 3), at(27, 3)},
+	} {
+		if last, next := (Plan{Hour: 3, Zone: "UTC", Every: c.every}).around(c.now); !last.Equal(c.last) || !next.Equal(c.next) {
+			t.Errorf("toutes les %d h, à %v : %v puis %v", c.every, c.now, last, next)
+		}
+	}
+}
+
 func TestChosen(t *testing.T) {
 	v := state.View{}
 	for _, x := range []core.Volume{

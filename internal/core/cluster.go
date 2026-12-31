@@ -81,6 +81,14 @@ type Waste struct {
 	Images     []WasteImage     `json:"images"`
 	Containers []WasteContainer `json:"containers"`
 	Cache      int64            `json:"cache"` // cache de construction
+	// Space est la place prise par Docker en tout, utilisée ou non.
+	Space DiskSpace `json:"space"`
+}
+
+type DiskSpace struct {
+	Images  int64 `json:"images"`
+	Volumes int64 `json:"volumes"`
+	Cache   int64 `json:"cache"`
 }
 
 type CleanOrder struct {

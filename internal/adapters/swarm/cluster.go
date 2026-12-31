@@ -231,7 +231,7 @@ func (r *Reader) Waste(ctx context.Context) (core.Waste, error) {
 			return
 		},
 		func() (err error) {
-			disk, err = r.docker.DiskUsage(ctx, client.DiskUsageOptions{BuildCache: true})
+			disk, err = r.docker.DiskUsage(ctx, client.DiskUsageOptions{Images: true, Volumes: true, BuildCache: true})
 			return
 		},
 		func() (err error) {
@@ -246,6 +246,7 @@ func (r *Reader) Waste(ctx context.Context) (core.Waste, error) {
 		return out, fmt.Errorf("mesurer le disque : %w", err)
 	}
 	out.Cache = disk.BuildCache.Reclaimable
+	out.Space = core.DiskSpace{Images: disk.Images.TotalSize, Volumes: disk.Volumes.TotalSize, Cache: disk.BuildCache.TotalSize}
 
 	used := map[string]bool{}
 	for _, c := range containers.Items {

@@ -78,9 +78,9 @@ func (s *Server) taskRoutes(api huma.API) {
 			return &none{}, nil
 		})
 
-	names := map[duty.Kind]string{duty.Sweep: "nettoyage du registre", duty.Scan: "recherche de failles"}
+	names := map[duty.Kind]string{duty.Sweep: "nettoyage du registre", duty.Scan: "recherche de failles", duty.Disk: "nettoyage du disque"}
 	type dutyIn struct {
-		Kind string `path:"kind" enum:"sweep,scan"`
+		Kind string `path:"kind" enum:"disk,sweep,scan"`
 	}
 	huma.Register(api, route("duties", "GET", "/api/duties", "Entretien que Nexora fait seul"),
 		func(ctx context.Context, _ *struct{}) (*body[[]duty.Duty], error) {
@@ -92,7 +92,7 @@ func (s *Server) taskRoutes(api huma.API) {
 		})
 	huma.Register(api, route("duty-set", "PUT", "/api/duties/{kind}", "Régler un entretien"),
 		func(ctx context.Context, in *struct {
-			Kind string `path:"kind" enum:"sweep,scan"`
+			Kind string `path:"kind" enum:"disk,sweep,scan"`
 			Body duty.Chore
 		}) (*none, error) {
 			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {

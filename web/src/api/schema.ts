@@ -2274,6 +2274,14 @@ export interface components {
             kind: "same" | "old" | "new" | "gap";
             text: string;
         };
+        DiskSpace: {
+            /** Format: int64 */
+            cache: number;
+            /** Format: int64 */
+            images: number;
+            /** Format: int64 */
+            volumes: number;
+        };
         Domain: {
             aside?: components["schemas"]["DomainAside"];
             /** Format: int64 */
@@ -2385,7 +2393,7 @@ export interface components {
         };
         Duty: {
             /** @enum {string} */
-            kind: "sweep" | "scan";
+            kind: "disk" | "sweep" | "scan";
             last?: components["schemas"]["Passed"];
             /** Format: date-time */
             next?: string;
@@ -3281,6 +3289,11 @@ export interface components {
             events: components["schemas"]["Event"][];
         };
         Plan: {
+            /**
+             * Format: int64
+             * @enum {integer}
+             */
+            every: 0 | 6 | 12 | 24 | 168;
             /** Format: int64 */
             hour: number;
             /** Format: int64 */
@@ -3867,6 +3880,7 @@ export interface components {
             cache: number;
             containers: components["schemas"]["WasteContainer"][];
             images: components["schemas"]["WasteImage"][];
+            space: components["schemas"]["DiskSpace"];
         };
         WasteContainer: {
             id: string;
@@ -5316,7 +5330,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "sweep" | "scan";
+                kind: "disk" | "sweep" | "scan";
             };
             cookie?: never;
         };
@@ -5349,7 +5363,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "sweep" | "scan";
+                kind: "disk" | "sweep" | "scan";
             };
             cookie?: never;
         };

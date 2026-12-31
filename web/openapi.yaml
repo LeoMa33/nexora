@@ -590,6 +590,23 @@ components:
         - kind
         - text
       type: object
+    DiskSpace:
+      additionalProperties: false
+      properties:
+        cache:
+          format: int64
+          type: integer
+        images:
+          format: int64
+          type: integer
+        volumes:
+          format: int64
+          type: integer
+      required:
+        - images
+        - volumes
+        - cache
+      type: object
     Domain:
       additionalProperties: false
       properties:
@@ -932,6 +949,7 @@ components:
       properties:
         kind:
           enum:
+            - disk
             - sweep
             - scan
           type: string
@@ -3484,6 +3502,15 @@ components:
     Plan:
       additionalProperties: false
       properties:
+        every:
+          enum:
+            - 0
+            - 6
+            - 12
+            - 24
+            - 168
+          format: int64
+          type: integer
         hour:
           format: int64
           maximum: 23
@@ -3507,6 +3534,7 @@ components:
       required:
         - nightly
         - hour
+        - every
         - zone
         - keep
         - skip
@@ -5249,10 +5277,13 @@ components:
           items:
             $ref: "#/components/schemas/WasteImage"
           type: array
+        space:
+          $ref: "#/components/schemas/DiskSpace"
       required:
         - images
         - containers
         - cache
+        - space
       type: object
     WasteContainer:
       additionalProperties: false
@@ -6350,6 +6381,7 @@ paths:
           required: true
           schema:
             enum:
+              - disk
               - sweep
               - scan
             type: string
@@ -6378,6 +6410,7 @@ paths:
           required: true
           schema:
             enum:
+              - disk
               - sweep
               - scan
             type: string

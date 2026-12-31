@@ -5,7 +5,7 @@ import { useLive } from '../api/live'
 import { ago, bytes, dateTime, plural } from '../lib/format'
 import { everyone, isKube, isOwn, isProxy, spaceOf } from '../lib/infra'
 import { Combo } from '../ui/Combo'
-import { Dialog, Failure, Field, Page, Table } from '../ui/parts'
+import { Dialog, Dot, Failure, Field, Page, Table } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { ServiceLink, StackName, Users } from './lists'
 
@@ -78,6 +78,7 @@ export function Storage() {
         </button>
       }
     >
+      <DiskUse view={view} report={report} />
       <section className="vault">
         <h2>Sauvegardes</h2>
         <Failure>{state.isError && state.error.message}</Failure>
@@ -387,7 +388,7 @@ function Summary({
       <p>
         {r.plan.nightly ? (
           <>
-            <b className="good">Chaque nuit à {r.plan.hour} h</b>, {plural(night, 'volume')} sur{' '}
+            <b className="good">{rhythm(r.plan)}</b>, {plural(night, 'volume')} sur{' '}
             {rows.filter((v) => !v.gone && !anonymous(v.name) && !isOwn(v)).length}.
             {r.next && <span className="mute"> Prochaine le {dateTime(r.next)}.</span>}
           </>
@@ -474,6 +475,88 @@ function Summary({
   )
 }
 
+type Every = Report['plan']['every']
+
+const rhythm = ({ every, hour }: Report['plan']) =>
+  every === 6 || every === 12
+    ? `Toutes les ${every} heures, dont une à ${hour} h`
+    : `${every === 168 ? 'Chaque dimanche' : 'Chaque nuit'} à ${hour} h`
+
+/** Ce qui remplit le disque de chaque serveur. */
+function DiskUse({ view, report }: { view: View; report: Report | undefined }) {
+  const metrics = useLive((s) => s.metrics)
+  return (
+    <section>
+      <h2>Disque</h2>
+      {view.nodes
+        .filter((n) => n.ready)
+        .map((n) => (
+          <NodeDisk
+            key={n.id}
+            node={n}
+            several={view.nodes.length > 1}
+            use={metrics?.nodes[n.id]}
+            saves={report?.shelves.find((s) => s.node === n.id)?.size ?? 0}
+          />
+        ))}
+    </section>
+  )
+}
+
+function NodeDisk({
+  node,
+  several,
+  use,
+  saves,
+}: {
+  node: View['nodes'][number]
+  several: boolean
+  use: { diskUsed: number; diskTotal: number } | undefined
+  saves: number
+}) {
+  const waste = useQuery({
+    queryKey: ['waste', node.id],
+    staleTime: 300_000,
+    queryFn: () => unwrap(api.GET('/api/nodes/{node}/waste', { params: { path: { node: node.id } } })),
+  })
+  if (!use?.diskTotal) return null
+  const space = waste.data?.space
+  const parts: [string, number, string][] = [
+    ['Volumes', space?.volumes ?? 0, '#5CC3F2'],
+    ['Sauvegardes', saves, '#6FE0A8'],
+    ['Images', space?.images ?? 0, '#F5BE3D'],
+    ['Cache de construction', space?.cache ?? 0, '#B79CF0'],
+  ]
+  const rest = Math.max(0, use.diskUsed - parts.reduce((n, [, x]) => n + x, 0))
+  const all: typeof parts = [...parts, [space ? 'Système et le reste' : 'Utilisé', rest, '#8A92A3']]
+  return (
+    <div className="disk">
+      <p>
+        {several && <b>{node.name} : </b>}
+        {bytes(use.diskUsed)} utilisés sur {bytes(use.diskTotal)}
+        {waste.isPending && <span className="mute"> Calcul de la répartition.</span>}
+      </p>
+      <div className="disk-bar" aria-hidden="true">
+        {all.map(([name, size, color]) => (
+          <i key={name} style={{ width: `${(100 * size) / use.diskTotal}%`, background: color }} />
+        ))}
+      </div>
+      <ul>
+        {all
+          .filter(([, size]) => size > 0)
+          .map(([name, size, color]) => (
+            <li key={name}>
+              <Dot color={color} /> {name} <span className="mute">{bytes(size)}</span>
+            </li>
+          ))}
+        <li>
+          Libre <span className="mute">{bytes(use.diskTotal - use.diskUsed)}</span>
+        </li>
+      </ul>
+    </div>
+  )
+}
+
 function PlanDialog({
   report,
   rows,
@@ -489,20 +572,28 @@ function PlanDialog({
   const [nightly, setNightly] = useState(true)
   const [hour, setHour] = useState(plan.nightly ? plan.hour : 3)
   const [keep, setKeep] = useState(String(plan.keep))
+  const [every, setEvery] = useState<Every>(plan.every || 24)
   const [skip, setSkip] = useState<Target[]>(plan.skip)
   const list = rows.filter((v) => !v.gone && v.driver === 'local' && !anonymous(v.name) && !isOwn(v))
   const run = useSensitive({
     action: () =>
       unwrap(
         api.PUT('/api/backups/plan', {
-          body: { nightly, hour, keep: Number(keep), skip, zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          body: {
+            nightly,
+            hour,
+            every,
+            keep: Number(keep),
+            skip,
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
         }),
       ),
     onDone: onSaved,
   })
   return (
     <Dialog
-      title="Sauvegarde de nuit"
+      title="Sauvegarde automatique"
       onClose={onClose}
       onSubmit={run.submit}
       actions={
@@ -513,13 +604,22 @@ function PlanDialog({
     >
       <label className="check">
         <input type="checkbox" checked={nightly} onChange={(e) => setNightly(e.target.checked)} />
-        <span>Sauvegarder chaque nuit</span>
+        <span>Sauvegarder à heure fixe</span>
       </label>
       {nightly && (
         <>
+          <div className="field">
+            <label htmlFor="rythme">Rythme</label>
+            <select id="rythme" value={every} onChange={(e) => setEvery(Number(e.target.value) as Every)}>
+              <option value={6}>Toutes les 6 heures</option>
+              <option value={12}>Toutes les 12 heures</option>
+              <option value={24}>Chaque nuit</option>
+              <option value={168}>Chaque dimanche</option>
+            </select>
+          </div>
           <div className="pair">
             <div className="field">
-              <label htmlFor="heure">Heure</label>
+              <label htmlFor="heure">{every < 24 ? 'À partir de' : 'Heure'}</label>
               <select id="heure" value={hour} onChange={(e) => setHour(Number(e.target.value))}>
                 {Array.from({ length: 24 }, (_, h) => (
                   <option key={h} value={h}>

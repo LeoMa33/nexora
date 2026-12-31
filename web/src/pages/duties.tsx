@@ -13,6 +13,11 @@ import { useSensitive } from '../ui/sensitive'
 type Duty = components['schemas']['Duty']
 
 const WORDS: Record<Duty['kind'], { name: string; what: string; on: string }> = {
+  disk: {
+    name: 'Nettoyer le disque',
+    what: 'Supprime les images dont aucun service ne se sert. Reste toujours la plus récente de chacune, celles construites ici et les volumes.',
+    on: 'Nettoyer à heure fixe',
+  },
   sweep: {
     name: 'Nettoyer un registre',
     what: 'Rend la place des images supprimées. Le registre s’arrête le temps du nettoyage.',
@@ -161,7 +166,9 @@ function DutyDialog({
         <p>
           {d.kind === 'sweep'
             ? `S’il y a de la place à rendre, ${d.plan.service} s’arrête pendant le nettoyage : aucun envoi ni téléchargement d’image ne passera. La suppression est définitive.`
-            : 'Toutes les images en service sont vérifiées l’une après l’autre. Cela peut prendre plusieurs minutes, vos services continuent.'}
+            : d.kind === 'disk'
+              ? 'Chaque serveur est nettoyé maintenant. Une image supprimée se télécharge de nouveau au besoin.'
+              : 'Toutes les images en service sont vérifiées l’une après l’autre. Cela peut prendre plusieurs minutes, vos services continuent.'}
         </p>
       ) : (
         <>

@@ -2,6 +2,7 @@ package duty
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,26 @@ func (i *infra) SweepRegistry(_ context.Context, _ string, o core.SweepOrder) (c
 	return i.plan, i.err
 }
 
+func (i *infra) Waste(context.Context, string) (core.Waste, error) { return core.Waste{}, nil }
+func (i *infra) Clean(context.Context, string, core.CleanOrder) (core.Cleaned, error) {
+	return core.Cleaned{}, nil
+}
+
+func TestSpare(t *testing.T) {
+	day := func(n int) time.Time { return time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC) }
+	got := spare([]core.WasteImage{
+		{ID: "vieille", Tags: []string{"nginx:1.26"}, Created: day(1)},
+		{ID: "recente", Tags: []string{"nginx:1.27"}, Created: day(2)},
+		{ID: "maison", Tags: []string{"site:1"}, Created: day(1), Local: true},
+		{ID: "ailleurs", Tags: []string{"localhost:5000/outil:2"}, Created: day(3)},
+		{ID: "ailleurs-1", Tags: []string{"localhost:5000/outil"}, Created: day(2)},
+		{ID: "anonyme", Tags: []string{}, Created: day(4)},
+	})
+	if want := []string{"anonyme", "ailleurs-1", "vieille"}; !slices.Equal(got, want) {
+		t.Errorf("%v au lieu de %v", got, want)
+	}
+}
+
 func TestSweep(t *testing.T) {
 	st, err := store.Open(t.Context(), t.TempDir())
 	if err != nil {
@@ -38,12 +59,12 @@ func TestSweep(t *testing.T) {
 	last := func() Passed {
 		t.Helper()
 		list, err := k.List(t.Context())
-		if err != nil || list[0].Last == nil {
+		if err != nil || list[1].Last == nil {
 			t.Fatalf("%+v, %v", list, err)
 		}
-		return *list[0].Last
+		return *list[1].Last
 	}
-	if list, err := k.List(t.Context()); err != nil || list[0].Plan.On || list[1].Plan.On {
+	if list, err := k.List(t.Context()); err != nil || slices.ContainsFunc(list, func(d Duty) bool { return d.Plan.On }) {
 		t.Fatalf("rien ne doit être actif au départ : %+v, %v", list, err)
 	}
 	k.due(t.Context(), time.Now().Add(60*24*time.Hour))

@@ -49,10 +49,12 @@ type Target struct {
 
 // Plan règle la sauvegarde de nuit.
 type Plan struct {
-	Nightly bool   `json:"nightly"`
-	Hour    int    `json:"hour" minimum:"0" maximum:"23"`
-	Zone    string `json:"zone" maxLength:"64"`
-	Keep    int    `json:"keep" minimum:"1" maximum:"365"`
+	Nightly bool `json:"nightly"`
+	Hour    int  `json:"hour" minimum:"0" maximum:"23"`
+	// Every est l'écart en heures. Une semaine tombe le dimanche.
+	Every int    `json:"every" enum:"0,6,12,24,168"`
+	Zone  string `json:"zone" maxLength:"64"`
+	Keep  int    `json:"keep" minimum:"1" maximum:"365"`
 	// Skip liste les volumes que la nuit laisse de côté.
 	Skip []Target `json:"skip" maxItems:"500"`
 }
@@ -178,7 +180,7 @@ func (k *Keeper) SetPlan(ctx context.Context, p Plan) error {
 		return err
 	}
 	next := saved{Plan: p, Since: old.Since}
-	if p.Nightly && (!old.Nightly || old.Hour != p.Hour || old.Zone != p.Zone) {
+	if p.Nightly && (!old.Nightly || old.Hour != p.Hour || old.Every != p.Every || old.Zone != p.Zone) {
 		next.Since = time.Now()
 	}
 	if p.Nightly {
@@ -197,6 +199,24 @@ func (p Plan) around(now time.Time) (last, next time.Time) {
 	}
 	t := now.In(zone)
 	at := func(day int) time.Time { return time.Date(t.Year(), t.Month(), t.Day()+day, p.Hour, 0, 0, 0, zone) }
+	switch p.Every {
+	case 6, 12:
+		// Toujours à l'heure de l'horloge, même le jour d'un changement d'heure.
+		slot := func(n int) time.Time {
+			return time.Date(t.Year(), t.Month(), t.Day(), p.Hour+n*p.Every, 0, 0, 0, zone)
+		}
+		for n := -24 / p.Every; ; n++ {
+			if s := slot(n + 1); s.After(now) {
+				return slot(n), s
+			}
+		}
+	case 168:
+		day := -int(t.Weekday())
+		if at(day).After(now) {
+			day -= 7
+		}
+		return at(day), at(day + 7)
+	}
 	if today := at(0); !today.After(now) {
 		return today, at(1)
 	}

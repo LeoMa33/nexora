@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { api, messageOf, unwrap } from '../api/client'
+import { useLive } from '../api/live'
 import type { components } from '../api/schema'
-import { ago, plural } from '../lib/format'
-import { Dialog, Failure, Field, Page } from '../ui/parts'
+import { ago, percent, plural } from '../lib/format'
+import { troubled } from '../lib/infra'
+import { Dialog, Failure, Field, Page, StateText } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 
 type Report = components['schemas']['AlertsReport']
@@ -40,6 +43,7 @@ export function Alerts() {
   return (
     <Page title="Alertes" intro="Un message sur Discord quand quelque chose demande votre attention.">
       <Failure>{state.isError && messageOf(state.error)}</Failure>
+      <Now />
       {report && (
         <section className="vault">
           <h2>Discord</h2>
@@ -92,6 +96,48 @@ export function Alerts() {
       {open === 'test' && <TestDialog onClose={close} />}
       {open === 'drop' && <DropDialog onClose={close} />}
     </Page>
+  )
+}
+
+/** Ce qui demande votre attention maintenant, alertes envoyées ou non. */
+function Now() {
+  const view = useLive((s) => s.view)
+  const metrics = useLive((s) => s.metrics)
+  if (!view) return null
+  const full = (id: string) => {
+    const u = metrics?.nodes[id]
+    return u?.diskTotal ? u.diskUsed / u.diskTotal : 0
+  }
+  const down = view.nodes.filter((n) => !n.ready)
+  const heavy = view.nodes.filter((n) => n.ready && full(n.id) > 0.9)
+  const bad = view.services.filter(troubled)
+  return (
+    <section>
+      <h2>En ce moment</h2>
+      {bad.length + down.length + heavy.length === 0 && <p className="good">Rien à signaler.</p>}
+      <ul className="plain now">
+        {down.map((n) => (
+          <li key={n.id}>
+            <Link to="/serveurs">{n.name}</Link> <span className="bad">ne répond plus</span>
+          </li>
+        ))}
+        {heavy.map((n) => (
+          <li key={n.id}>
+            <Link to="/stockage">{n.name}</Link>{' '}
+            <span className="warn">disque rempli à {percent(full(n.id) * 100)}</span>
+          </li>
+        ))}
+        {bad.map((s) => (
+          <li key={s.id}>
+            <Link to="/" search={{ service: s.id }}>
+              {s.name}
+            </Link>{' '}
+            <StateText service={s} />
+            {s.issue && <small className="mute wrap">{s.issue}</small>}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

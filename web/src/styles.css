@@ -2966,8 +2966,8 @@ td .under {
 }
 .node .lock {
   position: absolute;
-  left: -8px;
-  bottom: -4px;
+  left: -54px;
+  top: 26px;
   width: 30px;
   height: 30px;
 }
@@ -2996,4 +2996,39 @@ td .under {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.disk-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 10px 0;
+  border-radius: 4px;
+  background: #23262e;
+  overflow: hidden;
+}
+.disk-bar i {
+  flex: none;
+}
+.disk ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.now li {
+  padding: 4px 0;
+}
+.lines .who {
+  display: block;
+}
+@media (max-width: 640px) {
+  .lines p {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .lines p > span:last-child {
+    flex-basis: 100%;
+  }
 }
