@@ -143,6 +143,9 @@ func (f *Fleet) work(m core.Move, begin, run func(ctx context.Context, j *job) e
 // tourner : seule leur écriture est suspendue quelques secondes, le temps de
 // copier leurs derniers changements.
 func (f *Fleet) StartMove(ctx context.Context, o core.MoveOrder) error {
+	if o.To == core.KindSwarm {
+		return f.Reader.Raise(ctx, o)
+	}
 	t, err := f.prepare(ctx, o)
 	switch {
 	case err != nil:
@@ -152,11 +155,11 @@ func (f *Fleet) StartMove(ctx context.Context, o core.MoveOrder) error {
 	case o.Print != t.plan.Print:
 		return core.Refusal("Quelque chose a changé depuis l'aperçu. Vérifiez-le de nouveau avant de confirmer.")
 	}
-	m := core.Move{ID: strconv.FormatInt(time.Now().UnixMilli(), 36), Space: o.Space, State: core.MoveCopying, At: time.Now(),
-		Services: []core.MoveService{}, Volumes: t.plan.Volumes, Passages: []core.MovePassage{}, Domains: []core.MovedDomain{}, Turns: t.plan.Turns, Sites: sitesOf(o.Proxies, nil)}
+	m := core.Move{ID: strconv.FormatInt(time.Now().UnixMilli(), 36), Space: o.Space, Source: o.From, Target: core.KindKubernetes, State: core.MoveCopying, At: time.Now(),
+		Services: []core.MoveService{}, Volumes: t.plan.Volumes, Passages: []core.MovePassage{}, Domains: []core.MovedDomain{}, Turns: t.plan.Turns, Networks: []string{}, Sites: sitesOf(o.Proxies, nil)}
 	for _, p := range t.parts {
 		m.Services = append(m.Services, core.MoveService{From: p.from.ID, Name: p.from.Name, As: p.draft.Name, Replicas: p.from.Replicas,
-			Global: p.from.Global, Try: slices.Contains(o.Try, p.from.ID), Published: append([]core.DraftPort{}, p.from.Published...), Print: p.from.Print})
+			Global: p.from.Global, Try: slices.Contains(o.Try, p.from.ID), Published: append([]core.DraftPort{}, p.from.Published...), Print: p.from.Print, Restart: p.from.Restart, Locals: []core.MoveLocal{}})
 	}
 	return f.work(m, func(ctx context.Context, j *job) error {
 		fresh, err := j.b.Open(ctx)
@@ -311,6 +314,9 @@ func (j *job) haul(ctx context.Context, freeze, back bool) error {
 			from, to = to, from
 		}
 		step := "Copie des données de " + v.From
+		if swarm.Anonymous(v.From) {
+			step = "Copie des données de " + v.To
+		}
 		j.show(step, 0)
 		if err := j.f.Reader.Carry(ctx, from, to, freeze, func(p int) { j.show(step, p) }); err != nil {
 			return err
@@ -341,6 +347,9 @@ func (j *job) clear(ctx context.Context) error {
 
 // StepMove fait avancer un passage déjà copié.
 func (f *Fleet) StepMove(ctx context.Context, o core.MoveStep) error {
+	if f.Reader.Raising(ctx, o.ID) {
+		return f.Reader.StepRaise(ctx, o)
+	}
 	k, _ := f.kube.Snapshot()
 	f.overlay(&k)
 	i := slices.IndexFunc(k.Moves, func(m core.Move) bool { return m.ID == o.ID })
@@ -363,7 +372,7 @@ func (f *Fleet) StepMove(ctx context.Context, o core.MoveStep) error {
 			err := errors.Join(j.unroute(ctx, o.Domains), j.give(ctx, false))
 			state := core.MoveTrial
 			if j.m.Problem = ""; err != nil {
-				j.m.Problem, state = "Swarm n'a pas pu reprendre : "+err.Error(), core.MoveSwitching
+				j.m.Problem, state = j.m.Origin()+" n'a pas pu reprendre : "+err.Error(), core.MoveSwitching
 			}
 			return errors.Join(err, j.save(ctx, state))
 		})
@@ -399,7 +408,7 @@ func (f *Fleet) dismiss(o core.MoveStep) error {
 func (j *job) ready(ctx context.Context, o core.MoveStep) error {
 	for _, s := range j.m.Services {
 		if !j.f.Reader.Unchanged(ctx, s.From, s.Print) {
-			return core.Refusal(s.Name + " a été modifié ou supprimé dans Swarm depuis la copie. Retirez la copie, puis recommencez.")
+			return core.Refusal(s.Name + " a été modifié ou supprimé depuis la copie. Retirez la copie, puis recommencez.")
 		}
 	}
 	return j.catchUp(ctx, o.Proxies)
@@ -435,10 +444,10 @@ func (j *job) swap(ctx context.Context, o core.MoveStep) error {
 		reason += " Un domaine n'a pas pu revenir à son ancienne cible : " + rerr.Error()
 	}
 	if rerr := j.give(ctx, false); rerr != nil {
-		j.m.Problem = reason + " Le retour à Swarm a échoué aussi : " + rerr.Error()
+		j.m.Problem = reason + " Le retour à " + j.m.Origin() + " a échoué aussi : " + rerr.Error()
 		return errors.Join(err, rerr, j.save(ctx, core.MoveSwitching))
 	}
-	j.m.Problem = reason + " Swarm a repris, rien n'est perdu."
+	j.m.Problem = reason + " " + j.m.Origin() + " a repris, rien n'est perdu."
 	return errors.Join(err, j.save(ctx, core.MoveTrial))
 }
 
@@ -454,7 +463,7 @@ func (j *job) take(ctx context.Context) error {
 	if err := j.b.Emptied(ctx, names); err != nil {
 		return err
 	}
-	j.show("Arrêt des services dans Swarm", 0)
+	j.show("Arrêt des services dans "+j.m.Origin(), 0)
 	for _, id := range ids {
 		if err := j.f.Reader.Park(ctx, id); err != nil {
 			return err
@@ -520,9 +529,9 @@ func (j *job) give(ctx context.Context, data bool) error {
 			return err
 		}
 	}
-	j.show("Redémarrage des services dans Swarm", 0)
-	for _, s := range j.m.Services {
-		if err := j.f.Reader.Unpark(ctx, s.From, s.Replicas, s.Published); err != nil {
+	j.show("Redémarrage des services dans "+j.m.Origin(), 0)
+	for _, s := range j.f.Reader.InOrder(ctx, j.m.Services) {
+		if err := j.f.Reader.Unpark(ctx, s); err != nil {
 			return err
 		}
 	}
@@ -657,16 +666,16 @@ func (f *Fleet) mend() {
 				if err := j.clear(ctx); err != nil {
 					return err
 				}
-				f.failed(j.m, "La copie a été interrompue par l'arrêt de Nexora. Elle a été retirée, rien n'a changé dans Swarm.")
+				f.failed(j.m, "La copie a été interrompue par l'arrêt de Nexora. Elle a été retirée, rien n'a changé dans "+j.m.Origin()+".")
 				return nil
 			}
 		case core.MoveSwitching:
 			run = func(ctx context.Context, j *job) error {
 				err := j.give(ctx, false)
-				j.m.Problem = "La bascule a été interrompue par l'arrêt de Nexora. Swarm a repris, rien n'est perdu."
+				j.m.Problem = "La bascule a été interrompue par l'arrêt de Nexora. " + j.m.Origin() + " a repris, rien n'est perdu."
 				state := core.MoveTrial
 				if err != nil {
-					j.m.Problem, state = "La bascule a été interrompue, et Swarm n'a pas pu reprendre : "+err.Error(), core.MoveSwitching
+					j.m.Problem, state = "La bascule a été interrompue, et "+j.m.Origin()+" n'a pas pu reprendre : "+err.Error(), core.MoveSwitching
 				}
 				return errors.Join(err, j.save(ctx, state))
 			}
@@ -687,7 +696,7 @@ func (f *Fleet) mend() {
 					}
 					return f.Reader.Emptied(ctx, ids)
 				}(), j.launch(ctx))
-				j.m.Problem = "Le retour à Swarm a été interrompu par l'arrêt de Nexora. Kubernetes a repris. Vérifiez la cible de vos domaines."
+				j.m.Problem = "Le retour à " + j.m.Origin() + " a été interrompu par l'arrêt de Nexora. Kubernetes a repris. Vérifiez la cible de vos domaines."
 				return errors.Join(err, j.save(ctx, core.MoveLive))
 			}
 		default:

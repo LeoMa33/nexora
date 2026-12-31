@@ -45,9 +45,21 @@ func (r *Reader) Blueprints(ctx context.Context, ids []string) ([]core.Blueprint
 	if err != nil {
 		return nil, err
 	}
+	composed, err := r.composeContainers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	bases := baseNames(secrets.Items)
 	out := []core.Blueprint{}
 	for _, id := range ids {
+		if list := composed[id]; list != nil {
+			b, err := r.composeBlueprint(ctx, id, list, bases)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, b)
+			continue
+		}
 		res, err := r.docker.ServiceInspect(ctx, id, client.ServiceInspectOptions{})
 		if err != nil {
 			return nil, core.Refusal("Un des services choisis n'existe plus.")
@@ -58,8 +70,11 @@ func (r *Reader) Blueprints(ctx context.Context, ids []string) ([]core.Blueprint
 		}
 		b := r.blueprint(ctx, s.Spec, bases)
 		b.ID = s.ID
+		boxes := r.tasksOf(ctx, s.ID)
+		r.keepFiles(ctx, &b, boxes)
+		b.Loose = r.loose(ctx, boxes)
 		if c := s.Spec.TaskTemplate.ContainerSpec; c != nil {
-			b.User, b.Groups, b.Refused = r.account(ctx, s.ID, c.User, c.Groups, b.Refused)
+			b.User, b.Groups, b.Refused = r.account(ctx, boxes, c.User, c.Groups, b.Refused)
 			for i, f := range b.Configs {
 				res, err := r.docker.ConfigInspect(ctx, f.ID, client.ConfigInspectOptions{})
 				if err != nil {
@@ -71,6 +86,73 @@ func (r *Reader) Blueprints(ctx context.Context, ids []string) ([]core.Blueprint
 		out = append(out, b)
 	}
 	return out, nil
+}
+
+func (r *Reader) composeBlueprint(ctx context.Context, id string, list []container.Summary, bases map[string]string) (core.Blueprint, error) {
+	c, err := r.composedFrom(ctx, id, list)
+	if err != nil {
+		return core.Blueprint{}, err
+	}
+	hosts := c.spec.TaskTemplate.ContainerSpec.Hosts
+	for i, h := range hosts {
+		if name, ok := strings.CutPrefix(h, "host-gateway "); ok {
+			hosts[i] = cmp.Or(r.gateway(ctx), "172.17.0.1") + " " + name
+		}
+	}
+	if container.NetworkMode(c.list[0].HostConfig.NetworkMode).IsHost() {
+		c.refused = append(c.refused, "il utilise directement le réseau du serveur (network_mode: host).")
+	}
+	b := r.blueprint(ctx, c.spec, bases)
+	b.ID, b.Print, b.Restart, b.Published = id, c.sum, c.restart, c.ports
+	b.Exposes = c.exposes
+	b.Refused, b.Notes = append(c.refused, b.Refused...), append(c.notes, b.Notes...)
+	b.Notes = slices.DeleteFunc(b.Notes, func(n string) bool { return strings.HasPrefix(n, "Traefik") })
+	if c.running == 0 {
+		b.Refused = append(b.Refused, "il est à l'arrêt dans Compose. Laissez-le de côté, ou démarrez-le d'abord.")
+	}
+	for _, l := range c.locals {
+		b.Notes = append(b.Notes, fmt.Sprintf("Son port %d n'est joignable que depuis le serveur. Dans Kubernetes, il le sera par l'adresse de sa fiche.", l.Port))
+	}
+	boxes := []string{}
+	for _, x := range c.list {
+		boxes = append(boxes, x.ID)
+	}
+	s := c.spec.TaskTemplate.ContainerSpec
+	b.User, b.Groups, b.Refused = r.account(ctx, boxes, s.User, s.Groups, b.Refused)
+	r.keepFiles(ctx, &b, boxes)
+	b.Loose = r.loose(ctx, boxes)
+	return b, nil
+}
+
+// tasksOf rend les conteneurs en marche d'un service Swarm sur ce serveur.
+func (r *Reader) tasksOf(ctx context.Context, id string) []string {
+	out := []string{}
+	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{Filters: client.Filters{}.Add("label", labelService+"="+id)})
+	if err != nil {
+		return out
+	}
+	for _, c := range list.Items {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
+// keepFiles laisse à leur place les fichiers du serveur montés un par un. Un
+// volume de Kubernetes est un dossier : il ne peut pas les remplacer.
+func (r *Reader) keepFiles(ctx context.Context, b *core.Blueprint, boxes []string) {
+	if len(boxes) == 0 {
+		return
+	}
+	for i, m := range b.Mounts {
+		if m.Type != string(mount.TypeBind) || m.Shared {
+			continue
+		}
+		res, err := r.docker.ContainerStatPath(ctx, boxes[0], client.ContainerStatPathOptions{Path: m.Target})
+		if err == nil && !res.Stat.Mode.IsDir() {
+			b.Mounts[i].Shared = true
+			b.Notes = core.AddOnce(b.Notes, "Le fichier "+m.Source+" sert des deux côtés : ce qu'il y écrit pendant l'essai, l'original le voit.")
+		}
+	}
 }
 
 // blueprint traduit une description Swarm. Elle peut venir d'un service en
@@ -91,8 +173,8 @@ func (r *Reader) blueprint(ctx context.Context, spec swarm.ServiceSpec, bases ma
 		b.Replicas = max(1, n)
 		note("Il est arrêté dans Swarm. La copie prévoit " + strconv.Itoa(b.Replicas) + " réplique.")
 	}
-	if slices.ContainsFunc(r.Cuts(), func(x core.Cut) bool { return !x.Compose && x.Name == spec.Name }) {
-		note("Son accès à Internet est limité dans Swarm. La copie n'a pas cette limite : réglez-la sur sa fiche si vous la voulez aussi.")
+	if slices.ContainsFunc(r.Cuts(), func(x core.Cut) bool { return x.Name == spec.Name }) {
+		note("Son accès à Internet est limité. La copie n'a pas cette limite : réglez-la sur sa fiche si vous la voulez aussi.")
 	}
 	t, c := spec.TaskTemplate, spec.TaskTemplate.ContainerSpec
 	if c == nil {
@@ -228,17 +310,16 @@ func numbers(user string, groups, refused []string) (string, []int64, []string) 
 }
 
 // account cherche dans l'image en marche le numéro d'un compte donné par son nom.
-func (r *Reader) account(ctx context.Context, id, user string, groups, refused []string) (string, []int64, []string) {
+func (r *Reader) account(ctx context.Context, boxes []string, user string, groups, refused []string) (string, []int64, []string) {
 	named := func(s string) bool { _, err := strconv.ParseUint(s, 10, 32); return s != "" && err != nil }
 	name, group, _ := strings.Cut(user, ":")
 	if !named(name) && !named(group) && !slices.ContainsFunc(groups, named) {
 		return numbers(user, groups, refused)
 	}
-	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{Filters: client.Filters{}.Add("label", labelService+"="+id)})
-	if err != nil || len(list.Items) == 0 {
+	if len(boxes) == 0 {
 		return numbers(user, groups, refused)
 	}
-	users, all := r.accounts(ctx, list.Items[0].ID, "/etc/passwd"), r.accounts(ctx, list.Items[0].ID, "/etc/group")
+	users, all := r.accounts(ctx, boxes[0], "/etc/passwd"), r.accounts(ctx, boxes[0], "/etc/group")
 	if x := users[name]; named(name) && len(x) > 1 {
 		name = x[0]
 		group = cmp.Or(group, x[1])
@@ -398,6 +479,11 @@ func (r *Reader) dropNamed(ctx context.Context, name string) error {
 // Park arrête un service et rend ses ports. Swarm garderait sinon ceux qu'il
 // publie, même sans aucune réplique.
 func (r *Reader) Park(ctx context.Context, id string) error {
+	if list, err := r.composeList(ctx, id); err != nil {
+		return err
+	} else if list != nil {
+		return r.parkCompose(ctx, list)
+	}
 	return r.update(ctx, id, func(s *swarm.Service) (bool, error) {
 		if e := s.Spec.EndpointSpec; e != nil {
 			e.Ports = slices.DeleteFunc(slices.Clone(e.Ports), func(p swarm.PortConfig) bool { return p.PublishedPort > 0 })
@@ -417,7 +503,17 @@ func (r *Reader) Park(ctx context.Context, id string) error {
 }
 
 // Unpark rend à un service ses répliques et ses ports.
-func (r *Reader) Unpark(ctx context.Context, id string, replicas int, ports []core.DraftPort) error {
+func (r *Reader) Unpark(ctx context.Context, x core.MoveService) error {
+	id, replicas, ports := x.From, x.Replicas, x.Published
+	if list, err := r.composeList(ctx, id); err != nil {
+		return err
+	} else if list != nil {
+		return r.unparkCompose(ctx, list, x.Restart)
+	}
+	return r.wake(ctx, id, replicas, ports)
+}
+
+func (r *Reader) wake(ctx context.Context, id string, replicas int, ports []core.DraftPort) error {
 	return r.update(ctx, id, func(s *swarm.Service) (bool, error) {
 		if len(ports) > 0 {
 			if s.Spec.EndpointSpec == nil {
@@ -445,6 +541,12 @@ func (r *Reader) Unpark(ctx context.Context, id string, replicas int, ports []co
 
 // Unchanged dit si un service est resté tel qu'il a été copié.
 func (r *Reader) Unchanged(ctx context.Context, id, print string) bool {
+	if list, err := r.composeList(ctx, id); err != nil {
+		return false
+	} else if list != nil {
+		c, err := r.composedFrom(ctx, id, list)
+		return err == nil && c.sum == print
+	}
 	res, err := r.docker.ServiceInspect(ctx, id, client.ServiceInspectOptions{})
 	return err == nil && printOf(res.Service.Spec) == print
 }
@@ -455,6 +557,17 @@ func (r *Reader) Emptied(ctx context.Context, ids []string) error {
 	defer cancel()
 	for {
 		busy := ""
+		composed, err := r.composeContainers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			for _, c := range composed[id] {
+				if c.State == container.StateRunning || c.State == container.StateRestarting {
+					busy = strings.TrimPrefix(c.Names[0], "/")
+				}
+			}
+		}
 		for _, id := range ids {
 			list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{Filters: client.Filters{}.Add("label", labelService+"="+id)})
 			if err != nil {
@@ -468,7 +581,7 @@ func (r *Reader) Emptied(ctx context.Context, ids []string) error {
 			return nil
 		}
 		if err := pause(ctx); err != nil {
-			return core.Refusal(busy + " ne s'arrête pas dans Swarm.")
+			return core.Refusal(busy + " ne s'arrête pas.")
 		}
 	}
 }
@@ -482,7 +595,10 @@ func (r *Reader) Serving(ctx context.Context, ids []string) error {
 		if err != nil {
 			return err
 		}
-		late := ""
+		late, err := r.composeLate(ctx, ids)
+		if err != nil {
+			return err
+		}
 		for _, s := range list.Items {
 			if slices.Contains(ids, s.ID) && (s.ServiceStatus == nil || s.ServiceStatus.RunningTasks == 0) {
 				late = s.Spec.Name
@@ -492,7 +608,7 @@ func (r *Reader) Serving(ctx context.Context, ids []string) error {
 			return nil
 		}
 		if err := pause(ctx); err != nil {
-			return core.Refusal(late + " ne redémarre pas dans Swarm. Regardez sa fiche.")
+			return core.Refusal(late + " ne redémarre pas. Regardez sa fiche.")
 		}
 	}
 }
@@ -659,11 +775,18 @@ func (r *Reader) Sharers(ctx context.Context, h Haul, except []string) ([]string
 			out[s.Spec.Name] = true
 		}
 	}
+	info, err := r.docker.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return nil, err
+	}
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{})
 	if err != nil {
 		return nil, err
 	}
 	for _, c := range list.Items {
+		if slices.Contains(except, composeID(info.Info.Swarm.NodeID, c.Labels)) {
+			continue
+		}
 		if c.Labels[labelService] == "" && c.Labels[labelRole] != roleVault &&
 			slices.ContainsFunc(c.Mounts, func(m container.MountPoint) bool { return uses(m.Type, cmp.Or(m.Name, m.Source)) }) {
 			out[strings.TrimPrefix(strings.Join(c.Names, " "), "/")] = true
@@ -676,7 +799,7 @@ func (r *Reader) Sharers(ctx context.Context, h Haul, except []string) ([]string
 // images construites sur ce serveur.
 func (r *Reader) Pulled(ctx context.Context, image string) bool {
 	res, err := r.docker.ImageInspect(ctx, image)
-	return err != nil || len(res.RepoDigests) > 0
+	return err != nil || fromRegistry(res.InspectResponse)
 }
 
 // OnlyPort rend le port d'un service qui n'en annonce qu'un, sinon zéro.

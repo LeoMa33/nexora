@@ -140,14 +140,14 @@ func (j *job) restore(ctx context.Context) error {
 		j.show("Retour aux anciennes cibles dans "+s.Name, 0)
 		old := slices.Clone(p.Back)
 		for _, x := range j.turnsOf(p.Service) {
-			if x.To != "127.0.0.1" { // vaut aussi dans Swarm
+			if x.To != "127.0.0.1" { // vaut aussi pour l'original
 				old = append(old, core.Turn{Host: x.To, Port: x.ToPort, To: x.Host, ToPort: x.Port})
 			}
 		}
 		return patient(ctx, func(ctx context.Context) error {
 			a, err := j.f.Reader.NPM(ctx, p.Service, p.Token)
 			if err != nil {
-				return core.ErrNPMAsleep // Swarm vient de le relancer
+				return core.ErrNPMAsleep // il vient d'être relancé
 			}
 			return a.Retarget(ctx, old)
 		})

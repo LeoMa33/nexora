@@ -16,12 +16,11 @@ import {
   TOOLS,
   troubled,
 } from '../lib/infra'
-import { movingOf } from '../lib/moves'
 import { Dot, Page, ServiceLogo, StateText, Table } from '../ui/parts'
 import { AbsentDialog, RestoreDialog, StackFileDialog } from './keep'
 import { askRemoval, askStack, DropNetwork, NetworkDialog } from './manage'
 import { useMenus } from './menus'
-import { MoveDialog, Moves, NoCluster } from './moves'
+import { type Arrival, MoveButtons, MoveDialog, Moves, NoCluster } from './moves'
 
 export const ServiceLink = ({ service }: { service: Service }) =>
   service.task ? (
@@ -240,7 +239,7 @@ export function Stacks() {
   const [file, setFile] = useState<string>()
   const menus = useMenus(view)
   const [restoring, setRestoring] = useState<Service[]>()
-  const [moving, setMoving] = useState<Service[]>()
+  const [moving, setMoving] = useState<{ services: Service[]; to: Arrival }>()
   if (!view) return null
   const stacks = stacksOf(view)
   const colors = stackColors(view)
@@ -255,8 +254,8 @@ export function Stacks() {
       }
     >
       {stacks.length === 0 && <p className="empty">Aucune stack ni projet Compose.</p>}
-      {stacks.some((s) => s.kind === 'swarm' && s.name !== 'nexora') && (
-        <NoCluster view={view} what="une stack Swarm" />
+      {stacks.some((s) => s.kind !== 'kubernetes' && s.name !== 'nexora') && (
+        <NoCluster view={view} what="une stack ou un projet Compose" />
       )}
       <div className="cards">
         <Moves view={view} />
@@ -324,12 +323,14 @@ export function Stacks() {
                     <Link to="/import" search={{ stack: s.name }} className="btn small">
                       Redéployer depuis un fichier
                     </Link>
-                    {view.joined && !s.services.some((x) => movingOf(view, x)) && (
-                      <button type="button" className="btn small" onClick={() => setMoving(s.services)}>
-                        Passer à Kubernetes
-                      </button>
-                    )}
                   </>
+                )}
+                {s.name !== 'nexora' && (
+                  <MoveButtons
+                    view={view}
+                    services={s.services}
+                    onAsk={(to) => setMoving({ services: s.services, to })}
+                  />
                 )}
               </span>
             </section>
@@ -337,7 +338,7 @@ export function Stacks() {
         })}
       </div>
       {file && <StackFileDialog stack={file} onClose={() => setFile(undefined)} />}
-      {moving && <MoveDialog services={moving} onClose={() => setMoving(undefined)} />}
+      {moving && <MoveDialog {...moving} onClose={() => setMoving(undefined)} />}
       {restoring && <RestoreDialog services={restoring} onClose={() => setRestoring(undefined)} />}
     </Page>
   )

@@ -58,7 +58,7 @@ type View struct {
 	// services de Docker qui ont un nom dans Kubernetes.
 	Doors    []core.KubeDoor `json:"doors"`
 	Passages []core.Passage  `json:"passages"`
-	// Moves liste les passages de Swarm vers Kubernetes.
+	// Moves liste les passages d'un orchestrateur à l'autre.
 	Moves []core.Move `json:"moves"`
 	// Sites liste les domaines auxquels Kubernetes répond lui-même.
 	Sites []core.KubeSpot `json:"sites"`

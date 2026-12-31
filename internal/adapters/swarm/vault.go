@@ -88,8 +88,9 @@ func (r *Reader) Settle() {
 		r.vault.stop()
 	}
 	r.vault.mu.Unlock()
+	r.settleRaise()
 	done := make(chan struct{})
-	go func() { r.vault.wait.Wait(); close(done) }()
+	go func() { r.vault.wait.Wait(); r.raise.wait.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(8 * time.Second):
@@ -104,6 +105,7 @@ func (r *Reader) Mend(ctx context.Context) {
 	r.renewSensor(ctx)
 	r.renewLocals(ctx)
 	r.mendSweep(ctx)
+	r.mendRaise(ctx)
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", labelRole+"="+roleVault)})
 	if err != nil {
 		slog.Error("chercher une sauvegarde interrompue", "erreur", err)

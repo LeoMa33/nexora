@@ -21,7 +21,7 @@ import {
   stackColors,
   TOOLS,
 } from '../lib/infra'
-import { movingOf } from '../lib/moves'
+import { movingOf, placeOf } from '../lib/moves'
 import { keyOf, useIgnored } from '../lib/security'
 import { sum } from '../lib/traffic'
 import { Icon } from '../ui/Icon'
@@ -36,7 +36,7 @@ import { GuardPart, guardSummary, LetIn } from './guard'
 import { lostLabel, RestoreDialog } from './keep'
 import { useLogs } from './Logs'
 import { ActionDialog, type Pair, ServiceActions } from './manage'
-import { MoveDialog, NoCluster } from './moves'
+import { type Arrival, MoveButtons, MoveDialog, NoCluster } from './moves'
 import { Scaler, useScaled } from './scaler'
 import { FluxFacts, OutsideCalls } from './traffic'
 import { ServiceEvents, ServiceTrend } from './trends'
@@ -202,7 +202,7 @@ export function ServicePanel({
   const [open, setOpen] = useState<Part>()
   const [review, setReview] = useState(false)
   const [rolling, setRolling] = useState(false)
-  const [moving, setMoving] = useState(false)
+  const [moving, setMoving] = useState<Arrival>()
   const [updating, setUpdating] = useState(false)
   const [writing, setWriting] = useState(false)
   const moved = movingOf(view, s)
@@ -797,16 +797,12 @@ export function ServicePanel({
             )}
             {moved && (
               <p>
-                Un passage vers Kubernetes est en cours pour ce service.{' '}
-                <Link to="/orchestrateurs">Voir où il en est</Link>
+                Un passage vers {placeOf(moved.target)} est en cours pour ce service.{' '}
+                <Link to="/stacks">Voir où il en est</Link>
               </p>
             )}
-            {!moved && view.joined && s.orchestrator === 'swarm' && !isOwn(s) && (
-              <button type="button" className="btn small" onClick={() => setMoving(true)}>
-                Passer à Kubernetes
-              </button>
-            )}
-            {!isOwn(s) && s.orchestrator === 'swarm' && <NoCluster view={view} what="ce service" />}
+            {!isOwn(s) && <MoveButtons view={view} services={[s]} onAsk={setMoving} />}
+            {!isOwn(s) && !kube && <NoCluster view={view} what="ce service" />}
           </>,
         )}
         {edit.touched && (
@@ -852,7 +848,7 @@ export function ServicePanel({
         />
       )}
       {writing && <DefinitionDialog service={s} onClose={() => setWriting(false)} />}
-      {moving && <MoveDialog services={[s]} onClose={() => setMoving(false)} />}
+      {moving && <MoveDialog services={[s]} to={moving} onClose={() => setMoving(undefined)} />}
       {rolling && <ActionDialog service={s} action="rollback" onClose={() => setRolling(false)} />}
     </aside>
   )

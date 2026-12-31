@@ -1064,7 +1064,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Copier des services Swarm dans Kubernetes, sans arrêter les originaux */
+        /** Copier des services dans Kubernetes sans arrêter les originaux, ou les passer de Compose à Swarm */
         post: operations["move-start"];
         delete?: never;
         options?: never;
@@ -1081,7 +1081,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Aperçu d'un passage de Swarm vers Kubernetes, sans rien modifier */
+        /** Aperçu d'un passage vers un autre orchestrateur, sans rien modifier */
         post: operations["move-plan"];
         delete?: never;
         options?: never;
@@ -3092,16 +3092,21 @@ export interface components {
             domains: components["schemas"]["MovedDomain"][];
             fresh: boolean;
             id: string;
+            networks: string[];
             passages: components["schemas"]["MovePassage"][];
             /** Format: int64 */
             percent: number;
             problem: string;
             services: components["schemas"]["MoveService"][];
             sites: components["schemas"]["MovedSite"][];
+            /** @enum {string} */
+            source: "swarm" | "compose";
             space: string;
             /** @enum {string} */
             state: "copying" | "trial" | "switching" | "routing" | "live" | "returning" | "ending";
             step: string;
+            /** @enum {string} */
+            target: "swarm" | "kubernetes";
             turns: components["schemas"]["MovedTurn"][];
             volumes: components["schemas"]["MoveVolume"][];
         };
@@ -3122,8 +3127,13 @@ export interface components {
             /** @description Empreinte de l'aperçu confirmé */
             print?: string;
             services: string[];
-            /** @description Espace de noms d'arrivée */
+            /** @description Espace de noms ou stack d'arrivée */
             space: string;
+            /**
+             * @description Orchestrateur d'arrivée
+             * @enum {string}
+             */
+            to: "swarm" | "kubernetes";
             /** @description Services à lancer dès l'essai */
             try: string[];
         };
@@ -3138,6 +3148,13 @@ export interface components {
             replicas: number;
             to: string;
         };
+        MoveLocal: {
+            /** Format: int64 */
+            port: number;
+            relay: boolean;
+            /** Format: int64 */
+            target: number;
+        };
         MovePassage: {
             id: string;
             /** Format: int64 */
@@ -3147,7 +3164,10 @@ export interface components {
             closed: number[];
             configs: string[];
             domains: string[];
+            joined: string[];
             left: components["schemas"]["MoveCall"][];
+            loose: string[];
+            networks: string[];
             passages: components["schemas"]["MoveCall"][];
             print: string;
             refused: string[];
@@ -3163,11 +3183,13 @@ export interface components {
             as: string;
             from: string;
             global: boolean;
+            locals: components["schemas"]["MoveLocal"][];
             name: string;
             print: string;
             published: components["schemas"]["DraftPort"][];
             /** Format: int64 */
             replicas: number;
+            restart: string;
             to: string;
             try: boolean;
         };

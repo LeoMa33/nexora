@@ -33,8 +33,12 @@ type Blueprint struct {
 	Exposes                []int // annoncés par l'image, peut-être inutilisés
 	// Notes dit ce que Kubernetes fera autrement, Refused ce qu'il ne sait pas faire.
 	Notes, Refused []string
+	Loose          []string // dossiers écrits hors de tout volume
 	// Print change dès que le service est modifié.
 	Print string
+	// Restart est la règle de relance d'un service Compose, ôtée pendant qu'un
+	// autre orchestrateur sert, puis remise.
+	Restart string
 }
 
 type Health struct {
@@ -57,9 +61,13 @@ type BlueFile struct {
 	Data           []byte // vide pour un secret tant qu'il n'a pas été demandé
 }
 
-// MoveOrder décrit un passage de Swarm vers Kubernetes. Links, Names, Domains,
-// Public et Auths sont remplis par le serveur.
+// MoveOrder décrit un passage de Swarm ou Compose vers Kubernetes, ou de Compose
+// vers Swarm. Links, Names, Domains, Public et Auths sont remplis par le serveur.
 type MoveOrder struct {
+	// To est l'orchestrateur d'arrivée : Kubernetes s'il est vide.
+	To Kind `json:"to,omitempty"`
+	// From est celui de départ, rempli par le serveur.
+	From     Kind     `json:"from,omitempty"`
 	Services []string `json:"services" minItems:"1" maxItems:"50"`
 	Space    string   `json:"space" maxLength:"63"`
 	// Try liste les services à lancer dès l'essai. Un robot lancé deux fois
@@ -142,7 +150,14 @@ type MovePlan struct {
 	// Closed liste les ports publics que Kubernetes n'a pas encore le droit d'ouvrir.
 	Closed  []int    `json:"closed"`
 	Refused []string `json:"refused"`
-	Print   string   `json:"print"`
+	// Networks et Joined ne servent qu'au passage vers Swarm : les réseaux à
+	// créer, et ce qui y entre pour continuer de joindre les services déplacés.
+	Networks []string `json:"networks"`
+	Joined   []string `json:"joined"`
+	// Loose dit quels services écrivent hors de tout volume : ces fichiers ne
+	// suivent pas.
+	Loose []string `json:"loose"`
+	Print string   `json:"print"`
 }
 
 type MoveItem struct {
@@ -184,10 +199,13 @@ const (
 	MoveEnding    MoveState = "ending"
 )
 
-// Move est un passage en cours. Il est gardé dans le cluster lui-même : un
+// Move est un passage en cours. Il est gardé dans l'orchestrateur d'arrivée : un
 // arrêt de Nexora ne le fait pas oublier.
 type Move struct {
-	ID       string        `json:"id"`
+	ID string `json:"id"`
+	// Source et Target disent d'où viennent les services et où ils vont.
+	Source   Kind          `json:"source" enum:"swarm,compose"`
+	Target   Kind          `json:"target" enum:"swarm,kubernetes"`
 	Space    string        `json:"space"`
 	Fresh    bool          `json:"fresh"` // l'espace a été créé pour ce passage
 	State    MoveState     `json:"state" enum:"copying,trial,switching,routing,live,returning,ending"`
@@ -198,6 +216,8 @@ type Move struct {
 	Domains  []MovedDomain `json:"domains"`
 	Turns    []MovedTurn   `json:"turns"`
 	Sites    []MovedSite   `json:"sites"`
+	// Networks sont les réseaux créés dans Swarm pour remplacer ceux de Compose.
+	Networks []string `json:"networks"`
 	// Problem est la raison du dernier échec.
 	Problem string `json:"problem"`
 	// Busy, Step et Percent décrivent le travail en cours.
@@ -206,15 +226,23 @@ type Move struct {
 	Percent int    `json:"percent"`
 }
 
+// Origin nomme l'orchestrateur de départ dans une phrase.
+func (m Move) Origin() string {
+	if m.Source == KindCompose {
+		return "Compose"
+	}
+	return "Swarm"
+}
+
 // Trying est vrai tant que Swarm sert encore les visiteurs.
 func (m Move) Trying() bool {
 	return m.State == MoveCopying || m.State == MoveTrial || m.State == MoveSwitching
 }
 
 type MoveService struct {
-	From     string `json:"from"` // identifiant dans Swarm
+	From     string `json:"from"` // identifiant de l'original
 	Name     string `json:"name"`
-	To       string `json:"to"` // identifiant dans Kubernetes
+	To       string `json:"to"` // identifiant de la copie
 	As       string `json:"as"` // nom dans l'espace
 	Replicas int    `json:"replicas"`
 	Global   bool   `json:"global"`
@@ -222,6 +250,17 @@ type MoveService struct {
 	// Published est retiré de Swarm pendant que Kubernetes sert, puis remis.
 	Published []DraftPort `json:"published"`
 	Print     string      `json:"print"`
+	Restart   string      `json:"restart"`
+	// Locals sont ses ports ouverts sur 127.0.0.1 seulement, que Swarm ne sait pas
+	// publier : l'accès local de Nexora les reprend.
+	Locals []MoveLocal `json:"locals"`
+}
+
+type MoveLocal struct {
+	Port   int `json:"port"`
+	Target int `json:"target"`
+	// Relay est vrai si l'accès local de Nexora l'ouvrait déjà avant le passage.
+	Relay bool `json:"relay"`
 }
 
 type MovePassage struct {
@@ -259,7 +298,13 @@ type MoveStep struct {
 	Spare []MovePassage `json:"spare,omitempty"`
 }
 
-// Mover fait passer des services de Swarm à Kubernetes, sur demande seulement.
+// LooseText prévient de ce qui resterait dans l'ancien conteneur.
+func LooseText(name string, folders []string) string {
+	return name + " a écrit dans " + strings.Join(folders, ", ") + ", hors de tout volume. Ces fichiers restent dans l'ancien conteneur : ils ne suivent pas. S'ils comptent, donnez d'abord un volume à ce dossier."
+}
+
+// Mover fait passer des services d'un orchestrateur à un autre, sur demande
+// seulement.
 type Mover interface {
 	PlanMove(ctx context.Context, o MoveOrder) (MovePlan, error)
 	// StartMove lance la copie et rend la main. Move en dit l'avancement.

@@ -4,30 +4,38 @@ import { useState } from 'react'
 import { api, messageOf, type Service, unwrap, type View } from '../api/client'
 import type { components } from '../api/schema'
 import { bytes, plural } from '../lib/format'
-import { STEPS, sitesOf, trialCommand } from '../lib/moves'
+import { movingOf, placeOf, sitesOf, stepOf, trialCommand, volumeName } from '../lib/moves'
 import { Copy, Dialog, Failure, Field } from '../ui/parts'
 import { useSensitive } from '../ui/sensitive'
 import { kubeName } from './bridge'
 
 type Move = View['moves'][number]
 type Plan = components['schemas']['MovePlan']
+export type Arrival = 'swarm' | 'kubernetes'
 type Action = 'switch' | 'return' | 'drop' | 'finish'
 
 const step = (id: string, action: Action, data = false, volumes: string[] = []) =>
   unwrap(api.POST('/api/moves/{id}/{action}', { params: { path: { id, action } }, body: { data, volumes } }))
 
 /** L'aperçu, puis la copie. Les originaux tournent toujours pendant ce temps. */
-export function MoveDialog({ services, onClose }: { services: Service[]; onClose: () => void }) {
-  const [space, setSpace] = useState(kubeName(services[0]?.stack || services[0]?.shortName || ''))
+export function MoveDialog({ services: all, to, onClose }: { services: Service[]; to: Arrival; onClose: () => void }) {
+  // Une tâche Compose déjà finie tournerait en boucle dans Kubernetes.
+  const left =
+    to === 'kubernetes' && all.length > 1 ? all.filter((s) => s.orchestrator === 'compose' && !s.running) : []
+  const services = all.filter((s) => !left.includes(s))
+  const raise = to === 'swarm'
+  const from = placeOf(services[0]?.orchestrator ?? '')
+  const first = services[0]?.stack || services[0]?.shortName || ''
+  const [space, setSpace] = useState(raise ? first : kubeName(first))
   const [asked, setAsked] = useState(space)
   const [idle, setIdle] = useState<Record<string, boolean>>({})
   const ids = services.map((s) => s.id)
   const plan = useQuery({
-    queryKey: ['move-plan', asked, ...ids],
+    queryKey: ['move-plan', to, asked, ...ids],
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: () => unwrap(api.POST('/api/moves/plan', { body: { services: ids, space: asked, try: [] } })),
+    queryFn: () => unwrap(api.POST('/api/moves/plan', { body: { to, services: ids, space: asked, try: [] } })),
   })
   const p = plan.data
   // Ce que personne n'appelle agit de lui-même : deux copies agiraient deux fois.
@@ -36,46 +44,131 @@ export function MoveDialog({ services, onClose }: { services: Service[]; onClose
     action: async () => {
       if (!p) return
       const wanted = p.services.filter((x) => !waits(x)).map((x) => x.id)
-      await unwrap(api.POST('/api/moves', { body: { services: ids, space: asked, try: wanted, print: p.print } }))
+      await unwrap(api.POST('/api/moves', { body: { to, services: ids, space: asked, try: wanted, print: p.print } }))
     },
     onDone: onClose,
   })
   const ready = p && p.refused.length === 0 && space === asked
   return (
     <Dialog
-      title={
-        services.length > 1 ? `Passer ${services[0]?.stack} à Kubernetes` : `Passer ${services[0]?.name} à Kubernetes`
-      }
+      title={`Passer ${services.length > 1 ? services[0]?.stack : services[0]?.name} à ${placeOf(to)}`}
       onClose={onClose}
       onSubmit={() => (space === asked ? run.submit() : setAsked(space))}
       actions={
         <button type="submit" className="btn main" disabled={run.pending || (space === asked && !ready)}>
-          {run.pending ? 'Départ' : space === asked ? 'Créer la copie' : 'Revoir l’aperçu'}
+          {run.pending ? 'Départ' : space !== asked ? 'Revoir l’aperçu' : raise ? 'Passer à Swarm' : 'Créer la copie'}
         </button>
       }
     >
-      <p>
-        Nexora crée une copie dans Kubernetes et vous l’essayez. Swarm continue de servir vos visiteurs, rien ne bascule
-        sans vous.
-      </p>
+      {raise ? (
+        <p>
+          Nexora prépare tout dans Swarm, arrête les conteneurs de Compose, puis démarre Swarm sur les mêmes volumes.{' '}
+          <b>Ces services sont coupés pendant ce temps</b>, en général moins d’une minute. Si l’un d’eux ne démarre pas,
+          Compose reprend.
+        </p>
+      ) : (
+        <p>
+          Nexora crée une copie dans Kubernetes et vous l’essayez. {from} continue de servir vos visiteurs, rien ne
+          bascule sans vous.
+        </p>
+      )}
       <Field
-        label="Espace de noms dans Kubernetes"
+        label={raise ? 'Nom de la stack dans Swarm' : 'Espace de noms dans Kubernetes'}
         required
         maxLength={63}
-        pattern="[a-z]([a-z0-9\-]*[a-z0-9])?"
-        title="Minuscules, chiffres et tirets, en commençant par une lettre"
+        pattern={raise ? '[a-zA-Z0-9][a-zA-Z0-9_.\\-]*' : '[a-z]([a-z0-9\\-]*[a-z0-9])?'}
+        title={
+          raise
+            ? 'Lettres sans accent, chiffres et tirets'
+            : 'Minuscules, chiffres et tirets, en commençant par une lettre'
+        }
         value={space}
         onChange={(e) => setSpace(e.target.value)}
         onBlur={() => space && setAsked(space)}
       />
-      {plan.isFetching && <p>Lecture des services et mesure des volumes.</p>}
+      {left.length > 0 && (
+        <p className="note">
+          À l’arrêt, donc {left.length > 1 ? 'laissés' : 'laissé'} dans Compose : {left.map((s) => s.name).join(', ')}.
+        </p>
+      )}
+      {plan.isFetching && <p>{raise ? 'Lecture des services.' : 'Lecture des services et mesure des volumes.'}</p>}
       <Failure>{plan.isError && messageOf(plan.error)}</Failure>
       {p?.refused.map((r) => (
         <Failure key={r}>{r}</Failure>
       ))}
-      {p && <Preview plan={p} waits={waits} setIdle={(id, v) => setIdle((x) => ({ ...x, [id]: v }))} />}
+      {p?.loose.map((x) => (
+        <p key={x} className="note">
+          {x}
+        </p>
+      ))}
+      {p && raise && <RaisePreview plan={p} />}
+      {p && !raise && <Preview plan={p} waits={waits} setIdle={(id, v) => setIdle((x) => ({ ...x, [id]: v }))} />}
       {run.identity}
     </Dialog>
+  )
+}
+
+/** Compose vers Swarm : rien n'est copié, il faut dire ce qui change et ce qui reste. */
+function RaisePreview({ plan: p }: { plan: Plan }) {
+  const notes = p.services.flatMap((x) => x.notes.map((n) => ({ key: x.id + n, name: x.name, text: n })))
+  return (
+    <>
+      <section>
+        <h3>Services</h3>
+        {p.services.map((x) => (
+          <p key={x.id} className="row">
+            <span>{x.to}</span>
+            <span className="mute">
+              {[
+                x.replicas > 0 ? plural(x.replicas, 'réplique') : 'à l’arrêt',
+                ...x.ports.map((d) => `port ${d.published}`),
+              ].join(', ')}
+            </span>
+          </p>
+        ))}
+      </section>
+      {p.volumes.length > 0 && (
+        <section>
+          <h3>Données gardées en place</h3>
+          <p className="mono">{p.volumes.map((v) => volumeName(v.from)).join(', ')}</p>
+          <p className="mute">
+            Rien n’est copié. Swarm lit et écrit dans les mêmes volumes, et Compose les retrouve si vous revenez.
+          </p>
+        </section>
+      )}
+      {p.networks.length > 0 && (
+        <section>
+          <h3>Réseaux créés</h3>
+          <p className="mono">{p.networks.join(', ')}</p>
+          <p className="mute">
+            Swarm ne peut pas entrer dans un réseau de Compose. Ceux-ci les remplacent, avec les mêmes noms de services.
+            {p.joined.length > 0 &&
+              ` ${p.joined.join(', ')} ${p.joined.length > 1 ? 'y entrent aussi, pour que tous continuent' : 'y entre aussi, pour qu’il continue'} de se joindre.`}
+          </p>
+        </section>
+      )}
+      {p.sites > 0 && (
+        <p className="mute">
+          Nexora demandera {p.sites > 1 ? `les ${p.sites} pages concernées` : 'la page concernée'} à NPM avant et après.
+          Si une page est perdue, Compose reprend.
+        </p>
+      )}
+      <Notes list={notes} />
+    </>
+  )
+}
+
+function Notes({ list }: { list: { key: string; name: string; text: string }[] }) {
+  if (!list.length) return null
+  return (
+    <section>
+      <h3>À savoir</h3>
+      {list.map((n) => (
+        <p key={n.key} className="mute">
+          <b>{n.name}</b> : {n.text}
+        </p>
+      ))}
+    </section>
   )
 }
 
@@ -113,7 +206,7 @@ function Preview({
           <h3>Données copiées, {bytes(size)}</h3>
           {p.volumes.map((v) => (
             <p key={v.from} className="row">
-              <span className="mono">{v.from}</span>
+              <span className="mono">{volumeName(v.from)}</span>
               <span className="mute">{bytes(v.bytes)}</span>
             </p>
           ))}
@@ -173,16 +266,7 @@ function Preview({
           <Link to="/orchestrateurs">Orchestrateurs</Link>, bouton « Ports publics ». L’essai n’en a pas besoin.
         </p>
       )}
-      {notes.length > 0 && (
-        <section>
-          <h3>À savoir</h3>
-          {notes.map((n) => (
-            <p key={n.key} className="mute">
-              <b>{n.name}</b> : {n.text}
-            </p>
-          ))}
-        </section>
-      )}
+      <Notes list={notes} />
     </>
   )
 }
@@ -202,7 +286,8 @@ export function Moves({ view }: { view: View }) {
 }
 
 function MoveCard({ move: m, view, onAsk }: { move: Move; view: View; onAsk: (a: Action) => void }) {
-  const now = STEPS[m.state]
+  const now = stepOf(m)
+  const raise = m.target === 'swarm'
   const command = m.state === 'trial' ? trialCommand(view, m) : ''
   const button = (action: Action, label: string, tone = '') => (
     <button type="button" className={`btn small ${tone}`} disabled={m.busy} onClick={() => onAsk(action)}>
@@ -212,7 +297,9 @@ function MoveCard({ move: m, view, onAsk }: { move: Move; view: View; onAsk: (a:
   return (
     <section className="move">
       <header>
-        <h2>Passage de {m.space} vers Kubernetes</h2>
+        <h2>
+          Passage de {m.space} vers {placeOf(m.target)}
+        </h2>
         <span className={`state ${m.problem ? 'bad' : now.tone}`}>{now.label}</span>
       </header>
       {m.busy ? (
@@ -225,9 +312,11 @@ function MoveCard({ move: m, view, onAsk }: { move: Move; view: View; onAsk: (a:
       )}
       <Failure>{m.problem}</Failure>
       <p className="mute">
-        {m.services.map((x) => (m.state === 'trial' && !x.try ? `${x.name} (à l’arrêt)` : x.name)).join(', ')}
+        {m.services
+          .map((x) => ((raise || m.state === 'trial') && !x.try ? `${x.name} (à l’arrêt)` : x.name))
+          .join(', ')}
       </p>
-      {!m.busy && ['trial', 'live'].includes(m.state) && <Sites move={m} />}
+      {!m.busy && !raise && ['trial', 'live'].includes(m.state) && <Sites move={m} />}
       {command && !m.busy && (
         <>
           <div className="row">
@@ -243,7 +332,7 @@ function MoveCard({ move: m, view, onAsk }: { move: Move; view: View; onAsk: (a:
       <div className="acts">
         {m.state === 'trial' && button('switch', 'Basculer', 'main')}
         {m.state === 'live' && button('finish', 'Terminer', 'main')}
-        {(m.state === 'live' || m.state === 'switching') && button('return', 'Revenir à Swarm')}
+        {(m.state === 'live' || m.state === 'switching') && button('return', `Revenir à ${placeOf(m.source)}`)}
         {(m.state === 'trial' || m.state === 'copying') && button('drop', 'Retirer la copie', 'alert')}
         {m.state === 'ending' && !m.busy && (
           <button type="button" className="btn small" onClick={() => step(m.id, 'drop').catch(() => {})}>
@@ -284,12 +373,14 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
   const [volumes, setVolumes] = useState<string[]>([])
   // Après une bascule ratée, Kubernetes n'a rien écrit à ramener.
   const served = m.state === 'live'
+  const [from, to] = [placeOf(m.source), placeOf(m.target)]
+  const raise = m.target === 'swarm'
   const run = useSensitive({
     action: () =>
       step(
         m.id,
         action,
-        action === 'return' && data && served && m.volumes.length > 0,
+        action === 'return' && !raise && data && served && m.volumes.length > 0,
         action === 'finish' ? volumes : [],
       ),
     onDone: onClose,
@@ -299,10 +390,10 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
     (x) => m.turns.some((t) => t.proxy === x.from) || m.sites.some((s) => s.proxy === x.from),
   )
   const { lost } = sitesOf(m)
-  const old = m.volumes.filter((v) => !v.folder)
+  const old = raise ? [] : m.volumes.filter((v) => !v.folder)
   const titles = {
     switch: ['Basculer vers Kubernetes', 'Basculer'],
-    return: ['Revenir à Swarm', 'Revenir'],
+    return: [`Revenir à ${from}`, 'Revenir'],
     drop: ['Retirer la copie', 'Retirer'],
     finish: ['Terminer le passage', 'Supprimer les originaux'],
   }[action]
@@ -340,7 +431,7 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
             </Failure>
           )}
           <p>
-            Si l’un d’eux ne répond pas, Nexora relance Swarm et remet les domaines comme avant. Les originaux sont
+            Si l’un d’eux ne répond pas, Nexora relance {from} et remet les domaines comme avant. Les originaux sont
             gardés à l’arrêt jusqu’à ce que vous terminiez.
           </p>
           {m.volumes.length > 0 && (
@@ -353,16 +444,17 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
       {action === 'return' && (
         <>
           <p>
-            Kubernetes s’arrête, puis Swarm relance <b>{names}</b> et NPM retrouve ses anciennes cibles. Le service est
-            coupé pendant ce temps.
+            {to} s’arrête, puis {from} relance <b>{names}</b>
+            {raise ? ' avec les données telles qu’elles sont maintenant' : ' et NPM retrouve ses anciennes cibles'}. Le
+            service est coupé pendant ce temps.
           </p>
-          {served && m.volumes.length > 0 && (
+          {served && !raise && m.volumes.length > 0 && (
             <fieldset className="checks ways whole">
               <legend>Données écrites depuis la bascule</legend>
               <label className="check">
                 <input type="radio" name="data" checked={data} onChange={() => setData(true)} />
                 <span>
-                  Les ramener dans Swarm
+                  Les ramener dans {from}
                   <small className="mute">Elles remplacent celles d’avant la bascule</small>
                 </span>
               </label>
@@ -379,14 +471,15 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
       )}
       {action === 'drop' && (
         <p>
-          Les services, volumes et secrets créés par ce passage dans l’espace {m.space} sont supprimés. Swarm n’est pas
+          Les services, volumes et secrets créés par ce passage dans l’espace {m.space} sont supprimés. {from} n’est pas
           touché.
         </p>
       )}
       {action === 'finish' && (
         <>
           <p>
-            Les services <b>{names}</b> sont supprimés de Swarm. Vous ne pourrez plus revenir en arrière d’un clic.
+            Les services <b>{names}</b> sont supprimés de {from}. Vous ne pourrez plus revenir en arrière d’un clic.
+            {raise && ' Leurs volumes servent à Swarm : ils restent.'}
           </p>
           {old.length > 0 && (
             <fieldset className="checks whole">
@@ -400,7 +493,7 @@ function StepDialog({ move: m, action, onClose }: { move: Move; action: Action; 
                       setVolumes((x) => (e.target.checked ? [...x, v.from] : x.filter((n) => n !== v.from)))
                     }
                   />
-                  <span className="mono">{v.from}</span>
+                  <span className="mono">{volumeName(v.from)}</span>
                 </label>
               ))}
             </fieldset>
@@ -426,5 +519,33 @@ export function NoCluster({ view, what }: { view: View; what: string }) {
         </>
       )}
     </p>
+  )
+}
+
+/** Vers où ce service ou cette stack peut passer. */
+export function MoveButtons({
+  view,
+  services,
+  onAsk,
+}: {
+  view: View
+  services: Service[]
+  onAsk: (to: Arrival) => void
+}) {
+  const kind = services[0]?.orchestrator
+  if (kind === 'kubernetes' || services.some((x) => movingOf(view, x))) return null
+  return (
+    <>
+      {kind === 'compose' && (
+        <button type="button" className="btn small" onClick={() => onAsk('swarm')}>
+          Passer à Swarm
+        </button>
+      )}
+      {view.joined && (
+        <button type="button" className="btn small" onClick={() => onAsk('kubernetes')}>
+          Passer à Kubernetes
+        </button>
+      )}
+    </>
   )
 }

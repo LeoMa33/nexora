@@ -20,23 +20,38 @@ func (s *Store) moveOrder(ctx context.Context, o core.MoveOrder) (core.MoveOrder
 	public := false
 	slices.Sort(o.Services)
 	o.Services = slices.Compact(o.Services)
+	o.From = ""
 	for _, id := range o.Services {
 		i := slices.IndexFunc(v.Services, func(x core.Service) bool { return x.ID == id })
 		if i < 0 {
 			return o, nil, core.ErrNotFound
 		}
 		x := v.Services[i]
-		if x.Orchestrator != core.KindSwarm {
-			return o, nil, core.Refusal(x.Name + " n'est pas un service Swarm. Pour un projet Compose, importez son fichier dans Kubernetes.")
+		if x.Orchestrator == core.KindKubernetes || o.To == x.Orchestrator {
+			return o, nil, core.Refusal(x.Name + " est déjà dans cet orchestrateur.")
+		}
+		if o.From != "" && o.From != x.Orchestrator {
+			return o, nil, core.Refusal("Déplacez séparément les services de Swarm et ceux de Compose.")
+		}
+		o.From = x.Orchestrator
+		if slices.ContainsFunc(v.Moves, func(m core.Move) bool {
+			return m.State != core.MoveEnding && slices.ContainsFunc(m.Services, func(y core.MoveService) bool { return y.From == id || y.To == id })
+		}) {
+			return o, nil, core.Refusal(x.Name + " est déjà dans un passage. Terminez-le d'abord.")
 		}
 		o.Names[id] = x.Name
 		public = public || slices.ContainsFunc(x.Ports, func(p core.Port) bool { return p.Published > 0 && !p.Local })
 	}
-	p, err := s.mover()
+	p, err := s.moverOf(o)
 	if err != nil {
 		return o, nil, err
 	}
 	in := func(id string) bool { return slices.Contains(o.Services, id) }
+	if o.To == core.KindSwarm {
+		// Ni copie ni adresse à changer : NPM sert seulement à contrôler les sites.
+		o.Proxies = s.watchers(ctx, v, in)
+		return o, p, nil
+	}
 	for _, l := range slices.Concat(v.Links, v.Missed) {
 		if in(l.From) || in(l.To) {
 			o.Links = append(o.Links, l)
@@ -65,6 +80,27 @@ func (s *Store) moveOrder(ctx context.Context, o core.MoveOrder) (core.MoveOrder
 		}
 	}
 	return o, p, nil
+}
+
+// moverOf rend l'agent qui fait un passage. Les données d'un projet Compose sont
+// sur son serveur : c'est lui qui doit diriger l'orchestrateur d'arrivée.
+func (s *Store) moverOf(o core.MoveOrder) (p *peer, err error) {
+	if o.To == core.KindSwarm {
+		p, err = s.leader()
+	} else {
+		p, err = s.mover()
+	}
+	if err != nil || o.From != core.KindCompose {
+		return p, err
+	}
+	for _, id := range o.Services {
+		if at, err := s.owner(id); err != nil {
+			return nil, err
+		} else if at != p {
+			return nil, core.Refusal(s.nameOf(id) + " tourne sur un autre serveur que celui qui dirige l'orchestrateur d'arrivée. Ses données ne peuvent pas suivre.")
+		}
+	}
+	return p, nil
 }
 
 // mover rend l'agent qui voit à la fois Swarm et Kubernetes.
@@ -167,6 +203,14 @@ func (s *Store) StepMove(ctx context.Context, o core.MoveStep) error {
 		return core.ErrNotFound
 	}
 	m := v.Moves[i]
+	if m.Target == core.KindSwarm {
+		p, err := s.leader()
+		if err != nil {
+			return err
+		}
+		defer s.lookAgain()
+		return p.StepMove(ctx, o)
+	}
 	p, err := s.gated()
 	if err != nil {
 		return err
@@ -245,7 +289,7 @@ func (s *Store) moveProxies(ctx context.Context, v View, in func(string) bool) (
 	routes := slices.Clone(s.routes)
 	s.mu.Unlock()
 	for _, x := range v.Services {
-		if !in(x.ID) || x.Orchestrator != core.KindSwarm || !strings.Contains(x.Image, "nginx-proxy-manager") {
+		if !in(x.ID) || x.Orchestrator == core.KindKubernetes || !strings.Contains(x.Image, "nginx-proxy-manager") {
 			continue
 		}
 		got, err := s.proxyDomains(ctx, x.ID)
@@ -271,17 +315,7 @@ func (s *Store) moveProxies(ctx context.Context, v View, in func(string) bool) (
 			for _, w := range d.Paths {
 				add(w.Host, w.Port)
 			}
-			for _, n := range d.Names {
-				if !d.Enabled || strings.HasPrefix(n, "*") {
-					continue
-				}
-				p.Sites = append(p.Sites, core.Site{Name: n, TLS: d.Certificate > 0})
-				for _, w := range d.Paths {
-					if !w.Written && strings.HasPrefix(w.Path, "/") && !strings.ContainsAny(w.Path, " ~^$*") {
-						p.Sites = append(p.Sites, core.Site{Name: n, Path: w.Path, TLS: d.Certificate > 0})
-					}
-				}
-			}
+			p.Sites = append(p.Sites, pagesOf(d)...)
 		}
 		for _, f := range got.Streams {
 			known = append(known, fmt.Sprintf(":%d", f.Port))
@@ -304,7 +338,49 @@ func (s *Store) moveProxies(ctx context.Context, v View, in func(string) bool) (
 	return out, nil
 }
 
-// backTurns traduit pour Swarm les cibles choisies depuis que NPM tourne dans
+// pagesOf liste les pages d'un domaine que l'on peut demander à NPM.
+func pagesOf(d core.Domain) []core.Site {
+	out := []core.Site{}
+	for _, n := range d.Names {
+		if !d.Enabled || strings.HasPrefix(n, "*") {
+			continue
+		}
+		out = append(out, core.Site{Name: n, TLS: d.Certificate > 0})
+		for _, w := range d.Paths {
+			if !w.Written && strings.HasPrefix(w.Path, "/") && !strings.ContainsAny(w.Path, " ~^$*") {
+				out = append(out, core.Site{Name: n, Path: w.Path, TLS: d.Certificate > 0})
+			}
+		}
+	}
+	return out
+}
+
+// watchers réunit les NPM connectés qui servent ces services, avec leurs pages. Un
+// NPM sans accès est laissé de côté : ce contrôle est un filet, pas une condition.
+func (s *Store) watchers(ctx context.Context, v View, in func(string) bool) []core.MoveProxy {
+	out := []core.MoveProxy{}
+	for _, x := range v.Services {
+		if x.Orchestrator == core.KindKubernetes || x.Running == 0 || !strings.Contains(x.Image, "nginx-proxy-manager") {
+			continue
+		}
+		got, connected, err := s.Domains(ctx, x.ID)
+		if err != nil || !connected {
+			continue
+		}
+		p := core.MoveProxy{Service: x.ID, Token: s.npmToken(x.ID), Turns: []core.MoveTurn{}, Sites: []core.Site{}}
+		for _, d := range got.Domains {
+			if in(x.ID) || in(d.Service) || slices.ContainsFunc(d.Paths, func(w core.DomainPath) bool { return in(w.Service) }) {
+				p.Sites = append(p.Sites, pagesOf(d)...)
+			}
+		}
+		if len(p.Sites) > 0 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// backTurns traduit pour l'original les cibles choisies depuis que NPM tourne dans
 // Kubernetes : la bascule ne les connaît pas.
 func (s *Store) backTurns(v View, m core.Move, x core.MoveService, got core.Domains) []core.Turn {
 	out := []core.Turn{}

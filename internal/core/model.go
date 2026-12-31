@@ -444,6 +444,8 @@ type NodeReport struct {
 	Kube       *Kube            `json:"kube,omitempty"`
 	// Cuts liste les services de Docker privés d'Internet sur ce serveur.
 	Cuts []Cut `json:"cuts"`
+	// Moves liste les passages de Compose vers Swarm.
+	Moves []Move `json:"moves"`
 }
 
 // Container est un conteneur lancé à la main, sans Swarm ni Compose.

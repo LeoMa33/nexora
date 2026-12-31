@@ -47,6 +47,7 @@ type Reader struct {
 	memory  *memory
 	vault   vaultWork
 	exits   exits
+	raise   raising
 }
 
 func New() (*Reader, error) {

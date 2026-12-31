@@ -2816,6 +2816,10 @@ components:
           type: boolean
         id:
           type: string
+        networks:
+          items:
+            type: string
+          type: array
         passages:
           items:
             $ref: "#/components/schemas/MovePassage"
@@ -2833,6 +2837,11 @@ components:
           items:
             $ref: "#/components/schemas/MovedSite"
           type: array
+        source:
+          enum:
+            - swarm
+            - compose
+          type: string
         space:
           type: string
         state:
@@ -2847,6 +2856,11 @@ components:
           type: string
         step:
           type: string
+        target:
+          enum:
+            - swarm
+            - kubernetes
+          type: string
         turns:
           items:
             $ref: "#/components/schemas/MovedTurn"
@@ -2857,6 +2871,8 @@ components:
           type: array
       required:
         - id
+        - source
+        - target
         - space
         - fresh
         - state
@@ -2867,6 +2883,7 @@ components:
         - domains
         - turns
         - sites
+        - networks
         - problem
         - busy
         - step
@@ -2920,8 +2937,14 @@ components:
           minItems: 1
           type: array
         space:
-          description: Espace de noms d'arrivée
+          description: Espace de noms ou stack d'arrivée
           maxLength: 63
+          type: string
+        to:
+          description: Orchestrateur d'arrivée
+          enum:
+            - swarm
+            - kubernetes
           type: string
         try:
           description: Services à lancer dès l'essai
@@ -2930,6 +2953,7 @@ components:
           maxItems: 50
           type: array
       required:
+        - to
         - services
         - space
         - try
@@ -2968,6 +2992,22 @@ components:
         - doubles
         - notes
       type: object
+    MoveLocal:
+      additionalProperties: false
+      properties:
+        port:
+          format: int64
+          type: integer
+        relay:
+          type: boolean
+        target:
+          format: int64
+          type: integer
+      required:
+        - port
+        - target
+        - relay
+      type: object
     MovePassage:
       additionalProperties: false
       properties:
@@ -2996,9 +3036,21 @@ components:
           items:
             type: string
           type: array
+        joined:
+          items:
+            type: string
+          type: array
         left:
           items:
             $ref: "#/components/schemas/MoveCall"
+          type: array
+        loose:
+          items:
+            type: string
+          type: array
+        networks:
+          items:
+            type: string
           type: array
         passages:
           items:
@@ -3044,6 +3096,9 @@ components:
         - sites
         - closed
         - refused
+        - networks
+        - joined
+        - loose
         - print
       type: object
     MoveService:
@@ -3055,6 +3110,10 @@ components:
           type: string
         global:
           type: boolean
+        locals:
+          items:
+            $ref: "#/components/schemas/MoveLocal"
+          type: array
         name:
           type: string
         print:
@@ -3066,6 +3125,8 @@ components:
         replicas:
           format: int64
           type: integer
+        restart:
+          type: string
         to:
           type: string
         try:
@@ -3080,6 +3141,8 @@ components:
         - try
         - published
         - print
+        - restart
+        - locals
       type: object
     MoveVolume:
       additionalProperties: false
@@ -7092,7 +7155,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
-      summary: Copier des services Swarm dans Kubernetes, sans arrêter les originaux
+      summary: Copier des services dans Kubernetes sans arrêter les originaux, ou les passer de Compose à Swarm
   /api/moves/plan:
     post:
       operationId: move-plan
@@ -7115,7 +7178,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Error
-      summary: Aperçu d'un passage de Swarm vers Kubernetes, sans rien modifier
+      summary: Aperçu d'un passage vers un autre orchestrateur, sans rien modifier
   /api/moves/{id}/{action}:
     post:
       operationId: move-step

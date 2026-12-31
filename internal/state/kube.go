@@ -144,6 +144,11 @@ func (s *Store) TurnKube(ctx context.Context, a core.KubeAction) (core.KubeAcces
 func (s *Store) addKube(v *View) {
 	k, problem := s.readKube()
 	v.Moves, v.Sites = []core.Move{}, []core.KubeSpot{}
+	for _, p := range s.peers {
+		if p.report != nil && p == s.manager {
+			v.Moves = append(v.Moves, p.report.Moves...)
+		}
+	}
 	if !s.kube.wanted {
 		return
 	}

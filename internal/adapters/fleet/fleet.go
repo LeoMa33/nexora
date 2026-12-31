@@ -76,6 +76,7 @@ func (f *Fleet) Watch(ctx context.Context, changed func()) error {
 	f.moves.mu.Lock()
 	f.tell = changed
 	f.moves.mu.Unlock()
+	f.Reader.OnRaise(changed)
 	return f.Reader.Watch(ctx, changed)
 }
 

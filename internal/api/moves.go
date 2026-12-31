@@ -8,12 +8,13 @@ import (
 	"github.com/LeoMa33/nexora/internal/core"
 )
 
-// MoveForm choisit des services Swarm à faire passer dans Kubernetes.
+// MoveForm choisit des services Swarm ou Compose à faire passer ailleurs.
 type MoveForm struct {
-	Services []string `json:"services" minItems:"1" maxItems:"50"`
-	Space    string   `json:"space" maxLength:"63" doc:"Espace de noms d'arrivée"`
-	Try      []string `json:"try" maxItems:"50" doc:"Services à lancer dès l'essai"`
-	Print    string   `json:"print,omitempty" maxLength:"64" doc:"Empreinte de l'aperçu confirmé"`
+	To       core.Kind `json:"to" enum:"swarm,kubernetes" doc:"Orchestrateur d'arrivée"`
+	Services []string  `json:"services" minItems:"1" maxItems:"50"`
+	Space    string    `json:"space" maxLength:"63" doc:"Espace de noms ou stack d'arrivée"`
+	Try      []string  `json:"try" maxItems:"50" doc:"Services à lancer dès l'essai"`
+	Print    string    `json:"print,omitempty" maxLength:"64" doc:"Empreinte de l'aperçu confirmé"`
 }
 
 type MoveChoice struct {
@@ -21,17 +22,25 @@ type MoveChoice struct {
 	Volumes []string `json:"volumes" maxItems:"100" doc:"À la fin, volumes Docker à supprimer"`
 }
 
-var moveActions = map[core.MoveAction]string{
-	core.MoveSwitch: "Bascule vers Kubernetes", core.MoveReturn: "Retour à Swarm",
-	core.MoveDrop: "Copie d'essai retirée", core.MoveFinish: "Originaux retirés de Swarm",
+// moveAction nomme une étape dans le journal.
+func moveAction(a core.MoveAction, m core.Move) string {
+	switch a {
+	case core.MoveSwitch:
+		return "Bascule vers Kubernetes"
+	case core.MoveReturn:
+		return "Retour à " + m.Origin()
+	case core.MoveDrop:
+		return "Copie d'essai retirée"
+	}
+	return "Originaux retirés de " + m.Origin()
 }
 
 func (s *Server) moveRoutes(api huma.API) {
 	type formIn struct{ Body MoveForm }
 	orderOf := func(f MoveForm) core.MoveOrder {
-		return core.MoveOrder{Services: f.Services, Space: f.Space, Try: f.Try, Print: f.Print}
+		return core.MoveOrder{To: f.To, Services: f.Services, Space: f.Space, Try: f.Try, Print: f.Print}
 	}
-	huma.Register(api, route("move-plan", "POST", "/api/moves/plan", "Aperçu d'un passage de Swarm vers Kubernetes, sans rien modifier"),
+	huma.Register(api, route("move-plan", "POST", "/api/moves/plan", "Aperçu d'un passage vers un autre orchestrateur, sans rien modifier"),
 		func(ctx context.Context, in *formIn) (*body[core.MovePlan], error) {
 			ctx, cancel := context.WithTimeout(ctx, core.MovePlanWait)
 			defer cancel()
@@ -41,12 +50,15 @@ func (s *Server) moveRoutes(api huma.API) {
 			}
 			return &body[core.MovePlan]{plan}, nil
 		})
-	huma.Register(api, route("move-start", "POST", "/api/moves", "Copier des services Swarm dans Kubernetes, sans arrêter les originaux"),
+	huma.Register(api, route("move-start", "POST", "/api/moves", "Copier des services dans Kubernetes sans arrêter les originaux, ou les passer de Compose à Swarm"),
 		func(ctx context.Context, in *formIn) (*none, error) {
 			if err := s.Auth.Authorize(sessionOf(ctx)); err != nil {
 				return nil, fail(err)
 			}
-			const action = "Copie vers Kubernetes"
+			action := "Copie vers Kubernetes"
+			if in.Body.To == core.KindSwarm {
+				action = "Passage de Compose à Swarm"
+			}
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), core.MovePlanWait)
 			defer cancel()
 			o := orderOf(in.Body)
@@ -82,10 +94,11 @@ func (s *Server) moveRoutes(api huma.API) {
 	huma.Register(api, route("move-step", "POST", "/api/moves/{id}/{action}", "Basculer, revenir, retirer la copie ou les originaux"),
 		func(ctx context.Context, in *stepIn) (*none, error) {
 			a := core.MoveAction(in.Action)
-			space, closing := in.ID, false
+			space, closing, name := in.ID, false, ""
 			for _, m := range s.State.View().Moves {
 				if m.ID == in.ID {
 					space, closing = m.Space, m.State == core.MoveEnding && a == core.MoveDrop
+					name = moveAction(a, m)
 				}
 			}
 			// Fermer le message d'une copie déjà retirée ne change rien.
@@ -96,10 +109,10 @@ func (s *Server) moveRoutes(api huma.API) {
 			}
 			ctx = context.WithoutCancel(ctx)
 			if err := s.State.StepMove(ctx, core.MoveStep{ID: in.ID, Action: a, Data: in.Body.Data, Volumes: in.Body.Volumes}); err != nil {
-				return nil, refused(err, "Ce passage n'existe plus.", moveActions[a], space)
+				return nil, refused(err, "Ce passage n'existe plus.", name, space)
 			}
 			if !closing {
-				s.Auth.Record(ctx, moveActions[a], space)
+				s.Auth.Record(ctx, name, space)
 			}
 			return &none{}, nil
 		})

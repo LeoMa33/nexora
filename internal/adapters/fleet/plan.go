@@ -49,6 +49,9 @@ type call struct {
 const entry = "valeur" // nom de l'entrée d'un secret qui n'en avait pas
 
 func (f *Fleet) PlanMove(ctx context.Context, o core.MoveOrder) (core.MovePlan, error) {
+	if o.To == core.KindSwarm {
+		return f.Reader.PlanRaise(ctx, o)
+	}
 	t, err := f.prepare(ctx, o)
 	return t.plan, err
 }
@@ -57,6 +60,7 @@ func (f *Fleet) prepare(ctx context.Context, o core.MoveOrder) (transfer, error)
 	t := transfer{order: o, plan: core.MovePlan{
 		Space: o.Space, Services: []core.MoveItem{}, Volumes: []core.MoveVolume{}, Secrets: []string{}, Configs: []string{},
 		Passages: []core.MoveCall{}, Left: []core.MoveCall{}, Domains: []string{}, Turns: []core.MovedTurn{}, Closed: []int{}, Refused: []string{},
+		Networks: []string{}, Joined: []string{}, Loose: []string{},
 	}}
 	if err := core.ValidSpace(o.Space); err != nil {
 		return t, err
@@ -97,6 +101,11 @@ func (f *Fleet) prepare(ctx context.Context, o core.MoveOrder) (transfer, error)
 	raw, err := json.Marshal([]any{seen, prints})
 	sum := sha256.Sum256(raw)
 	t.plan.Print = hex.EncodeToString(sum[:])
+	for _, p := range t.parts {
+		if len(p.from.Loose) > 0 {
+			t.plan.Loose = append(t.plan.Loose, core.LooseText(p.from.Name, p.from.Loose))
+		}
+	}
 	return t, err
 }
 
@@ -132,6 +141,9 @@ func (f *Fleet) draw(ctx context.Context, t *transfer, list []core.Blueprint) er
 			if m.Type == "bind" {
 				name = core.KubeSlug(path.Base(m.Source))
 			}
+			if swarm.Anonymous(m.Source) {
+				name = core.KubeSlug(b.Short + "-" + path.Base(m.Target))
+			}
 			for n := 2; slices.ContainsFunc(plan.Volumes, func(v core.MoveVolume) bool { return v.To == name }); n++ {
 				name = strings.TrimSuffix(name, "-"+strconv.Itoa(n-1)) + "-" + strconv.Itoa(n)
 			}
@@ -140,7 +152,9 @@ func (f *Fleet) draw(ctx context.Context, t *transfer, list []core.Blueprint) er
 		}
 	}
 	sharp := map[string][]int{} // ports dont on sait qu'un autre service les appelle
+	called := map[string]bool{}
 	for _, l := range o.Links {
+		called[l.To] = true
 		_, out := moved[l.From]
 		to, in := moved[l.To]
 		routed := len(l.Entries) > 0
@@ -205,7 +219,7 @@ func (f *Fleet) draw(ctx context.Context, t *transfer, list []core.Blueprint) er
 		t.parts = append(t.parts, p)
 		image, _, _ := strings.Cut(b.Image, "@")
 		plan.Services = append(plan.Services, core.MoveItem{ID: b.ID, Name: b.Name, To: p.draft.Name, Image: image, Replicas: b.Replicas,
-			Ports: append([]core.DraftPort{}, b.Published...), Doubles: len(known) == 0, Notes: append([]string{}, b.Notes...)})
+			Ports: append([]core.DraftPort{}, b.Published...), Doubles: len(known) == 0 && !called[b.ID], Notes: append([]string{}, b.Notes...)})
 	}
 	for _, d := range o.Domains {
 		plan.Domains = append(plan.Domains, d.Order.Names...)

@@ -37,6 +37,11 @@ func composeID(node string, labels map[string]string) string {
 	if project == "" || service == "" || labels[labelOneOff] == "True" {
 		return ""
 	}
+	// Compose marque aussi les images qu'il construit : un conteneur que Swarm en
+	// tire porte ces étiquettes sans faire partie du projet.
+	if labels[labelService] != "" {
+		return ""
+	}
 	sum := sha256.Sum256([]byte(node + "\x00" + project + "\x00" + service))
 	return "c" + hex.EncodeToString(sum[:12])
 }

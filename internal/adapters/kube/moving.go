@@ -41,6 +41,11 @@ func movesOf(configs []corev1.ConfigMap) []core.Move {
 	for _, c := range configs {
 		var m core.Move
 		if c.Labels[markMove] != "" && json.Unmarshal([]byte(c.Data[moveField]), &m) == nil {
+			// Un passage commencé avant que Compose soit accepté venait de Swarm.
+			m.Source, m.Target, m.Networks = cmp.Or(m.Source, core.KindSwarm), core.KindKubernetes, []string{}
+			for i := range m.Services {
+				m.Services[i].Locals = []core.MoveLocal{}
+			}
 			out = append(out, m)
 		}
 	}
